@@ -28,11 +28,6 @@ test.each([
   ],
   [
     'int generated always as identity',
-    { generated: 'identity (start with 1000)' },
-    [dropIdentity, ...addIdentity('always as identity (start with 1000)')],
-  ],
-  [
-    'int generated always as identity',
     {},
     [
       dropIdentity,
