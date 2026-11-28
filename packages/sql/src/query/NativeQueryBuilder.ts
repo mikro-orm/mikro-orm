@@ -75,6 +75,8 @@ export class NativeQueryBuilder implements Subquery {
   protected parts: string[] = [];
   protected params: unknown[] = [];
   protected options: Options = {};
+  /** Literal emitted as `limit` for offset-only queries, for dialects that reject `offset` without `limit`. */
+  protected readonly noLimit?: string;
   /** the table name or alias usable as a column qualifier (without the alias definition or index hint) */
   #tableQualifier?: string;
 
@@ -504,6 +506,8 @@ export class NativeQueryBuilder implements Subquery {
       if (this.options.limit != null) {
         this.parts.push(`limit ?`);
         this.params.push(this.options.limit);
+      } else if (this.options.offset != null && this.noLimit) {
+        this.parts.push(`limit ${this.noLimit}`);
       }
 
       if (this.options.offset != null) {
