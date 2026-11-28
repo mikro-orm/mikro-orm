@@ -3,6 +3,8 @@ import { NativeQueryBuilder } from '../../query/NativeQueryBuilder.js';
 
 /** @internal */
 export class MySqlNativeQueryBuilder extends NativeQueryBuilder {
+  protected override readonly noLimit = '18446744073709551615';
+
   protected override compileInsert() {
     if (this.options.insertSubQuery) {
       super.compileInsert();
