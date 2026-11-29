@@ -2637,6 +2637,7 @@ export class QueryBuilder<
         this.loggerContext = undefined;
         this.#abortOptions = undefined;
         this.#compilation = undefined;
+        compilation.guards = this.createCompilationGuards();
         return (method === 'all' ? [] : undefined) as U;
       }
     }
@@ -2694,6 +2695,42 @@ export class QueryBuilder<
     await this.em?.storeCache(this.#state.cache, cached!, mapped);
 
     return mapped as U;
+  }
+
+  /**
+   * SQL that user code (formulas and custom types) produces for the entities of this query. It becomes part of the
+   * compiled query, so it is produced again before every use to see that it did not change.
+   */
+  private createCompilationGuards(): QueryCompilation['guards'] {
+    const guards: NonNullable<QueryCompilation['guards']> = [];
+    const metas = new Set(Object.values(this.#state.aliases).map(alias => alias.meta as EntityMetadata));
+    const add = (fn: () => string) => guards.push({ fn, sql: fn() });
+
+    for (const meta of metas) {
+      const alias = this.platform.quoteIdentifier('a');
+      const table = this.helper.createFormulaTable(alias, meta);
+      let columns: FormulaColumns<any> | undefined;
+
+      for (const prop of meta.props) {
+        if (typeof prop.formula === 'function') {
+          const formula = prop.formula;
+          columns ??= meta.createColumnMappingObject(alias, alias);
+          add(() => this.driver.evaluateFormula(formula, columns, table));
+        }
+
+        for (const type of prop.customTypes ?? [prop.customType]) {
+          if (type?.convertToJSValueSQL) {
+            add(() => type.convertToJSValueSQL!('?', this.platform));
+          }
+
+          if (type?.convertToDatabaseValueSQL) {
+            add(() => type.convertToDatabaseValueSQL!('?', this.platform));
+          }
+        }
+      }
+    }
+
+    return guards.length > 0 ? guards : undefined;
   }
 
   private mapRows(

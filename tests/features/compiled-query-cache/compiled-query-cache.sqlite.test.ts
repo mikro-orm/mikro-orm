@@ -622,11 +622,23 @@ describe('compiled query cache', () => {
       }
     }
 
+    class BuilderDriver extends SqliteDriver {
+      override createQueryBuilder(...args: any[]): any {
+        const qb = (super.createQueryBuilder as any)(...args);
+        const where = qb.where.bind(qb);
+        qb.where = (cond: any, ...rest: any[]) => where({ ...cond, name: `tag ${current}` }, ...rest);
+
+        return qb;
+      }
+    }
+
     const customs = [
       { driver: CustomDriver },
+      { driver: BuilderDriver },
       { entityManager: CustomEntityManager },
       { entityManager: FindEntityManager },
     ];
+    const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
 
     for (const custom of customs) {
       const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:', ...custom } as Options);
@@ -646,6 +658,72 @@ describe('compiled query cache', () => {
       expect(names).toEqual(Array.from({ length: 12 }, (_, i) => `tag ${(i % 3) + 1}`));
       await orm.close(true);
     }
+
+    expect(hits).not.toHaveBeenCalled();
+  });
+
+  test('SQL produced by formulas and custom types is checked before a compiled query is used', async () => {
+    let factor = 1;
+
+    class SuffixType extends Type<string, string> {
+      override convertToJSValueSQL(key: string): string {
+        return `${key} || '${factor}'`;
+      }
+
+      override getColumnType(): string {
+        return 'text';
+      }
+    }
+
+    const Thing = defineEntity({
+      name: 'Thing',
+      properties: {
+        id: p.integer().primary(),
+        label: p.type(SuffixType),
+        scaled: p
+          .integer()
+          .formula(cols => `${cols.id} * ${factor}`)
+          .persist(false),
+      },
+    });
+    const orm = await MikroORM.init({ entities: [Thing], dbName: ':memory:' });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(
+      Thing,
+      [1, 2].map(id => ({ id, label: `l${id}` })),
+    );
+    const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
+    const rows: string[] = [];
+
+    for (let i = 0; i < 12; i++) {
+      // stable for the first calls, so the shape gets recorded and served, then it changes
+      factor = i < 8 ? 3 : i;
+      const things = await orm.em.fork().find(Thing, { id: { $gt: 0 } }, { orderBy: { id: 'asc' } });
+      rows.push(things.map(thing => `${thing.label}:${thing.scaled}`).join());
+    }
+
+    const expected = Array.from({ length: 12 }, (_, i) => (i < 8 ? 3 : i)).map(f => `l1${f}:${f},l2${f}:${2 * f}`);
+    expect(rows).toEqual(expected);
+    expect(hits.mock.calls.length).toBe(4);
+    await orm.close(true);
+  });
+
+  test('result cache enabled in place and an empty cache option do not break compiled queries', async () => {
+    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(Tag, [{ id: 1, name: 'tag 1' }]);
+    const find = () => orm.em.fork().find(Tag, { name: { $ne: 'x' } });
+
+    for (let i = 0; i < 6; i++) {
+      await expect(find()).resolves.toHaveLength(1);
+    }
+
+    orm.config.get('resultCache').global = 1000;
+    await expect(find()).resolves.toHaveLength(1);
+    orm.config.get('resultCache').global = false;
+    orm.config.set('compiledQueryCache', undefined as never);
+    await expect(find()).resolves.toHaveLength(1);
+    await orm.close(true);
   });
 
   test('question marks in column names are resolved in compiled queries without parameters', async () => {

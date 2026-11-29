@@ -241,16 +241,19 @@ export abstract class AbstractSqlDriver<
   }
 
   /**
-   * Subclasses that change how the condition or the query is built can depend on state the cache key cannot see,
-   * so their queries are never served from the compiled query cache.
+   * Only the drivers and the EntityManager shipped with MikroORM are served from the compiled query cache. A subclass
+   * can change how the condition or the query is built based on state the cache key cannot see.
    */
   private checkCompilation(compilation?: QueryCompilation, em?: SqlEntityManager): QueryCompilation | undefined {
     if (compilation) {
       const driver = AbstractSqlDriver.prototype as Dictionary;
       const base = SqlEntityManager.prototype as Dictionary;
       compilation.dynamic ||=
+        !Object.hasOwn(this.constructor, 'compilesQueries') ||
         ['find', 'findOne', 'count'].some(name => (this as Dictionary)[name] !== driver[name]) ||
-        (!!em && EM_QUERY_HOOKS.some(name => (em as Dictionary)[name] !== base[name]));
+        (!!em &&
+          (!Object.hasOwn(em.constructor, 'compilesQueries') ||
+            EM_QUERY_HOOKS.some(name => (em as Dictionary)[name] !== base[name])));
     }
 
     return compilation;

@@ -435,14 +435,11 @@ export class Configuration<
    */
   getCompiledQueryCache(): CompiledQueryCache | undefined {
     if (this.#compiledQueryCache === undefined) {
-      const { enabled, size, verify } = this.#options.compiledQueryCache;
-      // the default `populateWhere` and the global result cache are not part of the cache key
+      const { enabled, size, verify } = this.#options.compiledQueryCache ?? {};
+      // the default `populateWhere` is not part of the cache key
       const env = globalThis.process?.env?.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY;
       const usable =
-        enabled &&
-        this.#platform.supportsCompiledQueryCache() &&
-        this.#options.populateWhere === PopulateHint.ALL &&
-        !this.#options.resultCache.global;
+        enabled && this.#platform.supportsCompiledQueryCache() && this.#options.populateWhere === PopulateHint.ALL;
       this.#compiledQueryCache = usable && new CompiledQueryCache(size ?? 1000, verify ?? !!env);
     }
 
