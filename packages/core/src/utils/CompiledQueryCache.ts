@@ -389,6 +389,8 @@ export interface QueryCompilation {
   /** filter callbacks invoked by a dry run, in order, and the values of the conditions they returned */
   filterCalls?: CompiledFilterCall[];
   filterLeaves?: unknown[];
+  /** SQL produced by user code for this query, set by the driver for dry runs */
+  guards?: { fn: () => string; sql: string }[];
 }
 
 /** @internal `$in`/`$nin` list keyed by its size bucket */
@@ -454,7 +456,22 @@ export class CompiledQuery {
     readonly joinedFilters: boolean,
     /** placeholders of the bucketed lists, in the order they appear in the SQL */
     readonly runs: CompiledQueryListRun[] = [],
+    /** SQL produced by formulas and custom types when the query was recorded */
+    readonly guards?: QueryCompilation['guards'],
   ) {}
+
+  /** Whether user code still produces the SQL this query was recorded with. */
+  isCurrent(): boolean {
+    if (this.guards) {
+      try {
+        return this.guards.every(guard => guard.fn() === guard.sql);
+      } catch {
+        return false;
+      }
+    }
+
+    return true;
+  }
 
   /**
    * Returns the SQL for the actual sizes of the lists and removes the parameters filling their buckets,
@@ -757,6 +774,7 @@ export class CompiledQueryRecording {
       dry.filterCalls,
       joinedFilters,
       runs,
+      dry.guards,
     );
     const bound = query.bind(leaves, platform);
     const params = bound && [...bound];

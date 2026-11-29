@@ -25,6 +25,9 @@ import { OraclePlatform } from './OraclePlatform.js';
 
 /** Database driver for Oracle. */
 export class OracleDriver extends AbstractSqlDriver<OracleConnection, OraclePlatform> {
+  /** @internal drivers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static readonly compilesQueries = true;
+
   constructor(config: Configuration) {
     super(config, new OraclePlatform(), OracleConnection, ['kysely', 'oracledb']);
   }

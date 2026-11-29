@@ -7,6 +7,9 @@ import { PostgreSqlEntityManager } from './PostgreSqlEntityManager.js';
 
 /** Database driver for PostgreSQL. */
 export class PostgreSqlDriver extends AbstractSqlDriver<PostgreSqlConnection> {
+  /** @internal drivers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static readonly compilesQueries = true;
+
   override [EntityManagerType]!: PostgreSqlEntityManager<this>;
 
   constructor(config: Configuration) {

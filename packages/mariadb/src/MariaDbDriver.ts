@@ -15,6 +15,9 @@ import { MariaDbMikroORM } from './MariaDbMikroORM.js';
 
 /** Database driver for MariaDB, extending the MySQL driver with MariaDB-specific behavior. */
 export class MariaDbDriver extends MySqlDriver {
+  /** @internal drivers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static override readonly compilesQueries = true;
+
   declare readonly platform: MariaDbPlatform;
 
   constructor(config: Configuration) {
