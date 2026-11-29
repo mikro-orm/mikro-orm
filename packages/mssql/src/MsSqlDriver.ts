@@ -25,6 +25,9 @@ import { MsSqlMikroORM } from './MsSqlMikroORM.js';
 
 /** Database driver for Microsoft SQL Server. */
 export class MsSqlDriver extends AbstractSqlDriver<MsSqlConnection> {
+  /** @internal drivers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static readonly compilesQueries = true;
+
   constructor(config: Configuration) {
     super(config, new MsSqlPlatform(), MsSqlConnection, ['kysely', 'tedious']);
   }

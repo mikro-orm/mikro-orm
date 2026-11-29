@@ -48,8 +48,14 @@ export function lookupCompiledQuery(
 ): CompiledQueryLookup | undefined {
   const cache = em.config.getCompiledQueryCache();
 
-  // a dry run only compiles the query on a throwaway fork
-  if (!cache || options._compile || options.compiledQueryCache === false || meta.virtual) {
+  // a dry run only compiles the query on a throwaway fork, and the global result cache needs the regular path
+  if (
+    !cache ||
+    options._compile ||
+    options.compiledQueryCache === false ||
+    meta.virtual ||
+    em.config.get('resultCache').global
+  ) {
     return undefined;
   }
 
@@ -73,6 +79,11 @@ export function lookupCompiledQuery(
 
   if (!query) {
     return { entry, leaves, base, where, lists, prepared: { ...options } };
+  }
+
+  // formulas and custom types can produce other SQL than when the query was recorded
+  if (!query.isCurrent()) {
+    return undefined;
   }
 
   const lookup: CompiledQueryLookup = {

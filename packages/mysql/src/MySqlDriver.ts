@@ -19,6 +19,9 @@ import { MySqlPlatform } from './MySqlPlatform.js';
 
 /** Database driver for MySQL. */
 export class MySqlDriver extends AbstractSqlDriver<MySqlConnection, MySqlPlatform> {
+  /** @internal drivers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static readonly compilesQueries = true;
+
   private autoIncrementIncrement?: number;
 
   constructor(config: Configuration) {
