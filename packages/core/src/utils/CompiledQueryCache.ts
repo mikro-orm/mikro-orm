@@ -145,7 +145,7 @@ function whereKey(value: unknown, leaves: unknown[], list = false): string {
 
     const size = 2 ** (32 - Math.clz32(value.length - 1));
     const last = leaves[leaves.length - 1];
-    lists.push({ start, length: value.length, size });
+    lists.push({ start, length: value.length, size, values: value });
 
     for (let i = value.length; i < size; i++) {
       leaves.push(last);
@@ -193,7 +193,7 @@ function whereKey(value: unknown, leaves: unknown[], list = false): string {
 function substitute(
   value: unknown,
   sentinels: unknown[],
-  pos: { idx: number; sizes?: Map<number, number> },
+  pos: { idx: number; sizes?: Map<unknown[], number> },
   list = false,
 ): unknown {
   if (typeof value === 'string' || typeof value === 'number' || typeof value === 'bigint') {
@@ -205,7 +205,7 @@ function substitute(
   }
 
   if (Array.isArray(value)) {
-    const size = list ? pos.sizes?.get(pos.idx) : undefined;
+    const size = list ? pos.sizes?.get(value) : undefined;
 
     if (size !== undefined) {
       return sentinels.slice(pos.idx, (pos.idx += size));
@@ -330,7 +330,10 @@ export interface CompiledQueryConversion {
 
 /** @internal invocation of a filter callback, repeated on every execution of the compiled query */
 export interface CompiledFilterCall {
-  filter: FilterDef;
+  name: string;
+  /** `undefined` for a filter registered on the EntityManager, which is looked up by its name on every execution */
+  cond?: Function;
+  args?: boolean;
   entity: string;
   type: 'read' | 'update' | 'delete';
   /** shape of the returned condition */
@@ -375,6 +378,8 @@ export interface CompiledQueryList {
   length: number;
   /** size of the bucket, the leaves are filled up to it */
   size: number;
+  /** the list itself */
+  values: unknown[];
 }
 
 /** @internal placeholders of a bucketed list in the compiled SQL */
@@ -512,7 +517,8 @@ function sameFilterCalls(a?: CompiledFilterCall[], b?: CompiledFilterCall[]): bo
     a.every((call, i) => {
       const other = b[i];
       return (
-        call.filter === other.filter &&
+        call.name === other.name &&
+        call.cond === other.cond &&
         call.entity === other.entity &&
         call.type === other.type &&
         call.shape === other.shape
@@ -541,7 +547,7 @@ export class CompiledQueryRecording {
   ) {
     this.compilation = { dry: false };
     const sentinels = this.createSentinels(leaves);
-    const pos = { idx: 0, sizes: new Map(lists.map(list => [list.start, list.size])) };
+    const pos = { idx: 0, sizes: new Map(lists.map(list => [list.values, list.size])) };
     this.where = substitute(where, sentinels, pos);
     this.options = { ...prepared };
 
@@ -879,9 +885,10 @@ export class CompiledQueryCache {
     for (const name of Object.keys(filters)) {
       const filter = filters[name];
       bail = false;
-      let cond = typeof filter.cond === 'function' ? '' : optionKey(filter.cond);
+      // callbacks are looked up by the name of their filter on every execution, so they share the compiled query
+      let cond = typeof filter.cond === 'function' ? 'fn' + filter.cond.length : optionKey(filter.cond);
 
-      if (cond === '' || bail) {
+      if (bail) {
         functionIds ??= new WeakMap();
         let id = functionIds.get(filter.cond);
 

@@ -15,6 +15,8 @@ import {
   type EntityManager,
 } from '@mikro-orm/sqlite';
 import { CompiledQuery, CompiledQueryRecording } from '../../../packages/core/src/utils/CompiledQueryCache.js';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { mockLogger } from '../../helpers.js';
 
 class UpperCaseType extends Type<string | null, string | null> {
@@ -234,6 +236,12 @@ const cacheable: Record<string, Scenario> = {
   'find with $in': (em, i) => em.find(Author, { id: { $in: [i, i + 1, i + 2] } }, { orderBy: { id: 'desc' } }),
   'find with $in of varying length': (em, i) =>
     em.find(Author, { id: { $in: i % 2 ? [i, i + 1] : [i, i + 1, i + 2] } }),
+  'find with a list of booleans before a list of values': (em, i) =>
+    em.find(Author, { active: { $in: [true, false] }, id: { $in: [i, i + 1, 3] } }),
+  'find with a filter callback registered per entity manager': (em, i) => {
+    em.addFilter({ name: 'older', entity: Author, cond: () => ({ age: { $gte: 20 + i } }) });
+    return em.find(Author, { id: { $gt: 0 } });
+  },
   'find with empty $in': (em, i) => em.find(Author, { id: { $in: i % 2 ? [] : [i, i + 1] } }),
   'find with null and value': (em, i) => em.find(Author, { age: i % 2 ? null : 20 + i }),
   'find with booleans': (em, i) => em.find(Author, { active: i % 2 === 0, age: { $ne: null } }),
@@ -515,8 +523,9 @@ describe('compiled query cache', () => {
 
   test('lists that are not rendered as plain values are not cached', () => {
     const build = (render: (placeholders: string[]) => string, reverse = false) => {
-      const lists = [{ start: 0, length: 3, size: 4 }];
-      const recording = new CompiledQueryRecording([1, 2, 3, 3], { id: { $in: [1, 2, 3] } }, {}, lists);
+      const values = [1, 2, 3];
+      const lists = [{ start: 0, length: 3, size: 4, values }];
+      const recording = new CompiledQueryRecording([1, 2, 3, 3], { id: { $in: values } }, {}, lists);
       const sentinels = [...((recording.where as Dictionary).id.$in as number[])];
       const sql = (size: number) =>
         `select * from t where c = '\\\\?' and id in (${render(new Array(size).fill('?'))})`;
@@ -529,7 +538,7 @@ describe('compiled query cache', () => {
     const query = build(placeholders => placeholders.join(', '))!;
     expect(query).toBeInstanceOf(CompiledQuery);
     const params = [1, 2, 2, 2];
-    expect(query.resolve([{ start: 0, length: 2, size: 4 }], params)).toBe(
+    expect(query.resolve([{ start: 0, length: 2, size: 4, values: [1, 2] }], params)).toBe(
       "select * from t where c = '\\\\?' and id in (?, ?)",
     );
     expect(params).toEqual([1, 2]);
@@ -617,6 +626,63 @@ describe('compiled query cache', () => {
     // the option is not part of the shape, so calls with and without it share the compiled query
     const shared: Scenario = (em, i) => em.find(Author, { id: { $lt: i } }, { compiledQueryCache: i % 2 === 0 });
     await expect(run(shared, 8)).resolves.toBe(2);
+  });
+
+  test('compiled queries do not keep the entity manager of the call they were recorded for', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    const alive: number[] = [];
+
+    for (const orm of [cached, plain]) {
+      const refs: WeakRef<object>[] = [];
+
+      for (let i = 0; i < 6; i++) {
+        const em = orm.em.fork();
+        await em.find(Author, { id: { $gt: i }, name: { $ne: 'retained' } }, { populate: ['books'] });
+        refs.push(new WeakRef(em));
+      }
+
+      await new Promise(resolve => setTimeout(resolve, 10));
+      gc();
+      await new Promise(resolve => setTimeout(resolve, 10));
+      gc();
+      alive.push(refs.filter(ref => ref.deref()).length);
+    }
+
+    // the most recent call can still be referenced by the runtime, with or without the cache
+    expect(alive[0]).toBe(alive[1]);
+    expect(alive[0]).toBeLessThan(2);
+  });
+
+  test('filter of the configuration wins over the one registered per entity manager on a cache hit', async () => {
+    const results: number[][][] = [];
+
+    for (const enabled of [true, false]) {
+      const orm = await MikroORM.init({
+        entities: [Tag],
+        dbName: ':memory:',
+        compiledQueryCache: { enabled },
+        filters: { scope: { name: 'scope', entity: ['Tag'], cond: () => ({ id: { $lte: 2 } }) } },
+      });
+      await orm.schema.create();
+      await orm.em.fork().insertMany(
+        Tag,
+        [1, 2, 3, 4].map(id => ({ id, name: `tag ${id}` })),
+      );
+      const ids: number[][] = [];
+
+      for (let i = 0; i < 5; i++) {
+        const em = orm.em.fork();
+        em.addFilter({ name: 'scope', entity: Tag, cond: () => ({ id: { $gte: 3 + i } }) });
+        ids.push((await em.find(Tag, { name: { $ne: 'x' } }, { orderBy: { id: 'asc' } })).map(tag => tag.id));
+      }
+
+      results.push(ids);
+      await orm.close(true);
+    }
+
+    expect(results[0]).toEqual(results[1]);
+    expect(results[0][4]).toEqual([1, 2]);
   });
 
   test('errors of a compiled query are converted to driver exceptions', async () => {

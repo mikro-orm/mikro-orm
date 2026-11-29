@@ -2651,6 +2651,7 @@ export class QueryBuilder<
         this.em = undefined;
         this.loggerContext = undefined;
         this.#abortOptions = undefined;
+        this.#compilation = undefined;
         return (method === 'all' ? [] : undefined) as U;
       }
     }
