@@ -8,11 +8,13 @@ import {
   raw,
   ref,
   RequestContext,
+  SqlEntityManager,
   SqliteDriver,
   TableNotFoundException,
   Type,
   type Dictionary,
   type EntityManager,
+  type Options,
 } from '@mikro-orm/sqlite';
 import { CompiledQuery, CompiledQueryRecording } from '../../../packages/core/src/utils/CompiledQueryCache.js';
 import { setFlagsFromString } from 'node:v8';
@@ -594,21 +596,64 @@ describe('compiled query cache', () => {
     expect(hits).not.toHaveBeenCalled();
   });
 
-  test('driver that builds its queries without the parent implementation is told to disable the cache', async () => {
+  test('subclasses changing how the condition or the query is built are never served from the cache', async () => {
+    let current = 1;
+
     class CustomDriver extends SqliteDriver {
       override async find(entityName: any, where: any, options: any): Promise<any> {
-        const qb = await (this as any).createQueryBuilderFromOptions(this.metadata.get(entityName), where, options);
-        return this.rethrow(qb.execute('all'));
+        return super.find(entityName, { ...where, name: `tag ${current}` }, options);
       }
     }
 
-    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:', driver: CustomDriver });
-    await orm.schema.create();
-    const find = (i: number) => orm.em.fork().find(Tag, { id: i });
-    await find(1);
-    await find(2);
-    await expect(find(3)).rejects.toThrow(/CustomDriver does not support the compiled query cache/);
-    await orm.close(true);
+    class CustomEntityManager extends SqlEntityManager {
+      protected override async processWhere(entityName: any, where: any, options: any, type: any): Promise<any> {
+        return super.processWhere(entityName, { ...where, name: `tag ${current}` }, options, type);
+      }
+    }
+
+    for (const custom of [{ driver: CustomDriver }, { entityManager: CustomEntityManager }]) {
+      const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:', ...custom } as Options);
+      await orm.schema.create();
+      await orm.em.fork().insertMany(
+        Tag,
+        [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+      );
+      const names: string[] = [];
+
+      for (let i = 0; i < 12; i++) {
+        current = (i % 3) + 1;
+        const tags = await orm.em.fork().find(Tag, { id: { $gt: 0 } });
+        names.push(tags.map(tag => tag.name).join());
+      }
+
+      expect(names).toEqual(Array.from({ length: 12 }, (_, i) => `tag ${(i % 3) + 1}`));
+      await orm.close(true);
+    }
+  });
+
+  test('filters of the calling entity manager are used for joined relations on a cache hit too', async () => {
+    const results: string[][] = [];
+
+    for (const enabled of [true, false]) {
+      const orm = await init(enabled);
+      orm.em.addFilter({ name: 'visible', entity: Book, cond: () => ({ id: { $lt: 1000 } }) });
+      const books: string[] = [];
+
+      await RequestContext.create(orm.em, async () => {
+        orm.em.addFilter({ name: 'visible', entity: Book, cond: () => ({ id: { $lt: 25 } }) });
+
+        for (let i = 0; i < 12; i++) {
+          const authors = await orm.em.find(Author, { id: { $lte: 3 } }, { populate: ['books'], strategy: 'joined' });
+          books.push(authors.map(author => author.books.getIdentifiers().join()).join(' | '));
+          orm.em.clear();
+        }
+      });
+
+      results.push(books);
+      await orm.close(true);
+    }
+
+    expect(results[0]).toEqual(results[1]);
   });
 
   test('the cache can be skipped for a single call', async () => {
