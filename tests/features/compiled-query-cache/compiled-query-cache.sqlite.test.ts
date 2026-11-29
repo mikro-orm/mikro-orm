@@ -316,6 +316,8 @@ const cacheable: Record<string, Scenario> = {
       { id: { $gt: i } },
       { populate: ['books.tags'], strategy: 'select-in', filters: { expensive: { min: i } } },
     ),
+  'findOne with callback filter': (em, i) =>
+    em.findOne(Book, { id: { $gt: i } }, { filters: { expensive: { min: i } }, orderBy: { id: 'asc' } }),
   'count with callback filter': (em, i) => em.count(Book, { id: { $gt: i } }, { filters: { expensive: { min: i } } }),
   'findAndCount with paginated to-many join': (em, i) =>
     em.findAndCount(
@@ -461,7 +463,7 @@ describe('compiled query cache', () => {
   test('custom type mapping values to a constant of the query is not cached', async () => {
     // both `'yes'` and the placeholder convert to 1, the same value as the `limit 1` of `findOne()`
     await expect(
-      run((em, i) => em.findOne(Author, { rank: i < 3 ? 'yes' : '' }, { orderBy: { id: 'asc' } })),
+      run((em, i) => em.findOne(Author, { rank: i < 6 ? 'yes' : '' }, { orderBy: { id: 'asc' } })),
     ).resolves.toBe(0);
   });
 
@@ -632,6 +634,28 @@ describe('compiled query cache', () => {
       expect(names).toEqual(Array.from({ length: 12 }, (_, i) => `tag ${(i % 3) + 1}`));
       await orm.close(true);
     }
+  });
+
+  test('filters inherited from the calling entity manager do not keep the context from using the cache', async () => {
+    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(
+      Tag,
+      [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+    );
+    orm.em.addFilter({ name: 'low', entity: Tag, cond: { id: { $lte: 2 } } });
+    const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
+
+    await RequestContext.create(orm.em, async () => {
+      for (let i = 0; i < 6; i++) {
+        const tags = await orm.em.find(Tag, { name: { $ne: `tag ${i + 5}` } }, { orderBy: { id: 'asc' } });
+        expect(tags.map(tag => tag.id)).toEqual([1, 2]);
+        orm.em.clear();
+      }
+    });
+
+    expect(hits).toHaveBeenCalledTimes(2);
+    await orm.close(true);
   });
 
   test('filters of the calling entity manager are used for joined relations on a cache hit too', async () => {
