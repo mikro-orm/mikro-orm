@@ -105,7 +105,7 @@ export function takeReplayedFilterCond(
 ): Dictionary | undefined {
   const replayed = findOptions?._filterConds as ReplayedFilterCond[] | undefined;
   const idx = replayed?.findIndex(
-    ({ call }) => call.filter.name === filter.name && call.type === type && call.entity === entity,
+    ({ call }) => call.name === filter.name && call.type === type && call.entity === entity,
   );
 
   return idx != null && idx >= 0 ? replayed!.splice(idx, 1)[0].cond : undefined;
@@ -122,6 +122,7 @@ export function recordFilterCall(
   args: Dictionary | undefined,
   type: FilterType,
   entity: string,
+  local: boolean,
 ): Dictionary {
   const compilation = compilations.get(em);
 
@@ -142,7 +143,8 @@ export function recordFilterCall(
     return cond;
   }
 
-  (compilation.filterCalls ??= []).push({ filter, entity, type, shape });
+  const call = { name: filter.name, cond: local ? undefined : (filter.cond as Function), args: filter.args };
+  (compilation.filterCalls ??= []).push({ ...call, entity, type, shape });
   (compilation.filterLeaves ??= []).push(...leaves);
 
   return compilation.recording ? (compilation.recording.substituteFilter(cond, leaves) as Dictionary) : cond;
@@ -156,16 +158,17 @@ export async function replayFilterCalls(
   em: EntityManager,
   lookup: CompiledQueryLookup,
   options: Dictionary,
+  filters: Dictionary<FilterDef>,
 ): Promise<void> {
   const { leaves, query } = lookup;
   const conds: ReplayedFilterCond[] = [];
 
   for (const call of query!.filterCalls!) {
-    const cond = call.filter.cond as Function;
-    const args = getFilterArgs(em, options.filters, call.filter.name);
+    const cond = call.cond ?? filters[call.name]?.cond;
+    const args = getFilterArgs(em, options.filters, call.name);
 
     // the regular path reports the missing arguments
-    if (!args && cond.length > 0 && call.filter.args !== false) {
+    if (typeof cond !== 'function' || (!args && cond.length > 0 && call.args !== false)) {
       return;
     }
 

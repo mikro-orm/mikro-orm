@@ -275,7 +275,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     const lookup = lookupCompiledQuery(em, this, 'find', meta, where, options);
 
     if (lookup?.query?.filterCalls) {
-      await replayFilterCalls(em, lookup, options);
+      await replayFilterCalls(em, lookup, options, em.#filters);
     }
 
     let cached: { data?: Loaded<Entity, Hint, Fields, Excludes>[] | null; key: string } | undefined;
@@ -1059,7 +1059,8 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
         }
 
         cond = await filter.cond(args, type, this, findOptions, Utils.className(entityName));
-        cond = recordFilterCall(this, filter, cond, args, type, Utils.className(entityName));
+        const local = this.#filters[filter.name] === filter;
+        cond = recordFilterCall(this, filter, cond, args, type, Utils.className(entityName), local);
       } else {
         cond = filter.cond;
       }
@@ -1392,7 +1393,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     const lookup = lookupCompiledQuery(em, this, 'findOne', meta, where, options);
 
     if (lookup?.query?.filterCalls) {
-      await replayFilterCalls(em, lookup, options);
+      await replayFilterCalls(em, lookup, options, em.#filters);
     }
 
     if (!lookup?.params) {
@@ -2936,7 +2937,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     const lookup = lookupCompiledQuery(em, this, 'count', meta, where, options);
 
     if (lookup?.query?.filterCalls) {
-      await replayFilterCalls(em, lookup, options);
+      await replayFilterCalls(em, lookup, options, em.#filters);
     }
 
     if (lookup?.params) {
