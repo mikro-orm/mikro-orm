@@ -31,11 +31,11 @@ test('callback filters of ES decorator entities are bound again on every compile
   const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
   const prices: number[][] = [];
 
-  for (const min of [10, 20, 30, 40]) {
+  for (const min of [10, 20, 30, 40, 10, 20]) {
     const products = await orm.em.fork().find(Product, { id: { $gt: 0 } }, { filters: { minPrice: { min } } });
     prices.push(products.map(p => p.price));
   }
 
-  expect(prices).toEqual([[10, 20, 30, 40], [20, 30, 40], [30, 40], [40]]);
+  expect(prices).toEqual([[10, 20, 30, 40], [20, 30, 40], [30, 40], [40], [10, 20, 30, 40], [20, 30, 40]]);
   expect(hits).toHaveBeenCalledTimes(2);
 });

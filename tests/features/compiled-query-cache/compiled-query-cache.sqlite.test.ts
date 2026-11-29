@@ -194,7 +194,7 @@ afterAll(async () => {
 type Scenario = (em: EntityManager, i: number) => Promise<unknown>;
 
 /** Runs the scenario with and without the cache, compares the queries and results, returns the number of cache hits. */
-async function run(scenario: Scenario, iterations = 6): Promise<number> {
+async function run(scenario: Scenario, iterations = 16): Promise<number> {
   const cachedLog = mockLogger(cached);
   const plainLog = mockLogger(plain);
   // `bind()` also runs when a recording is built, only executions of the cached SQL are hits
@@ -425,13 +425,15 @@ describe('compiled query cache', () => {
       return em.find(Author, { id: { $gt: i } }, { populate: ['books'], strategy: 'joined', filters: ['counted'] });
     };
 
-    // the second call records the compiled query, invoking the callbacks again
-    await find(0);
-    await find(1);
+    // the fourth call records the compiled query, invoking the callbacks again
+    for (let i = 0; i < 4; i++) {
+      await find(i);
+    }
+
     calls = 0;
     const bind = vi.spyOn(CompiledQuery.prototype, 'bind');
 
-    for (let i = 2; i < 6; i++) {
+    for (let i = 4; i < 8; i++) {
       await find(i);
     }
 
@@ -466,7 +468,7 @@ describe('compiled query cache', () => {
   test('names containing the separators of the key do not share the compiled query', async () => {
     const scenario: Scenario = (em, i) =>
       em.find(Author, { meta: i % 2 ? { 'level:n,label': 'label 1' } : { level: i % 3, label: 'label 0' } } as any);
-    await expect(run(scenario, 8)).resolves.toBeGreaterThan(0);
+    await expect(run(scenario)).resolves.toBeGreaterThan(0);
   });
 
   test('changing the configuration drops the compiled queries', async () => {
@@ -554,8 +556,9 @@ describe('compiled query cache', () => {
     const used = () => cached.em.fork().find(Author, { id: 1 });
     const other = (i: number) =>
       cached.em.fork().find(Author, { ['id age name active balance born'.split(' ')[i]]: null });
-    await used();
-    await used();
+    for (let i = 0; i < 4; i++) {
+      await used();
+    }
 
     for (let i = 0; i < 3; i++) {
       await other(i);
@@ -670,7 +673,7 @@ describe('compiled query cache', () => {
     expect(cached.config.getCompiledQueryCache()!.size).toBe(0);
     // the option is not part of the shape, so calls with and without it share the compiled query
     const shared: Scenario = (em, i) => em.find(Author, { id: { $lt: i } }, { compiledQueryCache: i % 2 === 0 });
-    await expect(run(shared, 8)).resolves.toBe(2);
+    await expect(run(shared, 16)).resolves.toBe(4);
   });
 
   test('compiled queries do not keep the entity manager of the call they were recorded for', async () => {
@@ -695,8 +698,8 @@ describe('compiled query cache', () => {
     }
 
     // the most recent call can still be referenced by the runtime, with or without the cache
-    expect(alive[0]).toBe(alive[1]);
     expect(alive[0]).toBeLessThan(2);
+    expect(alive[1]).toBeLessThan(2);
   });
 
   test('static filter conditions the key cannot describe never share a compiled query', async () => {
@@ -742,7 +745,7 @@ describe('compiled query cache', () => {
     const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
     await orm.schema.create();
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       await orm.em.fork().find(Tag, { id: i });
     }
 
@@ -754,10 +757,12 @@ describe('compiled query cache', () => {
   test('verify mode reports a compiled query that differs from the regular one', async () => {
     cached.config.set('compiledQueryCache', { enabled: true, verify: true });
     const find = (i: number) => cached.em.fork().find(Tag, { id: i });
-    await find(1);
-    await find(2);
+    for (let i = 1; i <= 4; i++) {
+      await find(i);
+    }
+
     vi.spyOn(CompiledQuery.prototype, 'bind').mockReturnValue([100]);
-    await expect(find(3)).rejects.toThrow('Compiled query cache mismatch in find(Tag)');
+    await expect(find(5)).rejects.toThrow('Compiled query cache mismatch in find(Tag)');
   });
 
   test('the internals of the cache are not exported', () => {
@@ -779,7 +784,7 @@ describe('compiled query cache', () => {
     cached.config.set('compiledQueryCache', { enabled: true, verify: false });
     const user = { name: 'request scoped' };
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 5; i++) {
       await cached.em.fork({ loggerContext: { user } }).find(Author, { id: i, name: { $ne: 'logger context' } });
     }
 

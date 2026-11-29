@@ -238,7 +238,7 @@ test('random conditions and options produce the same queries and results with th
     const options = createOptions(random);
     const kind = pick(random, ['find', 'find', 'find', 'findOne', 'count']);
 
-    for (let call = 0; call < 5; call++) {
+    for (let call = 0; call < 8; call++) {
       const seed = 5000 + shape * 31 + call * 17;
       // the same values for both instances, the generators are consumed in the same order
       const args = () => {
