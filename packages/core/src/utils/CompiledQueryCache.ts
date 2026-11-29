@@ -11,6 +11,8 @@ const SLOT_KINDS = new Set(['string', 'number', 'bigint', 'date']);
 const MAX_LIST_SIZE = 512;
 // every size of a list that is not keyed by its bucket is a separate entry, so longer ones are not cached
 const MAX_UNBUCKETED_LIST_SIZE = 32;
+// recording a shape costs more than a regular call, so it only pays off for shapes that keep coming
+const RECORD_AFTER = 4;
 // options that never change the generated SQL, they are read from the live call on every execution
 const IGNORED_OPTIONS = new Set([
   'ctx',
@@ -48,9 +50,17 @@ const BYPASS_OPTIONS = new Set([
   '_partitionLimit',
 ]);
 
+// one lookup per option instead of two
+const OPTION_KINDS = new Map<string, 'ignored' | 'bypass'>();
+IGNORED_OPTIONS.forEach(name => OPTION_KINDS.set(name, 'ignored'));
+BYPASS_OPTIONS.forEach(name => OPTION_KINDS.set(name, 'bypass'));
+const NO_LISTS: CompiledQueryList[] = [];
+
 let bail = false;
-// `$in` lists of the last key that are keyed by their size bucket, `undefined` when bucketing is disabled
+// whether `$in` lists are keyed by their size bucket, and the ones found by the last key
+let bucketing = false;
 let lists: CompiledQueryList[] | undefined;
+const nameKeys = new Map<string, string>();
 let functionIds: WeakMap<object, number> | undefined;
 let functionCounter = 0;
 
@@ -64,7 +74,18 @@ function kindOf(value: unknown): string {
 
 /** Prefixes a name with its length, so names containing the separators of the key cannot collide with other shapes. */
 function nameKey(name: string): string {
-  return name.length + '#' + name;
+  let key = nameKeys.get(name);
+
+  if (key === undefined) {
+    key = name.length + '#' + name;
+
+    // property and operator names repeat in every key, the limit only guards against generated names
+    if (nameKeys.size < 10_000) {
+      nameKeys.set(name, key);
+    }
+  }
+
+  return key;
 }
 
 function valueKey(value: unknown): unknown {
@@ -120,7 +141,7 @@ function whereKey(value: unknown, leaves: unknown[], list = false): string {
   }
 
   if (Array.isArray(value)) {
-    if (lists && value.length > MAX_LIST_SIZE) {
+    if (bucketing && value.length > MAX_LIST_SIZE) {
       bail = true;
       return '';
     }
@@ -138,14 +159,14 @@ function whereKey(value: unknown, leaves: unknown[], list = false): string {
     }
 
     // only lists of scalar values (or entities) of the same kind, each contributing a single value
-    if (!list || !lists || !uniform || value.length === 0 || leaves.length - start !== value.length) {
-      bail ||= !!lists && value.length > MAX_UNBUCKETED_LIST_SIZE;
+    if (!list || !bucketing || !uniform || value.length === 0 || leaves.length - start !== value.length) {
+      bail ||= bucketing && value.length > MAX_UNBUCKETED_LIST_SIZE;
       return key + ']';
     }
 
     const size = 2 ** (32 - Math.clz32(value.length - 1));
     const last = leaves[leaves.length - 1];
-    lists.push({ start, length: value.length, size, values: value });
+    (lists ??= []).push({ start, length: value.length, size, values: value });
 
     for (let i = value.length; i < size; i++) {
       leaves.push(last);
@@ -232,7 +253,7 @@ function substitute(
 function optionKey(value: unknown): string {
   switch (typeof value) {
     case 'string':
-      return '"' + nameKey(value);
+      return '"' + value.length + '#' + value;
     case 'number':
     case 'boolean':
       return '' + value;
@@ -499,8 +520,10 @@ export class CompiledQuery {
 
 /** @internal */
 export interface CompiledQueryEntry {
+  key: string;
   seen: number;
-  tick: number;
+  /** set when the entry was looked up since the eviction passed it the last time */
+  used: boolean;
   /** value of `seen` when the recording in progress started */
   pending?: number;
   bypass?: boolean;
@@ -527,7 +550,7 @@ function sameFilterCalls(a?: CompiledFilterCall[], b?: CompiledFilterCall[]): bo
   );
 }
 
-/** @internal recording of the second sighting of a cache key */
+/** @internal recording of a cache key, done by the call that sees its shape for the fourth time */
 export class CompiledQueryRecording {
   readonly #sentinels = new Map<unknown, { slot: number; raw?: boolean; conversion?: CompiledQueryConversion }>();
   readonly #seed = 2 ** 40 + Math.floor(Math.random() * 2 ** 40);
@@ -764,13 +787,15 @@ export class CompiledQueryCache {
   static recording?: CompiledQueryRecording;
 
   readonly #entries = new Map<string, CompiledQueryEntry>();
+  /** entries in the order of their slots, the eviction goes around them */
+  readonly #ring: CompiledQueryEntry[] = [];
   readonly #size: number;
-  #tick = 0;
-  #lists: CompiledQueryList[] = [];
+  #hand = 0;
+  #lists = NO_LISTS;
   readonly verify: boolean;
 
   constructor(size: number, verify: boolean) {
-    this.#size = size;
+    this.#size = Math.max(size, 1);
     this.verify = verify;
   }
 
@@ -780,11 +805,33 @@ export class CompiledQueryCache {
 
   clear(): void {
     this.#entries.clear();
+    this.#ring.length = 0;
+    this.#hand = 0;
+  }
+
+  /** Stores a new entry, replacing one that was not used since the eviction passed it the last time. */
+  private add(entry: CompiledQueryEntry): void {
+    const ring = this.#ring;
+    this.#entries.set(entry.key, entry);
+
+    if (ring.length < this.#size) {
+      ring.push(entry);
+      return;
+    }
+
+    while (ring[this.#hand].used) {
+      ring[this.#hand].used = false;
+      this.#hand = (this.#hand + 1) % ring.length;
+    }
+
+    this.#entries.delete(ring[this.#hand].key);
+    ring[this.#hand] = entry;
+    this.#hand = (this.#hand + 1) % ring.length;
   }
 
   /**
-   * Computes the cache key and collects the bindable values into `leaves`.
-   * Returns `undefined` when the call cannot be cached.
+   * Computes the cache key and collects the bindable values into `leaves`. Returns the entry when it holds a compiled
+   * query, or when this call is the one that should record it, `undefined` otherwise.
    */
   lookup(
     kind: CompiledQueryKind,
@@ -795,14 +842,22 @@ export class CompiledQueryCache {
     leaves: unknown[],
   ): CompiledQueryEntry | undefined {
     bail = false;
-    lists = this.#lists = [];
-    let key = kind + meta._id + SEP + filters + SEP + whereKey(where, leaves);
+    bucketing = true;
     lists = undefined;
+    let key = kind + meta._id + SEP + filters + SEP + whereKey(where, leaves);
+    bucketing = false;
+    this.#lists = lists ?? NO_LISTS;
 
     for (const k in options) {
       const value = options[k];
 
-      if (value === undefined || IGNORED_OPTIONS.has(k)) {
+      if (value === undefined) {
+        continue;
+      }
+
+      const optionKind = OPTION_KINDS.get(k);
+
+      if (optionKind === 'ignored') {
         continue;
       }
 
@@ -828,7 +883,7 @@ export class CompiledQueryCache {
         key += SEP + (value === 'all' ? 'pw' : 'pw{}');
       } else if (k === 'filters') {
         key += SEP + k + '=' + filtersOptionKey(value);
-      } else if (BYPASS_OPTIONS.has(k)) {
+      } else if (optionKind === 'bypass') {
         if (value != null && value !== false) {
           return undefined;
         }
@@ -843,23 +898,28 @@ export class CompiledQueryCache {
 
     let entry = this.#entries.get(key);
 
-    if (!entry) {
-      entry = { seen: 0, tick: ++this.#tick };
-      this.#entries.set(key, entry);
-
-      if (this.#entries.size > this.#size) {
-        this.#entries.delete(this.#entries.keys().next().value!);
-      }
-    } else if (this.#tick - entry.tick > this.#size >> 1) {
-      // keep the entries in use at the young end of the map
-      entry.tick = ++this.#tick;
-      this.#entries.delete(key);
-      this.#entries.set(key, entry);
+    if (entry) {
+      entry.used = true;
+    } else {
+      entry = { key, seen: 0, used: false };
+      this.add(entry);
     }
 
     entry.seen++;
 
-    return entry.bypass ? undefined : entry;
+    if (entry.query) {
+      return entry;
+    }
+
+    // a recording that never finished (e.g. the query failed) is retried after a while
+    if (entry.bypass || entry.seen < RECORD_AFTER || (entry.pending && entry.seen - entry.pending < 64)) {
+      return undefined;
+    }
+
+    // set right away, so concurrent calls of the same shape do not record it too
+    entry.pending = entry.seen;
+
+    return entry;
   }
 
   /** Bucketed `$in`/`$nin` lists of the last `lookup()` call. */

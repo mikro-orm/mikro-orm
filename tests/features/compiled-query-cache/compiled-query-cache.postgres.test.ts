@@ -76,7 +76,7 @@ test('compiled queries run in the transaction of the calling entity manager', as
   const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
   const find = (em: MikroORM['em'], title: string) => em.find(Plain, { title, kind: { $gte: 0 } });
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     await find(orm.em.fork(), `warm ${i}`);
   }
 
