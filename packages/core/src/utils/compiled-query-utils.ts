@@ -265,18 +265,14 @@ export async function useCompiledQuery<Options extends Dictionary>(
 }
 
 /**
- * Starts recording the query when its shape was seen before, and captures the processed options.
+ * Starts recording the query when the lookup picked this call for it, and captures the processed options.
  * @internal
  */
 export function startCompilation(lookup: CompiledQueryLookup | undefined, options: Dictionary): void {
-  const entry = lookup?.entry;
-
-  // a recording that never finished (e.g. the query failed) is retried after a while
-  if (!entry || lookup.query || entry.seen < 2 || (entry.pending && entry.seen - entry.pending < 64)) {
+  if (!lookup || lookup.query) {
     return;
   }
 
-  entry.pending = entry.seen;
   lookup.recording = new CompiledQueryRecording(lookup.leaves, lookup.where, lookup.prepared, lookup.lists);
   lookup.recording.capture(options);
 
