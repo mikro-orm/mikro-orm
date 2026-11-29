@@ -795,7 +795,7 @@ export class CompiledQueryCache {
   readonly verify: boolean;
 
   constructor(size: number, verify: boolean) {
-    this.#size = Math.max(size, 1);
+    this.#size = size >= 1 ? size : 1;
     this.verify = verify;
   }
 

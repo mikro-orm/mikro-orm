@@ -2744,6 +2744,8 @@ export class QueryBuilder<
   ): Promise<U> {
     const loggerContext = { id: run.em?.id, ...run.logging, ...run.abortOptions };
     const conn = this.driver.getConnection(run.connectionType);
+    // same as `getQuery()`, nothing gets bound without params, so the escaped question marks are resolved here
+    sql = params.length === 0 ? this.platform.formatQuery(sql, []) : sql;
     const sessionContext = run.ctx ? undefined : run.em?.getTransactionSessionContext();
     let res: EntityData<AnyEntity>[];
 

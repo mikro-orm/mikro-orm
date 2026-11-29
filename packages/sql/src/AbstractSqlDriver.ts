@@ -74,6 +74,9 @@ import { PivotCollectionPersister } from './PivotCollectionPersister.js';
 
 // EntityManager methods that shape the condition and options of a query before it reaches the driver
 const EM_QUERY_HOOKS = [
+  'find',
+  'findOne',
+  'count',
   'processWhere',
   'applyFilters',
   'applyDiscriminatorCondition',
