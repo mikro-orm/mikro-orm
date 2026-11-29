@@ -90,7 +90,7 @@ async function capture(scenario: Scenario, orm: MikroORM, i: number): Promise<st
   }
 }
 
-async function run(scenario: Scenario, iterations = 6): Promise<number> {
+async function run(scenario: Scenario, iterations = 16): Promise<number> {
   const cachedLog = mockLogger(cached);
   const plainLog = mockLogger(plain);
   const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');

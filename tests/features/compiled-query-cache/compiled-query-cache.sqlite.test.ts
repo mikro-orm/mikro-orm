@@ -594,7 +594,7 @@ describe('compiled query cache', () => {
     const em = cached.em.fork({ useContext: true });
     em.addFilter({ name: 'adult', entity: Author, cond: { age: { $gte: 18 } } });
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 8; i++) {
       await RequestContext.create(cached.em.fork(), () => em.find(Author, { id: { $gt: i } }));
     }
 
@@ -616,7 +616,19 @@ describe('compiled query cache', () => {
       }
     }
 
-    for (const custom of [{ driver: CustomDriver }, { entityManager: CustomEntityManager }]) {
+    class FindEntityManager extends SqlEntityManager {
+      override async find(entityName: any, where: any, options?: any): Promise<any> {
+        return super.find(entityName, { ...where, name: `tag ${current}` }, options);
+      }
+    }
+
+    const customs = [
+      { driver: CustomDriver },
+      { entityManager: CustomEntityManager },
+      { entityManager: FindEntityManager },
+    ];
+
+    for (const custom of customs) {
       const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:', ...custom } as Options);
       await orm.schema.create();
       await orm.em.fork().insertMany(
@@ -634,6 +646,40 @@ describe('compiled query cache', () => {
       expect(names).toEqual(Array.from({ length: 12 }, (_, i) => `tag ${(i % 3) + 1}`));
       await orm.close(true);
     }
+  });
+
+  test('question marks in column names are resolved in compiled queries without parameters', async () => {
+    const Thing = defineEntity({
+      name: 'Thing',
+      properties: {
+        id: p.integer().primary(),
+        ok: p.string().fieldName('ok?').nullable(),
+      },
+    });
+    const results: string[][] = [];
+
+    for (const enabled of [true, false]) {
+      const orm = await MikroORM.init({ entities: [Thing], dbName: ':memory:', compiledQueryCache: { enabled } });
+      await orm.schema.create();
+      await orm.em.fork().insertMany(
+        Thing,
+        [1, 2, 3].map(id => ({ id, ok: `v${4 - id}` })),
+      );
+      const rows: string[] = [];
+
+      for (let i = 0; i < 8; i++) {
+        const em = orm.em.fork();
+        const things = await em.find(Thing, {}, { orderBy: { ok: 'asc' } });
+        const count = await em.count(Thing, { ok: { $ne: null } });
+        rows.push(`${things.map(thing => thing.id).join()} / ${count}`);
+      }
+
+      results.push(rows);
+      await orm.close(true);
+    }
+
+    expect(results[0]).toEqual(results[1]);
+    expect(results[0][7]).toBe('3,2,1 / 3');
   });
 
   test('filters inherited from the calling entity manager do not keep the context from using the cache', async () => {
