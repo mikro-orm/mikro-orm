@@ -571,8 +571,12 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     }
   }
 
-  /** @internal */
-  getFiltersKey(): string {
+  /** @internal key of the filters registered here, `undefined` when the calling EntityManager has other ones */
+  getFiltersKey(caller: EntityManager): string | undefined {
+    if (caller !== this && !CompiledQueryCache.sameFilters(caller.#filters, this.#filters)) {
+      return undefined;
+    }
+
     return (this.#filtersKey ??= CompiledQueryCache.filtersKey(this.#filters));
   }
 

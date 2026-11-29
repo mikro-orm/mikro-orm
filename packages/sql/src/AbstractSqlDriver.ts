@@ -45,6 +45,7 @@ import {
   PolymorphicRef,
   type PopulateOptions,
   type Primary,
+  type QueryCompilation,
   QueryFlag,
   QueryHelper,
   QueryOrder,
@@ -70,6 +71,18 @@ import { JoinType, QueryType } from './query/enums.js';
 import { SqlEntityManager } from './SqlEntityManager.js';
 import type { InternalField } from './typings.js';
 import { PivotCollectionPersister } from './PivotCollectionPersister.js';
+
+// EntityManager methods that shape the condition and options of a query before it reaches the driver
+const EM_QUERY_HOOKS = [
+  'processWhere',
+  'applyFilters',
+  'applyDiscriminatorCondition',
+  'getJoinedFilters',
+  'autoJoinRefsForFilters',
+  'createPopulateWhere',
+  'preparePopulate',
+  'prepareOptions',
+];
 
 /** Extracts cancellation controls from any options bag that extends `AbortQueryOptions`. */
 function pickAbortOptions(options?: AbortQueryOptions): AbortQueryOptions | undefined {
@@ -224,18 +237,27 @@ export abstract class AbstractSqlDriver<
     return new EntityManagerClass(this.config, this, this.metadata, useContext);
   }
 
+  /**
+   * Subclasses that change how the condition or the query is built can depend on state the cache key cannot see,
+   * so their queries are never served from the compiled query cache.
+   */
+  private checkCompilation(compilation?: QueryCompilation, em?: SqlEntityManager): QueryCompilation | undefined {
+    if (compilation) {
+      const driver = AbstractSqlDriver.prototype as Dictionary;
+      const base = SqlEntityManager.prototype as Dictionary;
+      compilation.dynamic ||=
+        ['find', 'findOne', 'count'].some(name => (this as Dictionary)[name] !== driver[name]) ||
+        (!!em && EM_QUERY_HOOKS.some(name => (em as Dictionary)[name] !== base[name]));
+    }
+
+    return compilation;
+  }
+
   private async createQueryBuilderFromOptions<T extends object>(
     meta: EntityMetadata<T>,
     where: FilterQuery<T>,
     options: FindOptions<T, any, any, any> = {},
   ): Promise<AnyQueryBuilder<T>> {
-    // the condition and options of a compiled query were never processed, so building a query from them would be wrong
-    if ((options as Dictionary)._compiled) {
-      throw new ValidationError(
-        `${this.constructor.name} does not support the compiled query cache, its find methods have to call the parent implementation, or the cache has to be disabled via 'compiledQueryCache.enabled'`,
-      );
-    }
-
     const connectionType = this.resolveConnectionType({ ctx: options.ctx, connectionType: options.connectionType });
     const populate = this.autoJoinOneToOneOwner(
       meta,
@@ -308,7 +330,7 @@ export abstract class AbstractSqlDriver<
       qb.setPartitionLimit((options as Dictionary)._partitionLimit);
     }
 
-    qb.setCompilation((options as Dictionary)._compile);
+    qb.setCompilation(this.checkCompilation((options as Dictionary)._compile, options.em as SqlEntityManager));
 
     return qb;
   }
@@ -1096,7 +1118,7 @@ export abstract class AbstractSqlDriver<
       await qb.applyJoinedFilters(options.em, options.filters);
     }
 
-    qb.setCompilation((options as Dictionary)._compile);
+    qb.setCompilation(this.checkCompilation((options as Dictionary)._compile, options.em as SqlEntityManager));
 
     return this.rethrow(qb.getCount());
   }
