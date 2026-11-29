@@ -654,6 +654,14 @@ describe('compiled query cache', () => {
     expect(alive[0]).toBeLessThan(2);
   });
 
+  test('static filter conditions the key cannot describe never share a compiled query', async () => {
+    const scenario: Scenario = (em, i) => {
+      em.addFilter({ name: 'named', entity: Author, cond: { name: new RegExp(`author ${(i % 3) + 1}`) } });
+      return em.find(Author, { id: { $gt: 0 } });
+    };
+    await expect(run(scenario)).resolves.toBe(0);
+  });
+
   test('filter of the configuration wins over the one registered per entity manager on a cache hit', async () => {
     const results: number[][][] = [];
 
