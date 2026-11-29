@@ -53,10 +53,10 @@ export function lookupCompiledQuery(
     return undefined;
   }
 
-  const filters = em.getFiltersKey();
-
   // the joined filters are resolved on the caller, a compiled query only knows the filters of the context
-  if (caller !== em && caller.getFiltersKey() !== filters) {
+  const filters = em.getFiltersKey(caller);
+
+  if (filters === undefined) {
     return undefined;
   }
 

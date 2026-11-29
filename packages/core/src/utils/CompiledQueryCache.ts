@@ -867,6 +867,25 @@ export class CompiledQueryCache {
     return this.#lists;
   }
 
+  /** Whether two EntityManagers have the very same filters registered, callbacks are compared by identity. */
+  static sameFilters(a: Dictionary<FilterDef>, b: Dictionary<FilterDef>): boolean {
+    let count = 0;
+
+    for (const name in a) {
+      if (a[name] !== b[name]) {
+        return false;
+      }
+
+      count++;
+    }
+
+    for (const _ in b) {
+      count--;
+    }
+
+    return count === 0;
+  }
+
   /**
    * Computes the shape of a condition returned by a filter callback and collects its values into `leaves`.
    * Returns `undefined` when the condition cannot be part of a compiled query.
