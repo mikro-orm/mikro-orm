@@ -810,6 +810,8 @@ export class CompiledQueryCache {
   readonly #size: number;
   #hand = 0;
   #lists = NO_LISTS;
+  #configFilters: FilterDef[] = [];
+  #configFiltersKey = '';
   readonly verify: boolean;
 
   constructor(size: number, verify: boolean) {
@@ -973,6 +975,23 @@ export class CompiledQueryCache {
     const key = whereKey(cond, leaves);
 
     return bail ? undefined : key;
+  }
+
+  /** Key of the filters registered in the configuration, computed again when they get added or removed in place. */
+  getConfigFiltersKey(filters: Dictionary<FilterDef>): string {
+    let idx = 0;
+    let same = true;
+
+    for (const name in filters) {
+      same &&= this.#configFilters[idx++] === filters[name];
+    }
+
+    if (!same || idx !== this.#configFilters.length) {
+      this.#configFilters = Object.values(filters);
+      this.#configFiltersKey = idx > 0 ? '|' + CompiledQueryCache.filtersKey(filters) : '';
+    }
+
+    return this.#configFiltersKey;
   }
 
   /** Describes the set of filters registered on an EntityManager, part of the cache key. */
