@@ -440,7 +440,9 @@ export class Configuration<
       const env = globalThis.process?.env?.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY;
       const usable =
         enabled && this.#platform.supportsCompiledQueryCache() && this.#options.populateWhere === PopulateHint.ALL;
-      this.#compiledQueryCache = usable && new CompiledQueryCache(size ?? 1000, verify ?? !!env);
+      // the `eager` value records every shape right away, so a test suite reaches the compiled queries of all its calls
+      const recordAfter = verify === undefined && env === 'eager' ? 1 : undefined;
+      this.#compiledQueryCache = usable && new CompiledQueryCache(size ?? 1000, verify ?? !!env, recordAfter);
     }
 
     return this.#compiledQueryCache || undefined;
