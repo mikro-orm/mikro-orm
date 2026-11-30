@@ -812,11 +812,13 @@ export class CompiledQueryCache {
   #lists = NO_LISTS;
   #configFilters: FilterDef[] = [];
   #configFiltersKey = '';
+  readonly #recordAfter: number;
   readonly verify: boolean;
 
-  constructor(size: number, verify: boolean) {
+  constructor(size: number, verify: boolean, recordAfter = RECORD_AFTER) {
     this.#size = size >= 1 ? size : 1;
     this.verify = verify;
+    this.#recordAfter = recordAfter;
   }
 
   get size(): number {
@@ -932,7 +934,7 @@ export class CompiledQueryCache {
     }
 
     // a recording that never finished (e.g. the query failed) is retried after a while
-    if (entry.bypass || entry.seen < RECORD_AFTER || (entry.pending && entry.seen - entry.pending < 64)) {
+    if (entry.bypass || entry.seen < this.#recordAfter || (entry.pending && entry.seen - entry.pending < 64)) {
       return undefined;
     }
 

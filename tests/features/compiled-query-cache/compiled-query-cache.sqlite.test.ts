@@ -141,7 +141,7 @@ async function init(enabled: boolean) {
   const orm = await MikroORM.init({
     entities: [Author, Book, Tag, Publisher, Address],
     dbName: ':memory:',
-    compiledQueryCache: { enabled },
+    compiledQueryCache: { enabled, verify: true },
   });
   await orm.schema.create();
   const em = orm.em.fork();
@@ -360,7 +360,7 @@ const bypassed: Record<string, Scenario> = {
 describe('compiled query cache', () => {
   afterEach(() => {
     vi.restoreAllMocks();
-    cached.config.set('compiledQueryCache', { enabled: true });
+    cached.config.set('compiledQueryCache', { enabled: true, verify: true });
 
     for (const orm of [cached, plain]) {
       orm.config.set('loadStrategy', 'balanced');
@@ -553,7 +553,7 @@ describe('compiled query cache', () => {
   });
 
   test('entries in use survive the eviction of older ones', async () => {
-    cached.config.set('compiledQueryCache', { enabled: true, size: 4 });
+    cached.config.set('compiledQueryCache', { enabled: true, size: 4, verify: true });
     const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
     const used = () => cached.em.fork().find(Author, { id: 1 });
     const other = (i: number) =>
@@ -686,7 +686,7 @@ describe('compiled query cache', () => {
           .persist(false),
       },
     });
-    const orm = await MikroORM.init({ entities: [Thing], dbName: ':memory:' });
+    const orm = await MikroORM.init({ entities: [Thing], dbName: ':memory:', compiledQueryCache: { verify: true } });
     await orm.schema.create();
     await orm.em.fork().insertMany(
       Thing,
@@ -759,7 +759,11 @@ describe('compiled query cache', () => {
         shelf: () => p.manyToOne(Shelf),
       },
     });
-    const orm = await MikroORM.init({ entities: [Shelf, Item], dbName: ':memory:' });
+    const orm = await MikroORM.init({
+      entities: [Shelf, Item],
+      dbName: ':memory:',
+      compiledQueryCache: { verify: true },
+    });
     await orm.schema.create();
     await orm.em.fork().insertMany(Shelf, [{ id: 1 }, { id: 2 }]);
     await orm.em.fork().insertMany(Item, [
@@ -874,7 +878,7 @@ describe('compiled query cache', () => {
   });
 
   test('filters inherited from the calling entity manager do not keep the context from using the cache', async () => {
-    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
+    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:', compiledQueryCache: { verify: true } });
     await orm.schema.create();
     await orm.em.fork().insertMany(
       Tag,
