@@ -697,8 +697,9 @@ A few things to be aware of:
 - A query shape is cached once it is seen for the fourth time. That call compiles the query once more with placeholder values to learn where its parameters come from, which costs about as much as another call, so shapes used only a few times are left alone. Custom types see those placeholder values in `convertToDatabaseValue()`, and filter callbacks are invoked for two more compilations of that call.
 - SQL produced by user code (`@Formula()` callbacks, `convertToDatabaseValueSQL()` and `convertToJSValueSQL()` of custom types) is produced again before every use of a cached query. When it differs from what the query was recorded with, the call takes the regular path, so such code can depend on state like the current tenant or locale, it just will not be cached while that state changes.
 - Only the drivers and `EntityManager` classes shipped with MikroORM are served from the cache. A custom subclass of either always takes the regular path, as it can change how a query is built based on state the cache cannot see.
-- Filter conditions registered as plain objects must not be mutated afterwards, register the filter again instead.
-- Queries with raw SQL fragments, subqueries, locking, cursor pagination, `groupBy`/`having`, a `populateWhere` condition or `populateWhere: 'infer'`, or the result cache always take the regular path, as well as everything when `populateWhere: 'infer'` or the global result cache is configured.
+- Filter conditions registered as plain objects must not be mutated afterwards, register the filter again instead. Adding filters to and removing them from the configuration at runtime is fine.
+- Queries with raw SQL fragments, subqueries, locking, cursor pagination, `groupBy`/`having`, `unionWhere`, `populateFilter`, `overfetch`, a `populateWhere` condition or `populateWhere: 'infer'`, or the result cache always take the regular path, as well as queries of virtual entities, conditions with values other than scalars, dates and lists of them (e.g. a `RegExp` or a `Buffer`), and everything when `populateWhere: 'infer'` or the global result cache is configured.
+- Changing the configuration via `config.set()` or `config.reset()` drops all cached queries.
 
 ## Metadata Cache
 

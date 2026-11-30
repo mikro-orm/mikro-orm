@@ -1119,10 +1119,10 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     await em.tryFlush(entityName, options);
     options = { ...options, flushMode: 'commit' }; // do not try to auto flush again
 
-    return Promise.all([
-      em.find(entityName, where as any, options),
-      em.count(entityName, where, options as CountOptions<Entity, Hint>),
-    ]);
+    // the count has less to do, start it first so the queries keep their order when both are served from the compiled query cache
+    const count = em.count(entityName, where, options as CountOptions<Entity, Hint>);
+
+    return Promise.all([em.find(entityName, where as any, options), count]);
   }
 
   /**
@@ -2946,9 +2946,10 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       const opts = await useCompiledQuery(em, 'count', entityName, lookup, options);
       const ctx = opts.ctx ?? em.#transactionContext;
 
-      return +(await em.withSessionContext(ctx, ctx =>
-        em.driver.count(entityName, where, { em, ...opts, ...lookup.internal, ctx }),
-      ));
+      const run = (ctx?: Transaction) => em.driver.count(entityName, where, { em, ...opts, ...lookup.internal, ctx });
+
+      // `findAndCount()` starts the count first, without a session context nothing may delay it
+      return +(await (ctx || !em.getTransactionSessionContext() ? run(ctx) : em.withSessionContext(ctx, run)));
     }
 
     where = await em.processWhere(entityName, where, options as FindOptions<Entity, Hint>, 'read');

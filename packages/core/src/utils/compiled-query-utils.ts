@@ -60,11 +60,13 @@ export function lookupCompiledQuery(
   }
 
   // the joined filters are resolved on the caller, a compiled query only knows the filters of the context
-  const filters = em.getFiltersKey(caller);
+  const own = em.getFiltersKey(caller);
 
-  if (filters === undefined) {
+  if (own === undefined) {
     return undefined;
   }
+
+  const filters = own + cache.getConfigFiltersKey(em.config.get('filters'));
 
   const leaves: unknown[] = [];
   const entry = cache.lookup(kind, meta, where, options, filters, leaves);

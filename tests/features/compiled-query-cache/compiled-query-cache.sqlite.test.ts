@@ -726,6 +726,119 @@ describe('compiled query cache', () => {
     await orm.close(true);
   });
 
+  test('SQL of formulas and custom types used only in collection operator sub-queries is checked too', async () => {
+    let factor = 1;
+
+    class DividedType extends Type<number, number> {
+      override convertToJSValueSQL(key: string): string {
+        return `${key} / ${factor}`;
+      }
+
+      override getColumnType(): string {
+        return 'integer';
+      }
+    }
+
+    const Shelf = defineEntity({
+      name: 'Shelf',
+      properties: {
+        id: p.integer().primary(),
+        items: () => p.oneToMany(Item).mappedBy('shelf'),
+      },
+    });
+    const Item = defineEntity({
+      name: 'Item',
+      properties: {
+        id: p.integer().primary(),
+        price: p.integer(),
+        weight: p.type(DividedType),
+        taxed: p
+          .integer()
+          .formula(alias => `${alias}.price * ${factor}`)
+          .persist(false),
+        shelf: () => p.manyToOne(Shelf),
+      },
+    });
+    const orm = await MikroORM.init({ entities: [Shelf, Item], dbName: ':memory:' });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(Shelf, [{ id: 1 }, { id: 2 }]);
+    await orm.em.fork().insertMany(Item, [
+      { id: 1, price: 10, weight: 10, shelf: 1 },
+      { id: 2, price: 30, weight: 30, shelf: 2 },
+    ]);
+    const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
+    const rows: string[] = [];
+
+    for (let i = 0; i < 10; i++) {
+      // stable for the first calls, so the shapes get recorded and served, then it changes
+      factor = i < 8 ? 1 : 3;
+      const em = orm.em.fork();
+      const some = await em.find(Shelf, { items: { $some: { taxed: { $gt: 20 } } } }, { orderBy: { id: 'asc' } });
+      const none = await em.count(Shelf, { items: { $none: { weight: { $gt: 5 } } } });
+      rows.push(`${some.map(shelf => shelf.id).join()} / ${none}`);
+    }
+
+    expect(rows).toEqual([...Array.from({ length: 8 }, () => '2 / 0'), '1,2 / 1', '1,2 / 1']);
+    expect(hits.mock.calls.length).toBe(8);
+    await orm.close(true);
+  });
+
+  test('filters added to and removed from the configuration in place apply to compiled queries', async () => {
+    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(
+      Tag,
+      [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+    );
+    const filters = orm.config.get('filters');
+    const find = async () => (await orm.em.fork().find(Tag, { id: { $gt: 0 } })).map(tag => tag.id).join();
+    const ids: string[] = [];
+
+    for (let i = 0; i < 6; i++) {
+      ids.push(await find());
+    }
+
+    filters.first = { name: 'first', cond: { id: 1 }, default: true };
+    ids.push(await find());
+    delete filters.first;
+    filters.second = { name: 'second', cond: { id: 2 }, default: true };
+    ids.push(await find());
+    delete filters.second;
+    ids.push(await find());
+
+    expect(ids).toEqual([...Array.from({ length: 6 }, () => '1,2,3'), '1', '2', '1,2,3']);
+    await orm.close(true);
+  });
+
+  test('findAndCount runs its queries in the same order with compiled queries', async () => {
+    const orders: string[][] = [];
+
+    for (const enabled of [true, false]) {
+      // verifying compiles every served query once more, which delays it
+      const compiledQueryCache = { enabled, verify: false };
+      const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:', compiledQueryCache });
+      await orm.schema.create();
+      await orm.em.fork().insertMany(Tag, [{ id: 1, name: 'tag 1' }]);
+      const mock = mockLogger(orm);
+      const order: string[] = [];
+
+      for (let i = 0; i < 10; i++) {
+        await orm.em.fork().findAndCount(Tag, { id: { $gt: 0 } }, { limit: 5 });
+        order.push(
+          mock.mock.calls
+            .splice(0)
+            .map(call => (call[0].includes('count(*)') ? 'count' : 'select'))
+            .join(),
+        );
+      }
+
+      orders.push(order);
+      await orm.close(true);
+    }
+
+    expect(orders[0]).toEqual(orders[1]);
+  });
+
   test('question marks in column names are resolved in compiled queries without parameters', async () => {
     const Thing = defineEntity({
       name: 'Thing',

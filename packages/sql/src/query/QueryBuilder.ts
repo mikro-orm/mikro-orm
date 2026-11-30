@@ -606,6 +606,8 @@ export class QueryBuilder<
   #query?: { sql?: string; params?: readonly unknown[]; qb: NativeQueryBuilder };
   #abortOptions?: AbortQueryOptions;
   #compilation?: QueryCompilation;
+  /** Entities of the sub-queries, shared with the clones, as their SQL becomes part of this query. */
+  #compiledMetas?: Set<EntityMetadata>;
 
   /** @internal */
   static createDefaultState<T extends object>(): QBState<T> {
@@ -2703,7 +2705,8 @@ export class QueryBuilder<
    */
   private createCompilationGuards(): QueryCompilation['guards'] {
     const guards: NonNullable<QueryCompilation['guards']> = [];
-    const metas = new Set(Object.values(this.#state.aliases).map(alias => alias.meta as EntityMetadata));
+    const metas = new Set(this.#compiledMetas);
+    Object.values(this.#state.aliases).forEach(alias => metas.add(alias.meta as EntityMetadata));
     const add = (fn: () => string) => guards.push({ fn, sql: fn() });
 
     for (const meta of metas) {
@@ -3252,6 +3255,7 @@ export class QueryBuilder<
     qb.#query = undefined;
     qb.#helper = qb.createQueryBuilderHelper();
     qb.#abortOptions = this.#abortOptions;
+    qb.#compiledMetas = this.#compiledMetas ??= new Set();
 
     return qb;
   }
@@ -4787,6 +4791,7 @@ export class QueryBuilder<
     const meta = this.metadata.find(entityName)!;
     const alias = { aliasName, entityName, meta, subQuery } satisfies Alias<U>;
     this.#state.aliases[aliasName] = alias;
+    this.#compiledMetas?.add(meta as EntityMetadata);
     return alias;
   }
 
