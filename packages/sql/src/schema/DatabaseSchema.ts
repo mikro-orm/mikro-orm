@@ -174,6 +174,7 @@ export class DatabaseSchema {
     const tables = allTables.filter(
       t =>
         this.isTableNameAllowed(t.table_name, takeTables, skipTables) &&
+        (!t.schema_name || this.isNameAllowed(`${t.schema_name}.${t.table_name}`, skipTables)) &&
         (t.table_name !== migrationsTableName || (t.schema_name && t.schema_name !== migrationsSchemaName)),
     );
     await platform
