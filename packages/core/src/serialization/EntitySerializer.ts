@@ -311,14 +311,15 @@ export class EntitySerializer {
       return value.unwrap();
     }
 
-    /* v8 ignore next */
     if (property?.kind === ReferenceKind.EMBEDDED) {
+      const childOptions = this.extractChildOptions(options, prop);
+
       if (Array.isArray(value)) {
-        return (value as object[]).map(item => helper(item).toJSON()) as EntityValue<T>;
+        return (value as unknown[]).map(item => this.processEmbeddable(item, property, childOptions)) as EntityValue<T>;
       }
 
       if (Utils.isObject(value)) {
-        return helper(value).toJSON() as EntityValue<T>;
+        return this.processEmbeddable(value, property, childOptions) as EntityValue<T>;
       }
     }
 
@@ -327,6 +328,30 @@ export class EntitySerializer {
     }
 
     return wrapped.__platform.normalizePrimaryKey(value as unknown as IPrimaryKey) as unknown as EntityValue<T>;
+  }
+
+  private static processEmbeddable<T extends object>(
+    value: unknown,
+    prop: EntityProperty<T>,
+    options: SerializeOptions<any, any, any, any>,
+  ): unknown {
+    const wrapped = value ? helper(value as object) : undefined;
+
+    if (!wrapped) {
+      return value;
+    }
+
+    const json = wrapped.toJSON() as Dictionary;
+    const meta = prop.targetMeta!;
+    const ret: Dictionary = {};
+
+    for (const key of Object.keys(json)) {
+      if (!meta.properties[key as EntityKey] || isVisible(meta, key as EntityKey, options)) {
+        ret[key] = json[key];
+      }
+    }
+
+    return ret;
   }
 
   private static processCustomType<T, V>(
