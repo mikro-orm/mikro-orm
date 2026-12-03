@@ -13,6 +13,17 @@ function expandEmbeddedProperties<T>(prop: EntityProperty<T>, key?: string): (ke
     return [prop.name];
   }
 
+  if (key) {
+    const [name, ...rest] = key.split('.');
+    const child = prop.embeddedProps[name];
+
+    if (child) {
+      return child.embeddable && !child.object
+        ? expandEmbeddedProperties<T>(child, rest.join('.'))
+        : [child.name as keyof T];
+    }
+  }
+
   return Object.values(prop.embeddedProps).flatMap(p => {
     /* v8 ignore next */
     if (p.embeddable && !p.object) {
