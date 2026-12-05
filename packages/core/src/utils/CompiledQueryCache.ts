@@ -570,6 +570,8 @@ export interface CompiledQueryEntry {
   pending?: number;
   bypass?: boolean;
   query?: CompiledQuery;
+  /** lookups in a row that found the SQL of user code changed */
+  stale?: number;
 }
 
 function sameFilterCalls(a?: CompiledFilterCall[], b?: CompiledFilterCall[]): boolean {
