@@ -107,6 +107,12 @@
           "vite"
         ],
         "allowedVersions": "!/^8\\.3\\.5$/"
+      },
+      {
+        "matchPackageNames": [
+          "mysql2"
+        ],
+        "allowedVersions": "<3.26.0"
       }
     ],
     "schedule": [
