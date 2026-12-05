@@ -226,6 +226,8 @@ export async function replayFilterCalls(
     const ret = await cond(args, call.type, em, options, call.entity);
 
     if (CompiledQueryCache.filterKey(ret, leaves) !== call.shape) {
+      // the regular path takes over, with the conditions the callbacks already returned
+      Object.defineProperty(options, '_filterConds', { value: [...conds, { call, cond: ret }] });
       return;
     }
 
@@ -344,6 +346,12 @@ export async function finishCompilation(
   const entry = lookup.entry;
   const recording = lookup.recording!;
   entry.pending = undefined;
+
+  // nothing to compile when the call was not a single query of a stock driver and EntityManager, or cannot be repeated
+  if (recording.compilation.dynamic || recording.compilation.count !== 1) {
+    entry.bypass = true;
+    return;
+  }
 
   // only one recording at a time can observe the custom type conversions, retry on the next call
   if (CompiledQueryCache.recording) {
