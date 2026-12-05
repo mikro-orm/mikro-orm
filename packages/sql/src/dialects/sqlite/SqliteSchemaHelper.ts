@@ -392,6 +392,10 @@ export class SqliteSchemaHelper extends SchemaHelper {
    * Returns all database names excluding 'temp'.
    */
   private async getDatabaseList(connection: AbstractSqlConnection, ctx?: Transaction): Promise<string[]> {
+    if (!this.platform.supportsSchemas()) {
+      return ['main'];
+    }
+
     const databases = await connection.execute<{ name: string }[]>('pragma database_list', [], 'all', ctx);
     return databases.filter(d => d.name !== 'temp').map(d => d.name);
   }
