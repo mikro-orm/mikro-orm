@@ -20,6 +20,7 @@ import {
   startCompilation,
   takeReplayedFilterCond,
   useCompiledQuery,
+  watchFilterArg,
 } from './utils/compiled-query-utils.js';
 import { TransactionContext } from './utils/TransactionContext.js';
 import { isRaw, Raw } from './utils/RawQueryFragment.js';
@@ -1066,7 +1067,13 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
           throw new Error(`No arguments provided for filter '${filter.name}'`);
         }
 
-        cond = await filter.cond(args, type, this, findOptions, Utils.className(entityName));
+        cond = await filter.cond(
+          args,
+          type,
+          watchFilterArg(this, this),
+          watchFilterArg(this, findOptions),
+          Utils.className(entityName),
+        );
         const local = this.#filters[filter.name] === filter;
         cond = recordFilterCall(this, filter, cond, args, type, Utils.className(entityName), local);
       } else {
@@ -1124,6 +1131,14 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     const em = this.getContext(false);
     await em.tryFlush(entityName, options);
     options = { ...options, flushMode: 'commit' }; // do not try to auto flush again
+
+    // without compiled queries the two calls start the way they always did
+    if (!em.config.getCompiledQueryCache()) {
+      return Promise.all([
+        em.find(entityName, where as any, options),
+        em.count(entityName, where, options as CountOptions<Entity, Hint>),
+      ]);
+    }
 
     // a count on the regular path would run after a compiled find, so it tells the find to take the regular path too
     Object.defineProperty(options, '_paired', { value: {} });

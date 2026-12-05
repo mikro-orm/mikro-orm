@@ -141,6 +141,32 @@ export function skipsFilterCall(em: EntityManager, filter: FilterDef): boolean {
 }
 
 /**
+ * The signature of a callback does not tell whether it reads the EntityManager or the options, so a dry run watches them.
+ * @internal
+ */
+export function watchFilterArg<T extends object | undefined>(em: EntityManager, arg: T): T {
+  const compilation = compilations.get(em);
+
+  if (!compilation || !arg) {
+    return arg;
+  }
+
+  const mark = () => (compilation.dynamic = true);
+
+  return new Proxy(arg, {
+    get(target, key) {
+      mark();
+      const value = Reflect.get(target, key, target);
+
+      // methods of the EntityManager use private fields, which are not reachable through a proxy
+      return typeof value === 'function' ? value.bind(target) : value;
+    },
+    has: (target, key) => mark() && Reflect.has(target, key),
+    ownKeys: target => (mark(), Reflect.ownKeys(target)),
+  });
+}
+
+/**
  * Records a filter callback invoked by a dry run, so it can be invoked again when the compiled query is used.
  * @internal
  */
@@ -219,7 +245,8 @@ async function compileDry(
   recording?: CompiledQueryRecording,
 ): Promise<QueryCompilation> {
   const compilation: QueryCompilation = { dry: true, filters: options.filters, recording };
-  const fork = em.fork();
+  // callbacks querying through the fork need the connection of the transaction
+  const fork = em.fork({ keepTransactionContext: true });
   compilations.set(fork, compilation);
   const opts = { ...options, ctx: undefined, _compile: compilation };
 
@@ -330,9 +357,10 @@ export async function finishCompilation(
       () => (CompiledQueryCache.recording = undefined),
     );
     // the values the callbacks returned for the real query are not known, so compile it once more to learn them
-    const reference = dry.filterCalls
-      ? await compileDry(em, kind, entityName, lookup.where, lookup.prepared)
-      : undefined;
+    const reference =
+      dry.filterCalls && !dry.dynamic
+        ? await compileDry(em, kind, entityName, lookup.where, lookup.prepared)
+        : undefined;
     entry.query = recording.build(dry, em.getPlatform(), reference);
   } catch {
     // the query cannot be built with placeholder values
