@@ -208,6 +208,8 @@ jobs:
           git status && git diff
         env:
           RETRY_TESTS: 1
+          # node 22 serves every find/findOne/count from the compiled query cache and compares it with the regular path
+          MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY: ${{ matrix.node-version == 22 && 'eager' || '' }}
 
       - name: Coverage
         if: matrix.node-version == 24

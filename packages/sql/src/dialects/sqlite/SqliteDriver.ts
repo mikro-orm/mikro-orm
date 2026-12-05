@@ -10,6 +10,9 @@ import { SqlitePlatform } from './SqlitePlatform.js';
  * For the default better-sqlite3 experience, use `@mikro-orm/sqlite` instead.
  */
 export class SqliteDriver extends AbstractSqlDriver<BaseSqliteConnection> {
+  /** @internal drivers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static readonly compilesQueries = true;
+
   constructor(config: Configuration) {
     super(config, new SqlitePlatform(), BaseSqliteConnection, ['kysely']);
   }

@@ -48,6 +48,9 @@ export interface GetKyselyOptions extends MikroKyselyPluginOptions {
  * @inheritDoc
  */
 export class SqlEntityManager<Driver extends AbstractSqlDriver = AbstractSqlDriver> extends EntityManager<Driver> {
+  /** @internal entity managers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static readonly compilesQueries = true;
+
   /**
    * Creates a QueryBuilder instance
    */
