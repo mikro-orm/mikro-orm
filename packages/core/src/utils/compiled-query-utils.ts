@@ -125,6 +125,22 @@ export function takeReplayedFilterCond(
 }
 
 /**
+ * Callbacks reading the EntityManager or the options cannot be repeated, so a dry run never invokes them on its throwaway fork.
+ * @internal
+ */
+export function skipsFilterCall(em: EntityManager, filter: FilterDef): boolean {
+  const compilation = compilations.get(em);
+
+  if (!compilation || (filter.cond as Function).length <= 2) {
+    return false;
+  }
+
+  compilation.dynamic = true;
+
+  return true;
+}
+
+/**
  * Records a filter callback invoked by a dry run, so it can be invoked again when the compiled query is used.
  * @internal
  */
@@ -146,12 +162,8 @@ export function recordFilterCall(
   const leaves: unknown[] = [];
   const shape = CompiledQueryCache.filterKey(cond, leaves);
 
-  // callbacks reading the EntityManager or the options, and arguments overridden on a relation, cannot be repeated
-  if (
-    shape === undefined ||
-    (filter.cond as Function).length > 2 ||
-    args !== getFilterArgs(em, compilation.filters, filter.name)
-  ) {
+  // arguments overridden on a relation cannot be repeated
+  if (shape === undefined || args !== getFilterArgs(em, compilation.filters, filter.name)) {
     compilation.dynamic = true;
     return cond;
   }

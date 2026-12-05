@@ -844,6 +844,50 @@ describe('compiled query cache', () => {
     await orm.close(true);
   });
 
+  test('filter callbacks reading the entity manager are never invoked for a compilation', async () => {
+    const queries: number[][] = [];
+
+    for (const enabled of [true, false]) {
+      let calls = 0;
+      const orm = await MikroORM.init({
+        entities: [Tag],
+        dbName: ':memory:',
+        compiledQueryCache: { enabled, verify: false },
+        filters: {
+          first: {
+            name: 'first',
+            entity: ['Tag'],
+            args: false,
+            cond: async (args: Dictionary, type: string, em: EntityManager) => {
+              calls++;
+              return { id: { $gte: (await em.findOneOrFail(Tag, { name: 'tag 1' }, { filters: false })).id } };
+            },
+          },
+        },
+      });
+      await orm.schema.create();
+      await orm.em.fork().insertMany(Tag, [{ id: 1, name: 'tag 1' }]);
+      const mock = mockLogger(orm);
+      const counts: number[] = [];
+
+      // the callback queries on the connection of the transaction, another one is never available here
+      await orm.em.fork().transactional(async em => {
+        for (let i = 0; i < 6; i++) {
+          em.clear();
+          mock.mockClear();
+          calls = 0;
+          await em.find(Tag, { name: { $ne: `tag ${i + 2}` } });
+          counts.push(mock.mock.calls.length, calls);
+        }
+      });
+
+      queries.push(counts);
+      await orm.close(true);
+    }
+
+    expect(queries[0]).toEqual(queries[1]);
+  });
+
   test('findAndCount runs its queries in the same order with compiled queries', async () => {
     const orders: string[][] = [];
 
@@ -856,8 +900,15 @@ describe('compiled query cache', () => {
       const mock = mockLogger(orm);
       const order: string[] = [];
 
+      // the select of the second shape gets compiled on its own, before its count
+      for (let i = 0; i < 6; i++) {
+        await orm.em.fork().find(Tag, { id: { $lt: 9 } }, { limit: 5, flushMode: 'commit' });
+      }
+
+      mock.mockClear();
+
       for (let i = 0; i < 10; i++) {
-        await orm.em.fork().findAndCount(Tag, { id: { $gt: 0 } }, { limit: 5 });
+        await orm.em.fork().findAndCount(Tag, i < 2 ? { id: { $lt: 9 } } : { id: { $gt: 0 } }, { limit: 5 });
         order.push(
           mock.mock.calls
             .splice(0)
@@ -979,9 +1030,11 @@ describe('compiled query cache', () => {
     for (const orm of [cached, plain]) {
       const refs: WeakRef<object>[] = [];
 
-      for (let i = 0; i < 6; i++) {
+      for (let i = 0; i < 12; i++) {
         const em = orm.em.fork();
-        await em.find(Author, { id: { $gt: i }, name: { $ne: 'retained' } }, { populate: ['books'] });
+        // the sub-queries of collection operators are query builders of their own
+        const where = i % 2 ? { id: { $gt: i } } : { books: { $some: { price: { $gt: i } } } };
+        await em.find(Author, { ...where, name: { $ne: 'retained' } }, { populate: ['books'] });
         refs.push(new WeakRef(em));
       }
 

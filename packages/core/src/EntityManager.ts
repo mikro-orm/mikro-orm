@@ -16,6 +16,7 @@ import {
   lookupCompiledQuery,
   recordFilterCall,
   replayFilterCalls,
+  skipsFilterCall,
   startCompilation,
   takeReplayedFilterCond,
   useCompiledQuery,
@@ -266,6 +267,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     }
 
     const em = this.getContext();
+    const paired = (options as Dictionary)._paired as { regular?: boolean } | undefined;
     options = em.prepareOptions(options);
     const meta = this.metadata.get<Entity>(entityName);
     em.validateIndexUsage(meta, where, options);
@@ -280,7 +282,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     let cached: { data?: Loaded<Entity, Hint, Fields, Excludes>[] | null; key: string } | undefined;
 
-    if (lookup?.params) {
+    if (lookup?.params && !paired?.regular) {
       options = await useCompiledQuery(em, 'find', entityName, lookup, options, o => this.getJoinedFilters(meta, o));
     } else {
       where = await em.processWhere(entityName, where, options, 'read');
@@ -1052,6 +1054,10 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       if (replayed) {
         cond = replayed;
       } else if (filter.cond instanceof Function) {
+        if (skipsFilterCall(this, filter)) {
+          continue;
+        }
+
         // @ts-ignore
         // oxfmt-ignore
         const args = Utils.isPlainObject(options?.[filter.name]) ? options[filter.name] : this.getContext().#filterParams[filter.name];
@@ -1119,6 +1125,8 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     await em.tryFlush(entityName, options);
     options = { ...options, flushMode: 'commit' }; // do not try to auto flush again
 
+    // a count on the regular path would run after a compiled find, so it tells the find to take the regular path too
+    Object.defineProperty(options, '_paired', { value: {} });
     // the count has less to do, start it first so the queries keep their order when both are served from the compiled query cache
     const count = em.count(entityName, where, options as CountOptions<Entity, Hint>);
 
@@ -2930,6 +2938,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     options: CountOptions<Entity, Hint> = {},
   ): Promise<number> {
     const em = this.getContext(false);
+    const paired = (options as Dictionary)._paired as { regular?: boolean } | undefined;
 
     options = em.prepareOptions(options);
 
@@ -2950,6 +2959,10 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
       // `findAndCount()` starts the count first, without a session context nothing may delay it
       return +(await (ctx || !em.getTransactionSessionContext() ? run(ctx) : em.withSessionContext(ctx, run)));
+    }
+
+    if (paired) {
+      paired.regular = true;
     }
 
     where = await em.processWhere(entityName, where, options as FindOptions<Entity, Hint>, 'read');

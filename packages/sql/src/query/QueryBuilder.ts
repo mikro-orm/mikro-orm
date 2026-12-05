@@ -2634,10 +2634,7 @@ export class QueryBuilder<
       compilation.state = { qb: this, method, mapResults: options.mapResults, mergeResults: options.mergeResults };
 
       if (compilation.dry) {
-        // this instance is kept by the compiled query cache, so it must not hold on to the context of the call
-        this.em = undefined;
-        this.loggerContext = undefined;
-        this.#abortOptions = undefined;
+        this.releaseContext();
         this.#compilation = undefined;
         compilation.guards = this.createCompilationGuards();
         return (method === 'all' ? [] : undefined) as U;
@@ -2703,6 +2700,27 @@ export class QueryBuilder<
    * SQL that user code (formulas and custom types) produces for the entities of this query. It becomes part of the
    * compiled query, so it is produced again before every use to see that it did not change.
    */
+  /** The compiled query cache keeps this instance with its sub-queries, so they must not hold on to the context of the call. */
+  private releaseContext(): void {
+    this.em = undefined;
+    this.loggerContext = undefined;
+    this.#abortOptions = undefined;
+
+    const visit = (value: unknown): void => {
+      if (value instanceof QueryBuilder) {
+        if (value.em) {
+          value.releaseContext();
+        }
+      } else if (Array.isArray(value)) {
+        value.forEach(visit);
+      } else if (Utils.isPlainObject(value)) {
+        Object.values(value).forEach(visit);
+      }
+    };
+    visit(this.#state.cond);
+    this.#state.filteredSubQueries.forEach(sub => visit(sub.qb));
+  }
+
   private createCompilationGuards(): QueryCompilation['guards'] {
     const guards: NonNullable<QueryCompilation['guards']> = [];
     const metas = new Set(this.#compiledMetas);
