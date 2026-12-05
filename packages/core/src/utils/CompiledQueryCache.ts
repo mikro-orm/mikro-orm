@@ -373,6 +373,8 @@ export interface CompiledFilterCall {
   name: string;
   /** `undefined` for a filter registered on the EntityManager, which is looked up by its name on every execution */
   cond?: Function;
+  /** the filter of the `cond`, callbacks are invoked on it */
+  filter?: FilterDef;
   args?: boolean;
   entity: string;
   type: 'read' | 'update' | 'delete';
@@ -410,6 +412,8 @@ export interface QueryCompilation {
   filterLeaves?: unknown[];
   /** SQL produced by user code for this query, set by the driver for dry runs */
   guards?: { fn: () => string; sql: string }[];
+  /** whether the driver and the given EntityManager build queries the stock way, set by the driver */
+  stock?: (em: unknown) => boolean;
 }
 
 /** @internal `$in`/`$nin` list keyed by its size bucket */
@@ -477,6 +481,8 @@ export class CompiledQuery {
     readonly runs: CompiledQueryListRun[] = [],
     /** SQL produced by formulas and custom types when the query was recorded */
     readonly guards?: QueryCompilation['guards'],
+    /** a hook patched on the driver or an EntityManager instance later changes how queries are built */
+    readonly stock?: QueryCompilation['stock'],
   ) {}
 
   /** Whether user code still produces the SQL this query was recorded with. */
@@ -809,6 +815,7 @@ export class CompiledQueryRecording {
       joinedFilters,
       runs,
       dry.guards,
+      dry.stock,
     );
     const bound = query.bind(leaves, platform);
     const params = bound && [...bound];
