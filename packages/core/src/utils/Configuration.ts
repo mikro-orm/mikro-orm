@@ -438,8 +438,8 @@ export class Configuration<
   getCompiledQueryCache(): CompiledQueryCache | undefined {
     if (this.#compiledQueryCache === undefined) {
       const { enabled, size, verify } = this.#options.compiledQueryCache ?? {};
-      // the default `populateWhere` is not part of the cache key
       const env = globalThis.process?.env?.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY;
+      // the default `populateWhere` is not part of the cache key
       const usable =
         enabled && this.#platform.supportsCompiledQueryCache() && this.#options.populateWhere === PopulateHint.ALL;
       // the `eager` value records every shape right away, so a test suite reaches the compiled queries of all its calls
