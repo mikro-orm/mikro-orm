@@ -301,6 +301,7 @@ describe('MikroORM', () => {
     process.env.MIKRO_ORM_MIGRATIONS_GLOB = '*.js';
     process.env.MIKRO_ORM_MIGRATIONS_LOCK = 'true';
     process.env.MIKRO_ORM_MIGRATIONS_LOCK_TIMEOUT = '60000';
+    process.env.MIKRO_ORM_SCHEMA_GENERATOR_SKIP_COVERED_FOREIGN_KEY_INDEXES = 'true';
     process.env.MIKRO_ORM_POPULATE_AFTER_FLUSH = 'true';
     process.env.MIKRO_ORM_FORCE_ENTITY_CONSTRUCTOR = 'true';
     process.env.MIKRO_ORM_FORCE_UNDEFINED = 'true';
@@ -328,6 +329,7 @@ describe('MikroORM', () => {
       forceUndefined: true,
       discovery: {},
       migrations: { path: './dist/migrations', glob: '*.js', lock: true, lockTimeout: 60_000 },
+      schemaGenerator: { skipCoveredForeignKeyIndexes: true },
     });
     expect([...orm.getMetadata().getAll().keys()].map(k => k.name).sort()).toEqual([
       'Author4',
@@ -378,6 +380,8 @@ describe('MikroORM', () => {
       port: 3308,
       ensureDatabase: false,
       password: passwordFn,
+      // a wrong password forces full caching_sha2_password auth, which needs the server key over plain TCP
+      driverOptions: { allowPublicKeyRetrieval: true },
     });
     await expect(() => o.driver.execute('select 1')).rejects.toThrow('Access denied');
     await expect(() => o.driver.execute('select 1')).rejects.toThrow('Access denied');

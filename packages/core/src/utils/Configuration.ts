@@ -100,6 +100,7 @@ const DEFAULTS = {
   },
   persistOnCreate: true,
   upsertManaged: true,
+  flushBeforeNestedTransaction: false,
   forceEntityConstructor: false,
   forceUndefined: false,
   initNullableProperties: false,
@@ -130,6 +131,7 @@ const DEFAULTS = {
   },
   schemaGenerator: {
     createForeignKeyConstraints: true,
+    skipCoveredForeignKeyIndexes: false,
     ignoreSchema: [],
     ignoreTriggers: false,
     ignoreRoutines: false,
@@ -1092,6 +1094,12 @@ export interface Options<
    */
   upsertManaged: boolean;
   /**
+   * Flush pending changes of the outer transaction before a nested one (savepoint) starts.
+   * Without this, the nested transaction writes them inside its savepoint, and they are lost if it rolls back.
+   * @default false
+   */
+  flushBeforeNestedTransaction: boolean;
+  /**
    * Force use of entity constructors when creating entity instances.
    * Required when using native private properties inside entities.
    * Can be `true` for all entities or an array of specific entity classes/names.
@@ -1353,6 +1361,12 @@ export interface Options<
      * @default true
      */
     createForeignKeyConstraints?: boolean;
+    /**
+     * Skip the implicit foreign key index of a many-to-one relation when an index or unique constraint already
+     * starts with that relation. Set `index: true` on the relation to keep the index regardless.
+     * @default false
+     */
+    skipCoveredForeignKeyIndexes?: boolean;
     /**
      * Schema names to ignore when comparing schemas.
      * @default []

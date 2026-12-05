@@ -264,6 +264,16 @@ Following table shows default client connection strings:
 
 The `clientUrl` is split into the separate connection options rather than passed to the database client as is, so only some of its query parameters are used: `schema`, the TLS parameters supported by `pg` (e.g. `sslmode`) in PostgreSQL, and `ssl` in MySQL and MariaDB (`sslmode` is not supported there and throws). Use `driverOptions` for anything else.
 
+### MySQL authentication without TLS
+
+MySQL 8+ users with the default `caching_sha2_password` plugin sometimes need the server's RSA public key to log in, e.g. on the first connection after a server restart. Fetching that key over a connection without TLS lets anyone on the network path swap it and recover the password, so the `mysql2` driver refuses it by default and the connection fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. Connect over TLS (`ssl` option) or a unix socket, provide the trusted key via `driverOptions.serverPublicKey`, or, on a trusted network, opt in to the retrieval:
+
+```ts
+MikroORM.init({
+  driverOptions: { allowPublicKeyRetrieval: true },
+});
+```
+
 ### Read Replicas
 
 To set up read replicas, you can use `replicas` option. You can provide only those parts of the `ConnectionOptions` interface, they will be used to override the `master` connection options.
@@ -608,6 +618,7 @@ MikroORM.init({
   schemaGenerator: {
     disableForeignKeys: false, // try to disable foreign_key_checks (or equivalent)
     createForeignKeyConstraints: true, // do not generate FK constraints
+    skipCoveredForeignKeyIndexes: false, // skip implicit FK indexes covered by another index
     ignoreSchema: [], // allows ignoring some schemas when diffing
     ignoreTriggers: false, // leave triggers unmanaged (never drop or alter existing ones)
     ignoreRoutines: false, // leave stored routines unmanaged (never drop or alter existing ones)
@@ -754,6 +765,16 @@ MikroORM.init({
 });
 ```
 
+## Flushing before nested transactions
+
+A nested `em.transactional()` call creates a savepoint and inherits the pending changes of the outer transaction. If it flushes them and then fails, they are rolled back with the savepoint and the outer transaction commits without them. Set `flushBeforeNestedTransaction: true` to flush the outer transaction before the savepoint is created, either globally or locally via `em.transactional(cb, { flushBeforeNestedTransaction: true })`. See the [transactions guide](./transactions.md#nested-propagation) for details.
+
+```ts
+MikroORM.init({
+  flushBeforeNestedTransaction: true, // defaults to false
+});
+```
+
 ## Processing property `onCreate` hooks in `em.create()`
 
 Property `onCreate` hooks are executed inside `em.create` (if used explicitly), or later during `flush` operation. You can use the `processOnCreateHooksEarly` option to disable this behavior and delay them to `em.flush()` method. This option can also be overridden locally via `em.create(Type, data, { processOnCreateHooks: false })`.
@@ -859,6 +880,7 @@ Full list of supported options:
 | `MIKRO_ORM_MIGRATIONS_SNAPSHOT_NAME`                        | `migrations.snapshotName`                      |
 | `MIKRO_ORM_SCHEMA_GENERATOR_DISABLE_FOREIGN_KEYS`           | `schemaGenerator.disableForeignKeys`           |
 | `MIKRO_ORM_SCHEMA_GENERATOR_CREATE_FOREIGN_KEY_CONSTRAINTS` | `schemaGenerator.createForeignKeyConstraints`  |
+| `MIKRO_ORM_SCHEMA_GENERATOR_SKIP_COVERED_FOREIGN_KEY_INDEXES` | `schemaGenerator.skipCoveredForeignKeyIndexes` |
 | `MIKRO_ORM_SCHEMA_GENERATOR_IGNORE_TRIGGERS`               | `schemaGenerator.ignoreTriggers`               |
 | `MIKRO_ORM_SCHEMA_GENERATOR_IGNORE_ROUTINES`               | `schemaGenerator.ignoreRoutines`               |
 | `MIKRO_ORM_SCHEMA_GENERATOR_IGNORE_POLICIES`               | `schemaGenerator.ignorePolicies`               |
