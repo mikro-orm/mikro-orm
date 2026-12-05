@@ -664,6 +664,7 @@ describe('compiled query cache', () => {
 
   test('SQL produced by formulas and custom types is checked before a compiled query is used', async () => {
     let factor = 1;
+    let broken = false;
 
     class SuffixType extends Type<string, string> {
       override convertToJSValueSQL(key: string): string {
@@ -682,7 +683,13 @@ describe('compiled query cache', () => {
         label: p.type(SuffixType),
         scaled: p
           .integer()
-          .formula(cols => `${cols.id} * ${factor}`)
+          .formula(cols => {
+            if (broken) {
+              throw new Error('no factor');
+            }
+
+            return `${cols.id} * ${factor}`;
+          })
           .persist(false),
       },
     });
@@ -705,6 +712,17 @@ describe('compiled query cache', () => {
     const expected = Array.from({ length: 12 }, (_, i) => (i < 8 ? 3 : i)).map(f => `l1${f}:${f},l2${f}:${2 * f}`);
     expect(rows).toEqual(expected);
     expect(hits.mock.calls.length).toBe(4);
+
+    // user code that fails is reported the same way as without the compiled query
+    factor = 3;
+
+    for (let i = 0; i < 6; i++) {
+      await orm.em.fork().find(Thing, { id: { $lt: 10 + i } });
+    }
+
+    expect(hits.mock.calls.length).toBe(6);
+    broken = true;
+    await expect(orm.em.fork().find(Thing, { id: { $lt: 20 } })).rejects.toThrow('no factor');
     await orm.close(true);
   });
 
@@ -939,6 +957,12 @@ describe('compiled query cache', () => {
             entity: ['Tag'],
             cond: (...args: any[]) => ({ id: { $gt: args[3].limit - 10 } }),
           },
+          inspected: {
+            name: 'inspected',
+            entity: ['Tag'],
+            cond: (...args: any[]) => ('limit' in args[3] ? { id: { $lt: 90 + Object.keys(args[3]).length } } : {}),
+          },
+          pattern: { name: 'pattern', entity: ['Tag'], cond: () => ({ name: /tag/ }) },
         },
       });
       await orm.schema.create();
