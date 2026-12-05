@@ -814,6 +814,36 @@ describe('compiled query cache', () => {
     await orm.close(true);
   });
 
+  test('a callback filter of the configuration replaced in place applies to compiled queries', async () => {
+    const orm = await MikroORM.init({
+      entities: [Tag],
+      dbName: ':memory:',
+      filters: { scope: { name: 'scope', entity: ['Tag'], cond: () => ({ id: { $lte: 1 } }) } },
+    });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(
+      Tag,
+      [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+    );
+    const find = async () => (await orm.em.fork().find(Tag, { name: { $ne: 'x' } })).map(tag => tag.id).join();
+    const ids: string[] = [];
+
+    for (let i = 0; i < 6; i++) {
+      ids.push(await find());
+    }
+
+    orm.config.get('filters').scope = {
+      name: 'scope',
+      entity: ['Tag'],
+      cond: () => ({ id: { $lte: 2 } }),
+      default: true,
+    };
+    ids.push(await find());
+
+    expect(ids).toEqual([...Array.from({ length: 6 }, () => '1'), '1,2']);
+    await orm.close(true);
+  });
+
   test('findAndCount runs its queries in the same order with compiled queries', async () => {
     const orders: string[][] = [];
 

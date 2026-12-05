@@ -990,21 +990,21 @@ export class CompiledQueryCache {
 
     if (!same || idx !== this.#configFilters.length) {
       this.#configFilters = Object.values(filters);
-      this.#configFiltersKey = idx > 0 ? '|' + CompiledQueryCache.filtersKey(filters) : '';
+      this.#configFiltersKey = idx > 0 ? '|' + CompiledQueryCache.filtersKey(filters, true) : '';
     }
 
     return this.#configFiltersKey;
   }
 
   /** Describes the set of filters registered on an EntityManager, part of the cache key. */
-  static filtersKey(filters: Dictionary<FilterDef>): string {
+  static filtersKey(filters: Dictionary<FilterDef>, identity = false): string {
     let key = '';
 
     for (const name of Object.keys(filters)) {
       const filter = filters[name];
       bail = false;
-      // callbacks are looked up by the name of their filter on every execution, so they share the compiled query
-      let cond = typeof filter.cond === 'function' ? 'fn' + filter.cond.length : optionKey(filter.cond);
+      // callbacks of an EntityManager are looked up by name on every execution, the compiled query keeps the others
+      let cond = typeof filter.cond === 'function' && !identity ? 'fn' + filter.cond.length : optionKey(filter.cond);
 
       if (bail) {
         functionIds ??= new WeakMap();
