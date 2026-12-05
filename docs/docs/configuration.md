@@ -685,6 +685,33 @@ The `global` option can be:
 - `number` - cache all queries with the specified expiration in ms
 - `[string, number]` - cache all queries with the specified key prefix and expiration
 
+## Compiled Query Cache
+
+SQL drivers cache the compiled SQL of `em.find()`, `em.findOne()` and `em.count()`. Calls of the same shape (entity, structure of the conditions, options) reuse the generated SQL and only bind their values, which skips most of the query building. This is not a result cache, the query is still executed every time.
+
+```ts
+MikroORM.init({
+  compiledQueryCache: {
+    enabled: true,
+    size: 1000, // maximum number of query shapes to keep, each holds its SQL and a query builder instance
+    verify: false, // compile every cached query the regular way too and throw if they differ, for testing
+  },
+});
+```
+
+The cache can be skipped for a single call via the `compiledQueryCache: false` option of `em.find()`, `em.findOne()` and `em.count()`.
+
+A few things to be aware of:
+
+- The cached SQL is the same SQL the query builder would generate, the cache never changes what gets executed or logged. `$in` and `$nin` lists of similar sizes share one cached query (sizes are grouped by powers of two) and get their own number of placeholders. Lists with more than 512 items are not cached, and neither are lists in other places (e.g. the implicit `{ id: [1, 2, 3] }` form) with more than 32 items.
+- Filters with a callback condition are supported. The callback is invoked again for every call and its values are bound as parameters, so it has to be free of side effects. A filter registered via `em.addFilter()` is looked up by its name on every call, so callbacks created per request share one cached query. Callbacks that declare more than two parameters (using the `EntityManager`, the find options or the entity name) are not cached.
+- A query shape is cached once it is seen for the fourth time. That call compiles the query once more with placeholder values to learn where its parameters come from, which costs about as much as another call, so shapes used only a few times are left alone. Custom types see those placeholder values in `convertToDatabaseValue()`, and filter callbacks are invoked for two more compilations of that call.
+- SQL produced by user code (`@Formula()` callbacks, `convertToDatabaseValueSQL()` and `convertToJSValueSQL()` of custom types) is produced again before every use of a cached query. When it differs from what the query was recorded with, the call takes the regular path, so such code can depend on state like the current tenant or locale, it just will not be cached while that state changes.
+- Only the drivers and `EntityManager` classes shipped with MikroORM are served from the cache. A custom subclass of either always takes the regular path, as it can change how a query is built based on state the cache cannot see.
+- Filter conditions registered as plain objects must not be mutated afterwards, register the filter again instead. Adding filters to and removing them from the configuration at runtime is fine.
+- Queries with raw SQL fragments, subqueries, locking, cursor pagination, `groupBy`/`having`, `unionWhere`, `populateFilter`, `overfetch`, a `populateWhere` condition or `populateWhere: 'infer'`, or the result cache always take the regular path, as well as queries of virtual entities, conditions with values other than scalars, dates and lists of them (e.g. a `RegExp` or a `Buffer`), and everything when `populateWhere: 'infer'` or the global result cache is configured.
+- Changing the configuration via `config.set()` or `config.reset()` drops all cached queries.
+
 ## Metadata Cache
 
 Metadata discovery results are cached only when the metadata cache is enabled, which is the default with `TsMorphMetadataProvider`. You can enable or disable caching, or adjust how it works. Following example shows all possible options and their defaults (with `TsMorphMetadataProvider`):

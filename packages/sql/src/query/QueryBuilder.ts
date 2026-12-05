@@ -29,6 +29,7 @@ import {
   LoadStrategy,
   LockMode,
   type LoggingOptions,
+  type QueryCompilation,
   type MetadataStorage,
   type PrimaryProperty,
   type ObjectQuery,
@@ -604,6 +605,9 @@ export class QueryBuilder<
   #helper?: QueryBuilderHelper;
   #query?: { sql?: string; params?: readonly unknown[]; qb: NativeQueryBuilder };
   #abortOptions?: AbortQueryOptions;
+  #compilation?: QueryCompilation;
+  /** Entities of the sub-queries, shared with the clones, as their SQL becomes part of this query. */
+  #compiledMetas?: Set<EntityMetadata>;
 
   /** @internal */
   static createDefaultState<T extends object>(): QBState<T> {
@@ -2621,6 +2625,25 @@ export class QueryBuilder<
     }
 
     const query = this.toQuery();
+    const compilation = this.#compilation;
+
+    if (compilation) {
+      compilation.count = (compilation.count ?? 0) + 1;
+      compilation.sql = query.sql;
+      compilation.params = query.params;
+      compilation.state = { qb: this, method, mapResults: options.mapResults, mergeResults: options.mergeResults };
+
+      if (compilation.dry) {
+        // this instance is kept by the compiled query cache, so it must not hold on to the context of the call
+        this.em = undefined;
+        this.loggerContext = undefined;
+        this.#abortOptions = undefined;
+        this.#compilation = undefined;
+        compilation.guards = this.createCompilationGuards();
+        return (method === 'all' ? [] : undefined) as U;
+      }
+    }
+
     const cacheKey: unknown[] = ['qb.execute', query.sql, query.params, method];
     // session context (row level security) scopes cached rows per tenant/role, avoiding cross-context serves
     const qbSessionContext = this.em?.getSessionContext();
@@ -2664,19 +2687,7 @@ export class QueryBuilder<
       return res as U;
     }
 
-    const joinedProps = this.driver.joinedProps(meta, this.#state.populate);
-    let mapped: EntityData<Entity>[];
-
-    if (Array.isArray(res)) {
-      const map: Dictionary = {};
-      mapped = res.map(r => this.driver.mapResult<Entity>(r as Entity, meta, this.#state.populate, this as any, map)!);
-
-      if (options.mergeResults && joinedProps.length > 0 && this.canRepeatRootRows()) {
-        mapped = this.driver.mergeJoinedResult(mapped, this.mainAlias.meta, joinedProps);
-      }
-    } else {
-      mapped = [this.driver.mapResult<Entity>(res, meta, joinedProps, this as any)!];
-    }
+    const mapped = this.mapRows(res, meta, options.mergeResults);
 
     if (method === 'get') {
       await this.em?.storeCache(this.#state.cache, cached!, mapped[0]);
@@ -2686,6 +2697,118 @@ export class QueryBuilder<
     await this.em?.storeCache(this.#state.cache, cached!, mapped);
 
     return mapped as U;
+  }
+
+  /**
+   * SQL that user code (formulas and custom types) produces for the entities of this query. It becomes part of the
+   * compiled query, so it is produced again before every use to see that it did not change.
+   */
+  private createCompilationGuards(): QueryCompilation['guards'] {
+    const guards: NonNullable<QueryCompilation['guards']> = [];
+    const metas = new Set(this.#compiledMetas);
+    Object.values(this.#state.aliases).forEach(alias => metas.add(alias.meta as EntityMetadata));
+    const add = (fn: () => string) => guards.push({ fn, sql: fn() });
+
+    for (const meta of metas) {
+      const alias = this.platform.quoteIdentifier('a');
+      const table = this.helper.createFormulaTable(alias, meta);
+      let columns: FormulaColumns<any> | undefined;
+
+      for (const prop of meta.props) {
+        if (typeof prop.formula === 'function') {
+          const formula = prop.formula;
+          columns ??= meta.createColumnMappingObject(alias, alias);
+          add(() => this.driver.evaluateFormula(formula, columns, table));
+        }
+
+        for (const type of prop.customTypes ?? [prop.customType]) {
+          if (type?.convertToJSValueSQL) {
+            add(() => type.convertToJSValueSQL!('?', this.platform));
+          }
+
+          if (type?.convertToDatabaseValueSQL) {
+            add(() => type.convertToDatabaseValueSQL!('?', this.platform));
+          }
+        }
+      }
+    }
+
+    return guards.length > 0 ? guards : undefined;
+  }
+
+  private mapRows(
+    res: EntityData<AnyEntity> | EntityData<AnyEntity>[],
+    meta: EntityMetadata<Entity>,
+    mergeResults?: boolean,
+  ): EntityData<Entity>[] {
+    const joinedProps = this.driver.joinedProps(meta, this.#state.populate);
+
+    if (!Array.isArray(res)) {
+      return [this.driver.mapResult<Entity>(res as Entity, meta, joinedProps, this as any)!];
+    }
+
+    const map: Dictionary = {};
+    const mapped = res.map(r =>
+      this.driver.mapResult<Entity>(r as Entity, meta, this.#state.populate, this as any, map)!,
+    );
+
+    if (mergeResults && joinedProps.length > 0 && this.canRepeatRootRows()) {
+      return this.driver.mergeJoinedResult(mapped, this.mainAlias.meta, joinedProps);
+    }
+
+    return mapped;
+  }
+
+  /** @internal */
+  setCompilation(compilation: QueryCompilation | undefined): void {
+    this.#compilation = compilation;
+  }
+
+  /**
+   * Executes SQL this query builder compiled earlier with other parameters, on behalf of another call.
+   * Mirrors `execute()`, taking everything call specific from `run` instead of the instance.
+   *
+   * @internal
+   */
+  async executeCompiled<U = any>(
+    sql: string,
+    params: readonly unknown[],
+    state: { method: 'all' | 'get' | 'run'; mapResults?: boolean; mergeResults?: boolean },
+    run: {
+      ctx?: Transaction;
+      em?: SqlEntityManager;
+      connectionType: ConnectionType;
+      logging?: LoggingOptions;
+      abortOptions?: AbortQueryOptions;
+    },
+  ): Promise<U> {
+    const loggerContext = { id: run.em?.id, ...run.logging, ...run.abortOptions };
+    const conn = this.driver.getConnection(run.connectionType);
+    // same as `getQuery()`, nothing gets bound without params, so the escaped question marks are resolved here
+    sql = params.length === 0 ? this.platform.formatQuery(sql, []) : sql;
+    const sessionContext = run.ctx ? undefined : run.em?.getTransactionSessionContext();
+    let res: EntityData<AnyEntity>[];
+
+    try {
+      res = await (sessionContext
+        ? conn.transactional(trx => conn.execute(sql, params, state.method, trx, loggerContext), {
+            sessionContext,
+            loggerContext,
+          })
+        : conn.execute(sql, params, state.method, run.ctx, loggerContext));
+    } catch (e) {
+      throw this.driver.convertException(e as Error);
+    }
+
+    const meta = this.mainAlias.meta;
+
+    if (!state.mapResults || !meta) {
+      return res as unknown as U;
+    }
+
+    const mapped = this.mapRows(res, meta, state.mergeResults);
+
+    return (state.method === 'get' ? mapped[0] : mapped) as U;
   }
 
   /**
@@ -3132,6 +3255,7 @@ export class QueryBuilder<
     qb.#query = undefined;
     qb.#helper = qb.createQueryBuilderHelper();
     qb.#abortOptions = this.#abortOptions;
+    qb.#compiledMetas = this.#compiledMetas ??= new Set();
 
     return qb;
   }
@@ -4667,6 +4791,7 @@ export class QueryBuilder<
     const meta = this.metadata.find(entityName)!;
     const alias = { aliasName, entityName, meta, subQuery } satisfies Alias<U>;
     this.#state.aliases[aliasName] = alias;
+    this.#compiledMetas?.add(meta as EntityMetadata);
     return alias;
   }
 

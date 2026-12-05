@@ -4,6 +4,7 @@ import {
   type AnyEntity,
   type Collection,
   type Configuration,
+  type CompiledQueryLookup,
   type ConnectionType,
   type Constructor,
   type CountOptions,
@@ -44,6 +45,7 @@ import {
   PolymorphicRef,
   type PopulateOptions,
   type Primary,
+  type QueryCompilation,
   QueryFlag,
   QueryHelper,
   QueryOrder,
@@ -69,6 +71,21 @@ import { JoinType, QueryType } from './query/enums.js';
 import { SqlEntityManager } from './SqlEntityManager.js';
 import type { InternalField } from './typings.js';
 import { PivotCollectionPersister } from './PivotCollectionPersister.js';
+
+// EntityManager methods that shape the condition and options of a query before it reaches the driver
+const EM_QUERY_HOOKS = [
+  'find',
+  'findOne',
+  'count',
+  'processWhere',
+  'applyFilters',
+  'applyDiscriminatorCondition',
+  'getJoinedFilters',
+  'autoJoinRefsForFilters',
+  'createPopulateWhere',
+  'preparePopulate',
+  'prepareOptions',
+];
 
 /** Extracts cancellation controls from any options bag that extends `AbortQueryOptions`. */
 function pickAbortOptions(options?: AbortQueryOptions): AbortQueryOptions | undefined {
@@ -223,6 +240,25 @@ export abstract class AbstractSqlDriver<
     return new EntityManagerClass(this.config, this, this.metadata, useContext);
   }
 
+  /**
+   * Only the drivers and the EntityManager shipped with MikroORM are served from the compiled query cache. A subclass
+   * can change how the condition or the query is built based on state the cache key cannot see.
+   */
+  private checkCompilation(compilation?: QueryCompilation, em?: SqlEntityManager): QueryCompilation | undefined {
+    if (compilation) {
+      const driver = AbstractSqlDriver.prototype as Dictionary;
+      const base = SqlEntityManager.prototype as Dictionary;
+      compilation.dynamic ||=
+        !Object.hasOwn(this.constructor, 'compilesQueries') ||
+        ['find', 'findOne', 'count'].some(name => (this as Dictionary)[name] !== driver[name]) ||
+        (!!em &&
+          (!Object.hasOwn(em.constructor, 'compilesQueries') ||
+            EM_QUERY_HOOKS.some(name => (em as Dictionary)[name] !== base[name])));
+    }
+
+    return compilation;
+  }
+
   private async createQueryBuilderFromOptions<T extends object>(
     meta: EntityMetadata<T>,
     where: FilterQuery<T>,
@@ -300,6 +336,8 @@ export abstract class AbstractSqlDriver<
       qb.setPartitionLimit((options as Dictionary)._partitionLimit);
     }
 
+    qb.setCompilation(this.checkCompilation((options as Dictionary)._compile, options.em as SqlEntityManager));
+
     return qb;
   }
 
@@ -308,6 +346,12 @@ export abstract class AbstractSqlDriver<
     where: ObjectQuery<T>,
     options: FindOptions<T, P, F, E> = {},
   ): Promise<EntityData<T>[]> {
+    const compiled = (options as Dictionary)._compiled as CompiledQueryLookup | undefined;
+
+    if (compiled) {
+      return this.executeCompiled<EntityData<T>[]>(compiled, options, options.em as SqlEntityManager);
+    }
+
     options = { populate: [], orderBy: [], ...options };
     const meta = this.metadata.get(entityName);
 
@@ -334,6 +378,11 @@ export abstract class AbstractSqlDriver<
     where: ObjectQuery<T>,
     options?: FindOneOptions<T, P, F, E>,
   ): Promise<EntityData<T> | null> {
+    if ((options as Dictionary)?._compiled) {
+      const res = await this.find<T>(entityName, where, options as FindOptions<T>);
+      return res[0] || null;
+    }
+
     const opts = { populate: [], ...options } as FindOptions<T>;
     const meta = this.metadata.find(entityName)!;
     const populate = this.autoJoinOneToOneOwner(meta, opts.populate as unknown as PopulateOptions<T>[], opts.fields);
@@ -352,6 +401,30 @@ export abstract class AbstractSqlDriver<
     const res = await this.find<T>(entityName, where, opts);
 
     return res[0] || null;
+  }
+
+  /** Executes a query from the compiled query cache with the context of the current call. */
+  private executeCompiled<R>(
+    compiled: CompiledQueryLookup,
+    options: FindOptions<any, any, any, any> | CountOptions<any>,
+    em?: SqlEntityManager,
+  ): Promise<R> {
+    const state = compiled.query!.state as {
+      qb: AnyQueryBuilder;
+      method: 'all' | 'get';
+      mapResults?: boolean;
+      mergeResults?: boolean;
+    };
+
+    return this.rethrow(
+      state.qb.executeCompiled<R>(compiled.sql!, compiled.params!, state, {
+        ctx: options.ctx,
+        em,
+        connectionType: this.resolveConnectionType({ ctx: options.ctx, connectionType: options.connectionType }),
+        logging: options.logging,
+        abortOptions: pickAbortOptions(options),
+      }),
+    );
   }
 
   protected hasToManyJoins<T extends object>(hint: PopulateOptions<T>, meta: EntityMetadata<T>): boolean {
@@ -1001,6 +1074,13 @@ export abstract class AbstractSqlDriver<
   }
 
   async count<T extends object>(entityName: EntityName<T>, where: any, options: CountOptions<T> = {}): Promise<number> {
+    const compiled = (options as Dictionary)._compiled as CompiledQueryLookup | undefined;
+
+    if (compiled) {
+      const res = await this.executeCompiled<{ count: number }>(compiled, options);
+      return res ? +res.count : 0;
+    }
+
     const meta = this.metadata.get(entityName);
 
     if (meta.virtual) {
@@ -1043,6 +1123,8 @@ export abstract class AbstractSqlDriver<
     if (options.em) {
       await qb.applyJoinedFilters(options.em, options.filters);
     }
+
+    qb.setCompilation(this.checkCompilation((options as Dictionary)._compile, options.em as SqlEntityManager));
 
     return this.rethrow(qb.getCount());
   }
