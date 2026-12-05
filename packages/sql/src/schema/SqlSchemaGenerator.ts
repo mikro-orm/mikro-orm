@@ -99,7 +99,7 @@ export class SqlSchemaGenerator extends AbstractSchemaGenerator<AbstractSqlDrive
     // Filter out skipped tables
     return metadata.filter(meta => {
       const tableName = meta.tableName;
-      const tableSchema = meta.schema ?? schema ?? this.config.get('schema');
+      const tableSchema = (meta.schema === '*' ? undefined : meta.schema) ?? schema ?? this.config.get('schema');
       return !this.isTableSkipped(tableName, tableSchema);
     });
   }
