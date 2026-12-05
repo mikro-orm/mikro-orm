@@ -246,17 +246,24 @@ export abstract class AbstractSqlDriver<
    */
   private checkCompilation(compilation?: QueryCompilation, em?: SqlEntityManager): QueryCompilation | undefined {
     if (compilation) {
-      const driver = AbstractSqlDriver.prototype as Dictionary;
-      const base = SqlEntityManager.prototype as Dictionary;
-      compilation.dynamic ||=
-        !Object.hasOwn(this.constructor, 'compilesQueries') ||
-        ['find', 'findOne', 'count'].some(name => (this as Dictionary)[name] !== driver[name]) ||
-        (!!em &&
-          (!Object.hasOwn(em.constructor, 'compilesQueries') ||
-            EM_QUERY_HOOKS.some(name => (em as Dictionary)[name] !== base[name])));
+      compilation.stock = em => this.isStock(em as SqlEntityManager);
+      compilation.dynamic ||= !this.isStock(em);
     }
 
     return compilation;
+  }
+
+  private isStock(em?: SqlEntityManager): boolean {
+    const driver = AbstractSqlDriver.prototype as Dictionary;
+    const base = SqlEntityManager.prototype as Dictionary;
+
+    return (
+      Object.hasOwn(this.constructor, 'compilesQueries') &&
+      ['find', 'findOne', 'count'].every(name => (this as Dictionary)[name] === driver[name]) &&
+      (!em ||
+        (Object.hasOwn(em.constructor, 'compilesQueries') &&
+          EM_QUERY_HOOKS.every(name => (em as Dictionary)[name] === base[name])))
+    );
   }
 
   private async createQueryBuilderFromOptions<T extends object>(

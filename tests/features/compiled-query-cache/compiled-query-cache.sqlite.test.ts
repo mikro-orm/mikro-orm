@@ -1156,6 +1156,61 @@ describe('compiled query cache', () => {
     expect(verify).toEqual([true, false, false]);
   });
 
+  test('filter callbacks are invoked on their filter for compiled queries too', async () => {
+    const scoped = {
+      name: 'scoped',
+      entity: ['Tag'],
+      max: 2,
+      cond(this: { max: number }) {
+        return { id: { $lte: this.max } };
+      },
+      args: false,
+    };
+    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:', filters: { scoped } });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(
+      Tag,
+      [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+    );
+    const local = { ...scoped, name: 'local', max: 1 };
+
+    for (let i = 0; i < 8; i++) {
+      await expect(orm.em.fork().find(Tag, { name: { $ne: `x${i}` } })).resolves.toHaveLength(2);
+      const em = orm.em.fork();
+      em.addFilter(local as any);
+      await expect(em.find(Tag, { name: { $ne: `y${i}` } })).resolves.toHaveLength(1);
+    }
+
+    await orm.close(true);
+  });
+
+  test('query hooks patched after a query was compiled are not skipped', async () => {
+    const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(
+      Tag,
+      [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+    );
+    const find = (em: EntityManager, i: number) => em.find(Tag, { name: { $ne: `x${i}` } });
+
+    for (let i = 0; i < 6; i++) {
+      await expect(find(orm.em.fork(), i)).resolves.toHaveLength(3);
+    }
+
+    const em = orm.em.fork() as Dictionary;
+    const processWhere = em.processWhere.bind(em);
+    em.processWhere = async (...args: unknown[]) => ({ $and: [await processWhere(...args), { id: { $gt: 1 } }] });
+    await expect(find(em as EntityManager, 6)).resolves.toHaveLength(2);
+
+    const driver = orm.em.getDriver() as Dictionary;
+    const driverFind = driver.find.bind(driver);
+    driver.find = (entityName: unknown, where: Dictionary, options: unknown) => {
+      return driverFind(entityName, { $and: [where, { id: { $gt: 2 } }] }, options);
+    };
+    await expect(find(orm.em.fork(), 7)).resolves.toHaveLength(1);
+    await orm.close(true);
+  });
+
   test('findAndCount runs its queries in the same order with compiled queries', async () => {
     const orders: string[][] = [];
 

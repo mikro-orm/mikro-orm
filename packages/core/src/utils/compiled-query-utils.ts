@@ -84,7 +84,7 @@ export function lookupCompiledQuery(
   }
 
   // formulas and custom types can produce other SQL than when the query was recorded
-  if (!query.isCurrent()) {
+  if (!query.isCurrent() || query.stock?.(em) === false || (caller !== em && query.stock?.(caller) === false)) {
     return undefined;
   }
 
@@ -194,7 +194,12 @@ export function recordFilterCall(
     return cond;
   }
 
-  const call = { name: filter.name, cond: local ? undefined : (filter.cond as Function), args: filter.args };
+  const call = {
+    name: filter.name,
+    cond: local ? undefined : (filter.cond as Function),
+    filter: local ? undefined : filter,
+    args: filter.args,
+  };
   (compilation.filterCalls ??= []).push({ ...call, entity, type, shape });
   (compilation.filterLeaves ??= []).push(...leaves);
 
@@ -215,7 +220,8 @@ export async function replayFilterCalls(
   const conds: ReplayedFilterCond[] = [];
 
   for (const call of query!.filterCalls!) {
-    const cond = call.cond ?? filters[call.name]?.cond;
+    const filter = call.filter ?? filters[call.name];
+    const cond = call.cond ?? filter?.cond;
     const args = getFilterArgs(em, options.filters, call.name);
 
     // the regular path reports the missing arguments
@@ -223,7 +229,7 @@ export async function replayFilterCalls(
       return;
     }
 
-    const ret = await cond(args, call.type, em, options, call.entity);
+    const ret = await cond.call(filter, args, call.type, em, options, call.entity);
 
     if (CompiledQueryCache.filterKey(ret, leaves) !== call.shape) {
       // the regular path takes over, with the conditions the callbacks already returned
