@@ -264,6 +264,16 @@ Following table shows default client connection strings:
 
 The `clientUrl` is split into the separate connection options rather than passed to the database client as is, so only some of its query parameters are used: `schema`, the TLS parameters supported by `pg` (e.g. `sslmode`) in PostgreSQL, and `ssl` in MySQL and MariaDB (`sslmode` is not supported there and throws). Use `driverOptions` for anything else.
 
+### MySQL authentication without TLS
+
+MySQL 8+ users with the default `caching_sha2_password` plugin sometimes need the server's RSA public key to log in, e.g. on the first connection after a server restart. Fetching that key over a connection without TLS lets anyone on the network path swap it and recover the password, so the `mysql2` driver refuses it by default and the connection fails with `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED`. Connect over TLS (`ssl` option) or a unix socket, provide the trusted key via `driverOptions.serverPublicKey`, or, on a trusted network, opt in to the retrieval:
+
+```ts
+MikroORM.init({
+  driverOptions: { allowPublicKeyRetrieval: true },
+});
+```
+
 ### Read Replicas
 
 To set up read replicas, you can use `replicas` option. You can provide only those parts of the `ConnectionOptions` interface, they will be used to override the `master` connection options.
