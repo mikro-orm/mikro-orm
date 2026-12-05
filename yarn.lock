@@ -1387,7 +1387,7 @@ __metadata:
     "@mikro-orm/core": "npm:^7.2.14"
     "@mikro-orm/sql": "npm:7.2.14"
     kysely: "npm:0.29.9"
-    mysql2: "npm:3.25.0"
+    mysql2: "npm:3.26.1"
     sqlstring: "npm:2.3.3"
   peerDependencies:
     "@mikro-orm/core": 7.2.14
@@ -6386,9 +6386,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mysql2@npm:3.25.0":
-  version: 3.25.0
-  resolution: "mysql2@npm:3.25.0"
+"mysql2@npm:3.26.1":
+  version: 3.26.1
+  resolution: "mysql2@npm:3.26.1"
   dependencies:
     aws-ssl-profiles: "npm:^1.1.2"
     generate-function: "npm:^2.3.1"
@@ -6398,7 +6398,7 @@ __metadata:
     sql-escaper: "npm:^1.10.0"
   peerDependencies:
     "@types/node": ">= 8"
-  checksum: 10/29d5fffdf2454020f150f4d1a823001c77a0e77f158e6a6fc1cb66c235650ccb03823330cbbd025691fa1acfc5519182671d14894264334e1dc03a1dd1dbe062
+  checksum: 10/506d0d3ab267188cbb5bad146266fd5ae8d2672b86b7203d218a2942ba8c8310ae5714b25ad674f55a4022978fe6f8ed1d1363f23b26dd259d824226b3887ff8
   languageName: node
   linkType: hard
 
