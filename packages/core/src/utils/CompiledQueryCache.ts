@@ -694,16 +694,23 @@ export class CompiledQueryRecording {
     compilation.overrides = {};
 
     for (const k of Object.keys(options)) {
-      if (k === 'populate') {
-        compilation.populate = clonePopulate(options[k]);
-      } else if (options[k] !== this.prepared[k]) {
-        // conditions of filters can hold query builders or binary values, those are not served to other calls
-        if (!isPlainData(options[k])) {
-          compilation.dynamic = true;
-          return;
-        }
+      if (k !== 'populate' && options[k] === this.prepared[k]) {
+        continue;
+      }
 
-        compilation.overrides[k] = deepFreeze(Utils.copy(options[k]));
+      // conditions of filters can hold query builders or binary values, those are not served to other calls
+      if (!isPlainData(options[k])) {
+        compilation.dynamic = true;
+        return;
+      }
+
+      // the copies are frozen, as the hints and conditions of the caller end up in them
+      const copy = deepFreeze(Utils.copy(options[k]));
+
+      if (k === 'populate') {
+        compilation.populate = copy;
+      } else {
+        compilation.overrides[k] = copy;
       }
     }
   }
