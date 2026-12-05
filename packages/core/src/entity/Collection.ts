@@ -178,7 +178,10 @@ export class Collection<T extends object, O extends object = object> {
   /** Queries a subset of the collection items from the database with custom filtering, ordering, and pagination. */
   async matching<TT extends T, P extends string = never>(options: MatchingOptions<T, P>): Promise<Loaded<TT, P>[]> {
     const em = this.getEntityManager()!;
-    const { where, ctx, ...opts } = options;
+    const { where: optionsWhere, ctx, ...opts } = options;
+    const where = this.property.where
+      ? ({ $and: [optionsWhere ?? {}, this.property.where] } as FilterQuery<T>)
+      : optionsWhere;
     let items: Loaded<TT, P>[];
 
     if (this.property.kind === ReferenceKind.MANY_TO_MANY && em.getPlatform().usesPivotTable()) {
@@ -401,7 +404,11 @@ export class Collection<T extends object, O extends object = object> {
       const customOrder = orderBy.length > 0;
       const pivotTable = this.property.kind === ReferenceKind.MANY_TO_MANY && em.getPlatform().usesPivotTable();
       const loader = await em.getDataLoader(pivotTable ? 'm:n' : '1:m');
-      const items: TT[] = await loader.load([this, { ...options, orderBy }]);
+      const where =
+        !pivotTable && this.property.where
+          ? ({ $and: [options.where ?? {}, this.property.where] } as FilterQuery<TT>)
+          : options.where;
+      const items: TT[] = await loader.load([this, { ...options, where, orderBy }]);
 
       if (this.property.kind === ReferenceKind.MANY_TO_MANY) {
         this.#initialized = true;

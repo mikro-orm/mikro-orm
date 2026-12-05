@@ -122,3 +122,20 @@ test.each([false, true])('loadCount with a property-level where on M:N (dataload
   expect(await a.fooTags.loadCount({ dataloader, where: { id: 1 } })).toBe(1);
   expect(await a.tags.loadCount({ dataloader, where: { name: 'foo' } })).toBe(2);
 });
+
+test('matching with a property-level where', async () => {
+  const a = await orm.em.fork().findOneOrFail(Author, 1);
+  expect(await a.fooBooks.matching({})).toHaveLength(2);
+  expect(await a.fooTags.matching({})).toHaveLength(2);
+  expect(await a.fooBooks.matching({ where: { id: { $gt: 1 } } })).toHaveLength(1);
+});
+
+test('init with a property-level where and the dataloader', async () => {
+  const a = await orm.em.fork().findOneOrFail(Author, 1);
+  await Promise.all([a.books.init({ dataloader: true }), a.fooBooks.init({ dataloader: true })]);
+  expect(a.books).toHaveLength(5);
+  expect(a.fooBooks).toHaveLength(2);
+  const b = await orm.em.fork().findOneOrFail(Author, 1);
+  await b.fooTags.init({ dataloader: true });
+  expect(b.fooTags).toHaveLength(2);
+});
