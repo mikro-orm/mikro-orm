@@ -84,7 +84,19 @@ export function lookupCompiledQuery(
   }
 
   // formulas and custom types can produce other SQL than when the query was recorded
-  if (!query.isCurrent() || query.stock?.(em) === false || (caller !== em && query.stock?.(caller) === false)) {
+  if (!query.isCurrent()) {
+    // once they keep doing so, the query is recorded again
+    if ((entry.stale = (entry.stale ?? 0) + 1) >= 16) {
+      entry.query = undefined;
+      entry.seen = entry.stale = 0;
+    }
+
+    return undefined;
+  }
+
+  entry.stale &&= 0;
+
+  if (query.stock?.(em) === false || (caller !== em && query.stock?.(caller) === false)) {
     return undefined;
   }
 

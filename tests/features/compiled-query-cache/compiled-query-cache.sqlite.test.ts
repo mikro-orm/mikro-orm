@@ -1156,6 +1156,18 @@ describe('compiled query cache', () => {
     expect(verify).toEqual([true, false, false]);
   });
 
+  test('the cache can be switched by a plain boolean', async () => {
+    for (const enabled of [true, false]) {
+      const orm = await MikroORM.init({
+        entities: [Tag],
+        dbName: ':memory:',
+        compiledQueryCache: enabled,
+      } as Dictionary);
+      expect(!!orm.config.getCompiledQueryCache()).toBe(enabled);
+      await orm.close(true);
+    }
+  });
+
   test('filter callbacks are invoked on their filter for compiled queries too', async () => {
     const scoped = {
       name: 'scoped',
@@ -1208,6 +1220,88 @@ describe('compiled query cache', () => {
       return driverFind(entityName, { $and: [where, { id: { $gt: 2 } }] }, options);
     };
     await expect(find(orm.em.fork(), 7)).resolves.toHaveLength(1);
+    await orm.close(true);
+  });
+
+  test('query hooks patched on a prototype or on the driver are never served from the cache', async () => {
+    let current = 1;
+    const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
+    const run = async (patch: (orm: MikroORM) => () => void) => {
+      const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
+      await orm.schema.create();
+      await orm.em.fork().insertMany(
+        Tag,
+        [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+      );
+      const restore = patch(orm);
+      const names: string[] = [];
+
+      try {
+        for (let i = 0; i < 12; i++) {
+          current = (i % 3) + 1;
+          const tags = await orm.em.fork().find(Tag, { id: { $gt: 0 } });
+          names.push(tags.map(tag => tag.name).join());
+        }
+      } finally {
+        restore();
+      }
+
+      expect(names).toEqual(Array.from({ length: 12 }, (_, i) => `tag ${(i % 3) + 1}`));
+      await orm.close(true);
+    };
+
+    await run(() => {
+      const proto = SqlEntityManager.prototype as Dictionary;
+      const processWhere = proto.processWhere;
+      proto.processWhere = function (entityName: unknown, where: Dictionary, ...rest: unknown[]) {
+        return processWhere.call(this, entityName, { ...where, name: `tag ${current}` }, ...rest);
+      };
+
+      return () => delete proto.processWhere;
+    });
+    await run(orm => {
+      const driver = orm.em.getDriver() as Dictionary;
+      const createQueryBuilder = driver.createQueryBuilder.bind(driver);
+      driver.createQueryBuilder = (...args: unknown[]) => {
+        const qb = createQueryBuilder(...args);
+        const where = qb.where.bind(qb);
+        qb.where = (cond: Dictionary, ...rest: unknown[]) => where({ ...cond, name: `tag ${current}` }, ...rest);
+
+        return qb;
+      };
+
+      return () => delete driver.createQueryBuilder;
+    });
+    expect(hits).not.toHaveBeenCalled();
+  });
+
+  test('a query is compiled again when user code keeps producing other SQL', async () => {
+    let factor = 3;
+    const Thing = defineEntity({
+      name: 'Thing',
+      properties: {
+        id: p.integer().primary(),
+        scaled: p
+          .integer()
+          .formula(cols => `${cols.id} * ${factor}`)
+          .persist(false),
+      },
+    });
+    const orm = await MikroORM.init({ entities: [Thing], dbName: ':memory:', compiledQueryCache: { verify: false } });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(Thing, [{ id: 1 }, { id: 2 }]);
+    const hits = vi.spyOn(QueryBuilder.prototype, 'executeCompiled');
+    const scaled: number[] = [];
+
+    for (let i = 0; i < 40; i++) {
+      factor = i < 6 ? 3 : 5;
+      const [thing] = await orm.em.fork().find(Thing, { id: { $gt: 1 } });
+      scaled.push(thing.scaled);
+    }
+
+    expect(scaled).toEqual(Array.from({ length: 40 }, (_, i) => (i < 6 ? 6 : 10)));
+    // two hits before the formula changed, the rest once it was recorded again
+    expect(hits.mock.calls.length).toBeGreaterThan(10);
     await orm.close(true);
   });
 

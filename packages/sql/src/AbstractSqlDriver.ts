@@ -86,6 +86,20 @@ const EM_QUERY_HOOKS = [
   'preparePopulate',
   'prepareOptions',
 ];
+/** The hooks as shipped, so a prototype patched later is told apart from them. */
+const STOCK_EM_HOOKS = EM_QUERY_HOOKS.map(name => (SqlEntityManager.prototype as Dictionary)[name]);
+const DRIVER_QUERY_HOOKS = ['find', 'findOne', 'count'];
+
+/** Whether a method of the driver or the EntityManager is replaced on the instance. */
+function shadowsMethod(instance: object): boolean {
+  for (const key of Object.keys(instance)) {
+    if (typeof (instance as Dictionary)[key] === 'function' && key in Object.getPrototypeOf(instance)) {
+      return true;
+    }
+  }
+
+  return false;
+}
 
 /** Extracts cancellation controls from any options bag that extends `AbortQueryOptions`. */
 function pickAbortOptions(options?: AbortQueryOptions): AbortQueryOptions | undefined {
@@ -253,16 +267,18 @@ export abstract class AbstractSqlDriver<
     return compilation;
   }
 
-  private isStock(em?: SqlEntityManager): boolean {
-    const driver = AbstractSqlDriver.prototype as Dictionary;
-    const base = SqlEntityManager.prototype as Dictionary;
+  /** The query methods as shipped, so a prototype patched later is told apart from them. */
+  static readonly #stockHooks = DRIVER_QUERY_HOOKS.map(name => (AbstractSqlDriver.prototype as Dictionary)[name]);
 
+  private isStock(em?: SqlEntityManager): boolean {
     return (
       Object.hasOwn(this.constructor, 'compilesQueries') &&
-      ['find', 'findOne', 'count'].every(name => (this as Dictionary)[name] === driver[name]) &&
+      DRIVER_QUERY_HOOKS.every((name, idx) => (this as Dictionary)[name] === AbstractSqlDriver.#stockHooks[idx]) &&
+      !shadowsMethod(this) &&
       (!em ||
         (Object.hasOwn(em.constructor, 'compilesQueries') &&
-          EM_QUERY_HOOKS.every(name => (em as Dictionary)[name] === base[name])))
+          EM_QUERY_HOOKS.every((name, idx) => (em as Dictionary)[name] === STOCK_EM_HOOKS[idx]) &&
+          !shadowsMethod(em)))
     );
   }
 
