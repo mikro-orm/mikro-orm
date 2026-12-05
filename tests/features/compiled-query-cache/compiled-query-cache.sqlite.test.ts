@@ -1305,6 +1305,21 @@ describe('compiled query cache', () => {
     await orm.close(true);
   });
 
+  test('a condition that throws while it is read does not affect later calls', async () => {
+    const where = {
+      get name(): string {
+        throw new Error('broken condition');
+      },
+    };
+
+    for (const orm of [cached, plain]) {
+      await expect(orm.em.fork().count(Author, where)).rejects.toThrow('broken condition');
+    }
+
+    const scenario: Scenario = (em, i) => em.find(Author, { id: { $in: [i, i + 1, i + 2] }, age: { $ne: 99 } });
+    await expect(run(scenario)).resolves.toBe(12);
+  });
+
   test('findAndCount runs its queries in the same order with compiled queries', async () => {
     const orders: string[][] = [];
 

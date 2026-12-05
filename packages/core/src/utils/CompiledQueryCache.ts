@@ -909,8 +909,15 @@ export class CompiledQueryCache {
     bail = false;
     bucketing = true;
     lists = undefined;
-    let key = kind + meta._id + SEP + filters + SEP + whereKey(where, leaves);
-    bucketing = false;
+    let key: string;
+
+    try {
+      key = kind + meta._id + SEP + filters + SEP + whereKey(where, leaves);
+    } finally {
+      // shared by all the caches of the process, a condition that throws must not leave it set
+      bucketing = false;
+    }
+
     this.#lists = lists ?? NO_LISTS;
 
     for (const k in options) {
