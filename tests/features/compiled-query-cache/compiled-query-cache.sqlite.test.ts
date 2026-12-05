@@ -1115,6 +1115,47 @@ describe('compiled query cache', () => {
     expect(invocations[0].filter((_, i) => i !== 3)).toEqual(invocations[1].filter((_, i) => i !== 3));
   });
 
+  test('compiled queries do not share the populate hints of the call they were recorded for', async () => {
+    const books: number[][] = [];
+
+    for (const orm of [cached, plain]) {
+      const shared = { books: { orderBy: { id: 'asc' as 'asc' | 'desc' } } };
+      const find = async (populateHints: typeof shared) => {
+        const [author] = await orm.em.fork().find(Author, { id: 3 }, { populate: ['books'], populateHints });
+        return author.books.getItems().map(book => book.id);
+      };
+
+      for (let i = 0; i < 6; i++) {
+        await find(shared);
+      }
+
+      shared.books.orderBy.id = 'desc';
+      books.push(await find({ books: { orderBy: { id: 'asc' } } }));
+    }
+
+    expect(books[0]).toEqual(books[1]);
+  });
+
+  test('the env var enabling the verify mode can be set to a falsy value', async () => {
+    const env = process.env.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY;
+    const verify: boolean[] = [];
+
+    for (const value of ['1', 'false', '0']) {
+      process.env.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY = value;
+      const orm = await MikroORM.init({ entities: [Tag], dbName: ':memory:' });
+      verify.push(orm.config.getCompiledQueryCache()!.verify);
+      await orm.close(true);
+    }
+
+    if (env === undefined) {
+      delete process.env.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY;
+    } else {
+      process.env.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY = env;
+    }
+
+    expect(verify).toEqual([true, false, false]);
+  });
+
   test('findAndCount runs its queries in the same order with compiled queries', async () => {
     const orders: string[][] = [];
 
