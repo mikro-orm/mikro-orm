@@ -173,7 +173,7 @@ export class DatabaseSchema {
     const migrationsSchemaName = parts.length > 1 ? parts[0] : config.get('schema', platform.getDefaultSchemaName());
     const tables = allTables.filter(
       t =>
-        this.isTableNameAllowed(t.table_name, takeTables, skipTables) &&
+        this.isTableNameAllowed(t.table_name, t.schema_name, takeTables, skipTables) &&
         (t.table_name !== migrationsTableName || (t.schema_name && t.schema_name !== migrationsSchemaName)),
     );
     await platform
@@ -749,12 +749,14 @@ export class DatabaseSchema {
 
   private static isTableNameAllowed(
     tableName: string,
+    schemaName: string | undefined,
     takeTables?: (string | RegExp)[],
     skipTables?: (string | RegExp)[],
   ) {
     return (
       (takeTables?.some(tableNameToMatch => this.matchName(tableName, tableNameToMatch)) ?? true) &&
-      this.isNameAllowed(tableName, skipTables)
+      this.isNameAllowed(tableName, skipTables) &&
+      (!schemaName || this.isNameAllowed(`${schemaName}.${tableName}`, skipTables))
     );
   }
 
