@@ -7477,7 +7477,7 @@ __metadata:
     "@types/react-dom": "npm:^19.1.5"
     buffer: "npm:6.0.3"
     classnames: "npm:^2.5.1"
-    marked: "npm:18.3.0"
+    marked: "npm:18.4.0"
     prettier: "npm:^3.5.3"
     prism-react-renderer: "npm:^2.4.1"
     react: "npm:^19.2.4"
@@ -10137,12 +10137,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"marked@npm:18.3.0":
-  version: 18.3.0
-  resolution: "marked@npm:18.3.0"
+"marked@npm:18.4.0":
+  version: 18.4.0
+  resolution: "marked@npm:18.4.0"
   bin:
     marked: bin/marked.js
-  checksum: 10/d29f3a248b19b2e54334dbdf530709a6de0467b690482ec64079ca6299bcf8fe2c5dde78ada8f36034cda68497283c0e5b38b86e727dcf4c6312d8129909ebaf
+  checksum: 10/c88869e5f9f1f698fe6fc6582e22e364d842bf37adbcde9b32df699ea7dac54f84fde66e05515b74607ab186d054863c214aee469c56f0af2767fe1f388e0e0b
   languageName: node
   linkType: hard
 
