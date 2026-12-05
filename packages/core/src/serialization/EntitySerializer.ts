@@ -311,14 +311,15 @@ export class EntitySerializer {
       return value.unwrap();
     }
 
-    /* v8 ignore next */
     if (property?.kind === ReferenceKind.EMBEDDED) {
+      const childOptions = this.extractChildOptions(options, prop);
+
       if (Array.isArray(value)) {
-        return (value as object[]).map(item => helper(item).toJSON()) as EntityValue<T>;
+        return (value as unknown[]).map(item => this.processEmbeddable(item, childOptions)) as EntityValue<T>;
       }
 
       if (Utils.isObject(value)) {
-        return helper(value).toJSON() as EntityValue<T>;
+        return this.processEmbeddable(value, childOptions) as EntityValue<T>;
       }
     }
 
@@ -327,6 +328,11 @@ export class EntitySerializer {
     }
 
     return wrapped.__platform.normalizePrimaryKey(value as unknown as IPrimaryKey) as unknown as EntityValue<T>;
+  }
+
+  private static processEmbeddable(value: unknown, options: SerializeOptions<any, any, any, any>): unknown {
+    // null items and plain objects assigned to an embedded property have no helper, keep them as is
+    return value && helper(value as object) ? this.serialize(value as object, options) : value;
   }
 
   private static processCustomType<T, V>(
