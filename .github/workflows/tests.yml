@@ -28,7 +28,7 @@ jobs:
       - name: Enable corepack
         run: corepack enable
 
-      - name: Use Node.js 24
+      - name: Use Node.js 26
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -57,7 +57,7 @@ jobs:
       - name: Enable corepack
         run: corepack enable
 
-      - name: Use Node.js 24
+      - name: Use Node.js 26
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -97,7 +97,7 @@ jobs:
       - name: Enable corepack
         run: corepack enable
 
-      - name: Use Node.js 24
+      - name: Use Node.js 26
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -202,7 +202,7 @@ jobs:
         run: export GIT_BRANCH=$GITHUB_HEAD_REF && export GIT_COMMIT_SHA=$(git rev-parse origin/$GITHUB_HEAD_REF)
 
       - name: Test
-        if: matrix.node-version != 24
+        if: matrix.node-version != 26
         run: |
           yarn test --max-workers $(nproc) --shard ${{ matrix.shard }}/4
           git status && git diff
@@ -210,7 +210,7 @@ jobs:
           RETRY_TESTS: 1
 
       - name: Coverage
-        if: matrix.node-version == 24
+        if: matrix.node-version == 26
         run: |
           yarn clean-tests
           yarn test --coverage --max-workers $(nproc) --shard ${{ matrix.shard }}/4
@@ -240,7 +240,7 @@ jobs:
       - name: Enable corepack
         run: corepack enable
 
-      - name: Use Node.js 24
+      - name: Use Node.js 26
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -266,7 +266,7 @@ jobs:
       - name: Enable corepack
         run: corepack enable
 
-      - name: Use Node.js 24
+      - name: Use Node.js 26
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
@@ -332,7 +332,7 @@ jobs:
       - name: Enable corepack
         run: corepack enable
 
-      - name: Use Node.js 24
+      - name: Use Node.js 26
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 26
