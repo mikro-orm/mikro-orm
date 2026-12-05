@@ -344,6 +344,19 @@ function deepFreeze<T>(value: T): T {
   return value;
 }
 
+/** Whether the value consists only of scalars, dates, arrays and plain objects, so it can be copied and frozen. */
+function isPlainData(value: unknown, depth = 0): boolean {
+  if (typeof value !== 'object' || value === null || value instanceof Date) {
+    return typeof value !== 'function';
+  }
+
+  if (depth > 16 || !(Array.isArray(value) || Utils.isPlainObject(value))) {
+    return false;
+  }
+
+  return Object.values(value).every(item => isPlainData(item, depth + 1));
+}
+
 /** @internal */
 export type CompiledQueryKind = 'find' | 'findOne' | 'count';
 
@@ -684,6 +697,12 @@ export class CompiledQueryRecording {
       if (k === 'populate') {
         compilation.populate = clonePopulate(options[k]);
       } else if (options[k] !== this.prepared[k]) {
+        // conditions of filters can hold query builders or binary values, those are not served to other calls
+        if (!isPlainData(options[k])) {
+          compilation.dynamic = true;
+          return;
+        }
+
         compilation.overrides[k] = deepFreeze(Utils.copy(options[k]));
       }
     }
