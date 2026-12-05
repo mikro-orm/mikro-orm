@@ -376,6 +376,8 @@ describe('MikroORM', () => {
       port: 3308,
       ensureDatabase: false,
       password: passwordFn,
+      // a wrong password forces full caching_sha2_password auth, which needs the server key over plain TCP
+      driverOptions: { allowPublicKeyRetrieval: true },
     });
     await expect(() => o.driver.execute('select 1')).rejects.toThrow('Access denied');
     await expect(() => o.driver.execute('select 1')).rejects.toThrow('Access denied');
