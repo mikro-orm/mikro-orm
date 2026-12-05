@@ -888,6 +888,114 @@ describe('compiled query cache', () => {
     expect(queries[0]).toEqual(queries[1]);
   });
 
+  test('array values are converted for every call of a compiled query', async () => {
+    const Post = defineEntity({
+      name: 'Post',
+      properties: { id: p.integer().primary(), tags: p.array() },
+    });
+    const rows: number[][][] = [];
+
+    for (const enabled of [true, false]) {
+      const orm = await MikroORM.init({ entities: [Post], dbName: ':memory:', compiledQueryCache: { enabled } });
+      await orm.schema.create();
+      const tags = [['x'], ['a,b'], ['a', 'b'], [''], []];
+      await orm.em.fork().insertMany(
+        Post,
+        tags.map((tags, idx) => ({ id: idx + 1, tags })),
+      );
+      const found: number[][] = [];
+
+      for (const value of [['x'], ['x'], ['x'], ['x'], ['x'], ['a,b'], [''], ['a', 'b']]) {
+        const posts = await orm.em.fork().find(Post, { tags: { $eq: value } });
+        found.push(posts.map(post => post.id));
+      }
+
+      rows.push(found);
+      await orm.close(true);
+    }
+
+    expect(rows[0]).toEqual(rows[1]);
+    expect(rows[1].slice(4)).toEqual([[1], [2], [4], [3]]);
+  });
+
+  test('filter callbacks reading the entity manager or the options are found regardless of their signature', async () => {
+    const rows: string[][] = [];
+
+    for (const enabled of [true, false]) {
+      const orm = await MikroORM.init({
+        entities: [Tag],
+        dbName: ':memory:',
+        compiledQueryCache: { enabled },
+        filters: {
+          counted: {
+            name: 'counted',
+            entity: ['Tag'],
+            cond: async (args = {}, type: string, em: EntityManager) => ({
+              id: { $lte: await em.count(Tag, {}, { filters: false }) },
+            }),
+          },
+          limited: {
+            name: 'limited',
+            entity: ['Tag'],
+            cond: (...args: any[]) => ({ id: { $gt: args[3].limit - 10 } }),
+          },
+        },
+      });
+      await orm.schema.create();
+      await orm.em.fork().insertMany(
+        Tag,
+        [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
+      );
+      const found: string[] = [];
+
+      // the callback queries on the connection of the transaction, another one is never available here
+      await orm.em.fork().transactional(async em => {
+        for (let i = 0; i < 8; i++) {
+          em.clear();
+          const tags = await em.find(Tag, { name: { $ne: `x${i}` } }, { limit: 10 + (i % 2) });
+          found.push(tags.map(tag => tag.id).join());
+        }
+      });
+
+      rows.push(found);
+      await orm.close(true);
+    }
+
+    expect(rows[0]).toEqual(rows[1]);
+    expect(rows[1].slice(0, 2)).toEqual(['1,2,3', '2,3']);
+  });
+
+  test('option values that cannot be described do not break the call', async () => {
+    const cyclic: Dictionary = { name: 'cyclic' };
+    cyclic.self = cyclic;
+    const authors = await cached.em.fork().find(Author, { id: 1 }, { custom: cyclic } as Dictionary);
+    expect(authors).toHaveLength(1);
+  });
+
+  test('findAndCount starts its queries the same way as before when the cache is disabled', async () => {
+    const orm = await MikroORM.init({
+      entities: [Tag],
+      dbName: ':memory:',
+      compiledQueryCache: { enabled: false },
+      filters: {
+        slow: {
+          name: 'slow',
+          entity: ['Tag'],
+          cond: async () => {
+            await new Promise(resolve => setTimeout(resolve, 1));
+            return { id: { $gt: 0 } };
+          },
+        },
+      },
+    });
+    await orm.schema.create();
+    const mock = mockLogger(orm);
+    await orm.em.fork().findAndCount(Tag, { name: { $ne: 'x' } });
+    const order = mock.mock.calls.map(call => (call[0].includes('count(*)') ? 'count' : 'select'));
+    expect(order).toEqual(['select', 'count']);
+    await orm.close(true);
+  });
+
   test('findAndCount runs its queries in the same order with compiled queries', async () => {
     const orders: string[][] = [];
 

@@ -250,7 +250,13 @@ function substitute(
   return sentinels[pos.idx++];
 }
 
-function optionKey(value: unknown): string {
+function optionKey(value: unknown, depth = 0): string {
+  // options nested this deep are unknown ones, possibly referencing themselves
+  if (depth > 16) {
+    bail = true;
+    return '';
+  }
+
   switch (typeof value) {
     case 'string':
       return '"' + value.length + '#' + value;
@@ -276,7 +282,7 @@ function optionKey(value: unknown): string {
     let key = '[';
 
     for (let i = 0; i < value.length; i++) {
-      key += optionKey(value[i]) + ',';
+      key += optionKey(value[i], depth + 1) + ',';
     }
 
     return key + ']';
@@ -296,7 +302,7 @@ function optionKey(value: unknown): string {
   let key = '{';
 
   for (const k in value) {
-    key += nameKey(k) + ':' + optionKey((value as Dictionary)[k]) + ',';
+    key += nameKey(k) + ':' + optionKey((value as Dictionary)[k], depth + 1) + ',';
   }
 
   return key + '}';
@@ -604,11 +610,13 @@ export class CompiledQueryRecording {
       let sentinel: unknown;
 
       if (typeof leaf === 'string') {
-        sentinel = `__mikro_orm_slot_${this.#seed}_${idx}__`;
+        // quoting, escaping, trimming or changing the case of a value has to change its placeholder too
+        sentinel = ` __mikro_orm_Slot_${this.#seed}_${idx}__,"'\\{}% `;
       } else if (typeof leaf === 'number') {
-        sentinel = this.#seed + idx;
+        // apart, so arithmetic on one placeholder never produces another
+        sentinel = this.#seed + idx * 7919;
       } else if (typeof leaf === 'bigint') {
-        sentinel = BigInt(this.#seed + idx);
+        sentinel = BigInt(this.#seed + idx * 7919);
       } else {
         // spread by days so date-only types keep the values distinct
         sentinel = new Date((this.#seed % 1e12) + idx * 86_400_000 * 3);
