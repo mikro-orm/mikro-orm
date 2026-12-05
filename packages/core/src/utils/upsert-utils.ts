@@ -13,6 +13,20 @@ function expandEmbeddedProperties<T>(prop: EntityProperty<T>, key?: string): (ke
     return [prop.name];
   }
 
+  if (key) {
+    const [name, ...rest] = key.split('.');
+    // polymorphic embeddables can store the same property under several keys, so match by the original name
+    const children = Object.values(prop.embeddedProps).filter(p => p.embedded?.[1] === name);
+
+    if (children.length > 0) {
+      return children.flatMap(child =>
+        child.embeddable && !child.object
+          ? expandEmbeddedProperties<T>(child, rest.join('.'))
+          : [child.name as keyof T],
+      );
+    }
+  }
+
   return Object.values(prop.embeddedProps).flatMap(p => {
     /* v8 ignore next */
     if (p.embeddable && !p.object) {
