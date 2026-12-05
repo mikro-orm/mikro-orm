@@ -603,21 +603,25 @@ describe('compiled query cache', () => {
 
   test('subclasses changing how the condition or the query is built are never served from the cache', async () => {
     let current = 1;
+    let calls = 0;
 
     class CustomDriver extends SqliteDriver {
       override async find(entityName: any, where: any, options: any): Promise<any> {
+        calls++;
         return super.find(entityName, { ...where, name: `tag ${current}` }, options);
       }
     }
 
     class CustomEntityManager extends SqlEntityManager {
       protected override async processWhere(entityName: any, where: any, options: any, type: any): Promise<any> {
+        calls++;
         return super.processWhere(entityName, { ...where, name: `tag ${current}` }, options, type);
       }
     }
 
     class FindEntityManager extends SqlEntityManager {
       override async find(entityName: any, where: any, options?: any): Promise<any> {
+        calls++;
         return super.find(entityName, { ...where, name: `tag ${current}` }, options);
       }
     }
@@ -625,6 +629,7 @@ describe('compiled query cache', () => {
     class BuilderDriver extends SqliteDriver {
       override createQueryBuilder(...args: any[]): any {
         const qb = (super.createQueryBuilder as any)(...args);
+        calls++;
         const where = qb.where.bind(qb);
         qb.where = (cond: any, ...rest: any[]) => where({ ...cond, name: `tag ${current}` }, ...rest);
 
@@ -648,6 +653,7 @@ describe('compiled query cache', () => {
         [1, 2, 3].map(id => ({ id, name: `tag ${id}` })),
       );
       const names: string[] = [];
+      calls = 0;
 
       for (let i = 0; i < 12; i++) {
         current = (i % 3) + 1;
@@ -656,6 +662,8 @@ describe('compiled query cache', () => {
       }
 
       expect(names).toEqual(Array.from({ length: 12 }, (_, i) => `tag ${(i % 3) + 1}`));
+      // no compilation with placeholder values ever reaches the custom code
+      expect(calls).toBe(12);
       await orm.close(true);
     }
 
@@ -1018,6 +1026,93 @@ describe('compiled query cache', () => {
     const order = mock.mock.calls.map(call => (call[0].includes('count(*)') ? 'count' : 'select'));
     expect(order).toEqual(['select', 'count']);
     await orm.close(true);
+  });
+
+  test('values of filter conditions that are not plain data are left alone', async () => {
+    const Owner = defineEntity({
+      name: 'Owner',
+      properties: { id: p.integer().primary(), key: p.blob(), name: p.string() },
+      filters: { keyed: { name: 'keyed', cond: { key: Buffer.from('owner-key-000001') }, default: true } },
+    });
+    const Item = defineEntity({
+      name: 'Item',
+      properties: { id: p.integer().primary(), qty: p.integer(), owner: () => p.manyToOne(Owner) },
+    });
+    const orm = await MikroORM.init({
+      entities: [Owner, Item],
+      dbName: ':memory:',
+      filters: {
+        owned: {
+          name: 'owned',
+          entity: ['Owner'],
+          cond: (args: Dictionary, type: string, em: SqlEntityManager) => ({
+            id: {
+              $in: em
+                .createQueryBuilder(Item, 'i')
+                .select('i.owner')
+                .where({ qty: { $gte: 0 } }),
+            },
+          }),
+          args: false,
+        },
+      },
+    });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(Owner, [{ id: 1, key: Buffer.from('owner-key-000001'), name: 'owner' }]);
+    await orm.em.fork().insertMany(
+      Item,
+      [1, 2, 3].map(id => ({ id, qty: id, owner: 1 })),
+    );
+
+    for (let i = 0; i < 8; i++) {
+      await expect(orm.em.fork().find(Item, { qty: { $lte: i } })).resolves.toHaveLength(Math.min(i, 3));
+      await expect(orm.em.fork().count(Item, { qty: { $lte: i } })).resolves.toBe(Math.min(i, 3));
+    }
+
+    expect(Object.isFrozen(orm.em.getDriver())).toBe(false);
+    expect(Object.isFrozen(orm.config)).toBe(false);
+    await orm.close(true);
+  });
+
+  test('filter callbacks returning another shape than the compiled one are invoked once per call', async () => {
+    const invocations: number[][] = [];
+
+    for (const enabled of [true, false]) {
+      let calls = 0;
+      let size = 2;
+      const orm = await MikroORM.init({
+        entities: [Tag],
+        dbName: ':memory:',
+        compiledQueryCache: { enabled, verify: false },
+        filters: {
+          listed: {
+            name: 'listed',
+            entity: ['Tag'],
+            args: false,
+            cond: async () => {
+              calls++;
+              return { id: { $in: Array.from({ length: size }, (_, i) => i + 1) } };
+            },
+          },
+        },
+      });
+      await orm.schema.create();
+      const counts: number[] = [];
+
+      for (let i = 0; i < 12; i++) {
+        const before = calls;
+        // the shape gets compiled for a list of two items first
+        size = i < 6 ? 2 : (i % 3) + 1;
+        await orm.em.fork().find(Tag, { name: { $ne: `x${i}` } });
+        counts.push(calls - before);
+      }
+
+      invocations.push(counts);
+      await orm.close(true);
+    }
+
+    // the call recording the query compiles it two more times
+    expect(invocations[0].filter((_, i) => i !== 3)).toEqual(invocations[1].filter((_, i) => i !== 3));
   });
 
   test('findAndCount runs its queries in the same order with compiled queries', async () => {
