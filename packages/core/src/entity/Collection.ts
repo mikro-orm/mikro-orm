@@ -421,6 +421,10 @@ export class Collection<T extends object, O extends object = object> {
         return this as unknown as LoadedCollection<Loaded<TT, P>>;
       }
 
+      for (let i = items.length; i < this.#items.size; i++) {
+        delete this[i];
+      }
+
       this.#items.clear();
       let i = 0;
 
