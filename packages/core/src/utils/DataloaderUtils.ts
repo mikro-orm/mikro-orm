@@ -258,7 +258,8 @@ export class DataloaderUtils {
         const wrap = (cond: unknown) => ({ [prop.name]: cond });
         // `findChildrenFromPivotTable` expects the `orderBy` relative to the target entity, so no wrapping here
         const orderBy = Utils.asArray(group[0][1]?.orderBy);
-        const populate = wrap(group[0][1]?.populate);
+        const loadOptions = group[0][1];
+        const { populate, ref } = loadOptions ?? {};
         const owners = group.map(c => c[0].owner);
         const $or: Dictionary[] = [];
 
@@ -275,7 +276,17 @@ export class DataloaderUtils {
 
         const r = await em
           .getEntityLoader()
-          .findChildrenFromPivotTable(owners, prop, options as any, orderBy as any, populate as any, group[0][1]?.ref);
+          .findChildrenFromPivotTable(owners, prop, options as any, orderBy as any, undefined, ref);
+
+        if (!ref && Array.isArray(populate) && populate.length > 0) {
+          await em.populate(Utils.unique(r.flat()), populate, {
+            connectionType: loadOptions?.connectionType,
+            filters: loadOptions?.filters,
+            refresh: loadOptions?.refresh,
+            strategy: loadOptions?.strategy,
+          });
+        }
+
         ret.push(...r);
       }
 
