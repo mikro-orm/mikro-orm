@@ -214,6 +214,8 @@ export class EntitySerializer {
         }
 
         if (options.skipNull && Utils.isPlainObject(val)) {
+          // JSON values are shared with the entity, so the nulls are dropped from a copy
+          val = Utils.copy(val);
           Utils.dropUndefinedProperties(val, null);
         }
 
