@@ -213,10 +213,6 @@ export class EntitySerializer {
           }
         }
 
-        if (options.skipNull && Utils.isPlainObject(val)) {
-          Utils.dropUndefinedProperties(val, null);
-        }
-
         if (isRaw(val)) {
           throw new Error(`Trying to serialize raw SQL fragment: '${val.sql}'`);
         }
@@ -224,7 +220,8 @@ export class EntitySerializer {
         const visible = typeof val !== 'undefined' && !(val === null && options.skipNull);
 
         if (visible) {
-          ret[this.propertyName(meta, prop)] = val as EntityDTOProp<T, EntityValue<T>>;
+          const value = options.skipNull && Utils.isPlainObject(val) ? this.copyWithoutNulls(val) : val;
+          ret[this.propertyName(meta, prop)] = value as EntityDTOProp<T, EntityValue<T>>;
         }
       }
     } finally {
@@ -256,6 +253,39 @@ export class EntitySerializer {
     }
 
     return ret as SerializeDTO<T, P, E, never, ResolveSerializeFields<F>, SerializeFieldsKeepPK<F>>;
+  }
+
+  private static copyWithoutNulls(value: unknown, copies = new WeakMap<object, object>()): unknown {
+    if (!Array.isArray(value) && !Utils.isPlainObject(value)) {
+      return value;
+    }
+
+    const existing = copies.get(value);
+    if (existing) {
+      return existing;
+    }
+
+    if (Array.isArray(value)) {
+      const copy = value.slice();
+      copies.set(value, copy);
+      copy.forEach((item, index) => {
+        copy[index] = this.copyWithoutNulls(item, copies);
+      });
+      return copy;
+    }
+
+    const copy = { ...value };
+    copies.set(value, copy);
+
+    for (const [key, item] of Object.entries(value)) {
+      if (item === null) {
+        delete copy[key];
+      } else {
+        copy[key] = this.copyWithoutNulls(item, copies);
+      }
+    }
+
+    return copy;
   }
 
   private static propertyName<T>(meta: EntityMetadata<T>, prop: EntityKey<T>): EntityKey<T> {
