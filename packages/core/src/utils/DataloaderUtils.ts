@@ -254,7 +254,7 @@ export class DataloaderUtils {
 
       for (const group of groups.values()) {
         const prop = group[0][0].property;
-        const options = {} as Dictionary;
+        const options: Dictionary = { filters: group[0][1]?.filters };
         const wrap = (cond: unknown) => ({ [prop.name]: cond });
         // `findChildrenFromPivotTable` expects the `orderBy` relative to the target entity, so no wrapping here
         const orderBy = Utils.asArray(group[0][1]?.orderBy);
