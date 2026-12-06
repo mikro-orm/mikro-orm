@@ -143,6 +143,7 @@ export class Collection<T extends object, O extends object = object> {
     options = typeof options === 'boolean' ? { refresh: options } : options;
     const { refresh, where, dataloader, ...countOptions } = options;
     const cacheCount = !where && !countOptions.unionWhere && countOptions.filters === undefined;
+    countOptions.filters = QueryHelper.mergePropertyFilters(this.property.filters, countOptions.filters);
 
     if (!refresh && cacheCount && this.#count != null) {
       return this.#count;
