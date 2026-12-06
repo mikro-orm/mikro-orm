@@ -410,6 +410,10 @@ export class Collection<T extends object, O extends object = object> {
           : options.where;
       const items: TT[] = await loader.load([this, { ...options, where, orderBy }]);
 
+      if (!options.ref) {
+        this.setSerializationContext({ populate: options.populate || undefined });
+      }
+
       if (this.property.kind === ReferenceKind.MANY_TO_MANY) {
         this.#initialized = true;
         this.#dirty = false;
@@ -419,6 +423,10 @@ export class Collection<T extends object, O extends object = object> {
         }
 
         return this as unknown as LoadedCollection<Loaded<TT, P>>;
+      }
+
+      for (let i = items.length; i < this.#items.size; i++) {
+        delete this[i];
       }
 
       this.#items.clear();

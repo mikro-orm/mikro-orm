@@ -244,7 +244,7 @@ export class DataloaderUtils {
       const groups = new Map<string, [Collection<any>, Omit<InitCollectionOptions<any, any>, 'dataloader'>?][]>();
 
       for (const [col, opts] of collsWithOpts) {
-        const key = `${col.property.targetMeta!.uniqueName}.${col.property.name}|${stringifyCacheKey(opts ?? {})}`;
+        const key = `${helper(col.owner).__meta.uniqueName}.${col.property.name}|${stringifyCacheKey(opts ?? {})}`;
         const value = groups.get(key) ?? [];
         value.push([col, opts ?? {}]);
         groups.set(key, value);
@@ -254,11 +254,12 @@ export class DataloaderUtils {
 
       for (const group of groups.values()) {
         const prop = group[0][0].property;
-        const options = {} as Dictionary;
+        const options: Dictionary = { filters: group[0][1]?.filters };
         const wrap = (cond: unknown) => ({ [prop.name]: cond });
         // `findChildrenFromPivotTable` expects the `orderBy` relative to the target entity, so no wrapping here
         const orderBy = Utils.asArray(group[0][1]?.orderBy);
-        const populate = wrap(group[0][1]?.populate);
+        const children = await em.preparePopulate(prop.targetMeta!.class, { populate: group[0][1]?.populate });
+        const populate = { field: prop.name, children };
         const owners = group.map(c => c[0].owner);
         const $or: Dictionary[] = [];
 
@@ -273,9 +274,25 @@ export class DataloaderUtils {
 
         options.where = wrap({ $or });
 
-        const r = await em
-          .getEntityLoader()
-          .findChildrenFromPivotTable(owners, prop, options as any, orderBy as any, populate as any, group[0][1]?.ref);
+        const loader = em.getEntityLoader();
+        const r = await loader.findChildrenFromPivotTable(
+          owners,
+          prop,
+          options as any,
+          orderBy as any,
+          populate as any,
+          group[0][1]?.ref,
+        );
+
+        // the pivot query joins only what the load strategy allows, the rest is populated like in `EntityLoader.populateField()`
+        if (children.length > 0 && !group[0][1]?.ref) {
+          await loader.populate(prop.targetMeta!.class, Utils.unique(r.flat()), children, {
+            filters: options.filters,
+            validate: false,
+            lookup: false,
+          } as any);
+        }
+
         ret.push(...r);
       }
 
