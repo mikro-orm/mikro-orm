@@ -244,7 +244,8 @@ export class DataloaderUtils {
       const groups = new Map<string, [Collection<any>, Omit<InitCollectionOptions<any, any>, 'dataloader'>?][]>();
 
       for (const [col, opts] of collsWithOpts) {
-        const key = `${col.property.targetMeta!.uniqueName}.${col.property.name}|${stringifyCacheKey(opts ?? {})}`;
+        const ownerUniqueName = helper(col.owner).__meta.uniqueName;
+        const key = `${ownerUniqueName}.${col.property.name}|${stringifyCacheKey(opts ?? {})}`;
         const value = groups.get(key) ?? [];
         value.push([col, opts ?? {}]);
         groups.set(key, value);
