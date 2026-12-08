@@ -1,5 +1,5 @@
-import { type Ref } from '@mikro-orm/core';
-import { MikroORM, type QueryBuilder } from '@mikro-orm/sqlite';
+import { type Loaded, type Ref } from '@mikro-orm/core';
+import { MikroORM, type QueryBuilder, type SelectQueryBuilder } from '@mikro-orm/sqlite';
 import { Entity, ManyToOne, PrimaryKey, Property, ReflectMetadataProvider } from '@mikro-orm/decorators/legacy';
 
 @Entity()
@@ -32,6 +32,7 @@ describe('QueryBuilder assignability', () => {
       dbName: ':memory:',
       metadataProvider: ReflectMetadataProvider,
     });
+    await orm.schema.create();
   });
 
   afterAll(async () => orm.close(true));
@@ -64,6 +65,30 @@ describe('QueryBuilder assignability', () => {
 
     expect(selectAll().getFormattedQuery()).toBe('select `b`.* from `book` as `b`');
     expect(joinAuthors().getFormattedQuery()).toMatch('left join `author` as `a`');
+  });
+
+  test('a builder with populated relations fits one that declares fewer of them, not the other way round', async () => {
+    const populated = orm.em.createQueryBuilder(Book, 'b').leftJoinAndSelect('b.author', 'a');
+    const plain = orm.em.createQueryBuilder(Book, 'b');
+    const takesPopulated = (qb: QueryBuilder<Book, 'b', 'author'>) => qb.getFormattedQuery();
+
+    expect(takesAliasedBooks(populated)).toMatch('left join `author` as `a`');
+    expect(takesPopulated(populated)).toMatch('left join `author` as `a`');
+    // @ts-expect-error the author is not populated
+    expect(takesPopulated(plain)).toBe('select `b`.* from `book` as `b`');
+  });
+
+  test('result types follow the populate hint, also in generic helpers', async () => {
+    const getAll = <T extends object, H extends string>(
+      qb: SelectQueryBuilder<T, any, H, any>,
+    ): Promise<Loaded<T, H>[]> => {
+      return qb.getResult();
+    };
+    const books = await getAll(orm.em.createQueryBuilder(Book, 'b').leftJoinAndSelect('b.author', 'a'));
+
+    expect(books).toEqual([]);
+    expectTypeOf(books).toEqualTypeOf<Loaded<Book, 'author'>[]>();
+    expectTypeOf<Awaited<ReturnType<QueryBuilder<Book>['getResult']>>>().toEqualTypeOf<Loaded<Book>[]>();
   });
 
   test('join conditions are validated against the joined entity', () => {
