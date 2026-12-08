@@ -1,0 +1,89 @@
+import { type Ref } from '@mikro-orm/core';
+import { MikroORM, type QueryBuilder } from '@mikro-orm/sqlite';
+import { Entity, ManyToOne, PrimaryKey, Property, ReflectMetadataProvider } from '@mikro-orm/decorators/legacy';
+
+@Entity()
+class Author {
+  @PrimaryKey()
+  id!: number;
+
+  @Property()
+  name!: string;
+}
+
+@Entity()
+class Book {
+  @PrimaryKey()
+  id!: number;
+
+  @Property()
+  title!: string;
+
+  @ManyToOne(() => Author, { ref: true })
+  author!: Ref<Author>;
+}
+
+describe('QueryBuilder assignability', () => {
+  let orm: MikroORM;
+
+  beforeAll(async () => {
+    orm = await MikroORM.init({
+      entities: [Author, Book],
+      dbName: ':memory:',
+      metadataProvider: ReflectMetadataProvider,
+    });
+  });
+
+  afterAll(async () => orm.close(true));
+
+  const takesBooks = (qb: QueryBuilder<Book>) => qb.getFormattedQuery();
+  const takesAliasedBooks = (qb: QueryBuilder<Book, 'b'>) => qb.getFormattedQuery();
+
+  test('an aliased builder fits a parameter typed `QueryBuilder<Entity>`', () => {
+    const qb = orm.em.createQueryBuilder(Book, 'b');
+
+    expect(takesBooks(qb)).toBe('select `b`.* from `book` as `b`');
+    expect(takesAliasedBooks(qb)).toBe('select `b`.* from `book` as `b`');
+  });
+
+  test('a builder with joins, conditions and selected relations fits the same parameters', () => {
+    const joined = orm.em.createQueryBuilder(Book, 'b').leftJoin('b.author', 'a').where({ 'a.name': 'foo' });
+    const selected = orm.em.createQueryBuilder(Book, 'b').leftJoinAndSelect('b.author', 'a');
+
+    expect(takesBooks(joined)).toMatch(
+      "left join `author` as `a` on `b`.`author_id` = `a`.`id` where `a`.`name` = 'foo'",
+    );
+    expect(takesAliasedBooks(joined)).toMatch('left join `author` as `a`');
+    expect(takesBooks(selected)).toMatch('left join `author` as `a`');
+    expect(takesAliasedBooks(selected)).toMatch('left join `author` as `a`');
+  });
+
+  test('builders of different entities are not interchangeable', () => {
+    const authors = orm.em.createQueryBuilder(Author, 'a');
+
+    // @ts-expect-error a builder of `Author` is not a builder of `Book`
+    expect(takesBooks(authors)).toBe('select `a`.* from `author` as `a`');
+  });
+
+  test('a builder with selected fields can be wrapped as a subquery', () => {
+    const sub = orm.em.createQueryBuilder(Book, 'b').select(['b.id', 'b.title']);
+    const qb = orm.em.createQueryBuilder(sub, 'sub').select('*').where({ title: 'foo' });
+
+    expect(qb.getFormattedQuery()).toBe(
+      "select `sub`.* from (select `b`.`id`, `b`.`title` from `book` as `b`) as `sub` where `sub`.`title` = 'foo'",
+    );
+  });
+
+  test('methods taking a subquery accept a builder of any shape', () => {
+    const sub = orm.em.createQueryBuilder(Book, 'b').select('b.author').where({ 'b.title': 'foo' });
+    const authors = orm.em.createQueryBuilder(Author, 'a').select('a.id');
+
+    expect(authors.clone().union(sub).getFormattedQuery()).toMatch(') union (');
+    expect(authors.clone().unionAll(sub).getFormattedQuery()).toMatch(') union all (');
+    expect(authors.clone().with('books', sub).getFormattedQuery()).toMatch('with `books` as (');
+    expect(authors.clone().leftJoin(sub, 'sub', { 'sub.author_id': 1 }).getFormattedQuery()).toMatch(
+      'left join (select `b`.`author_id` from `book` as `b`',
+    );
+    expect(orm.em.createQueryBuilder(Author).insertFrom(authors).getFormattedQuery()).toMatch('insert into `author`');
+  });
+});

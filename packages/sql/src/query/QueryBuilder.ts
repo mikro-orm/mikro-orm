@@ -123,14 +123,33 @@ type IsNever<T, True = true, False = false> = [T] extends [never] ? True : False
 type GetAlias<T extends string> = T extends `${infer A}.${string}` ? A : never;
 type GetPropName<T extends string> = T extends `${string}.${infer P}` ? P : T;
 type AppendToHint<Parent extends string, Child extends string> = `${Parent}.${Child}`;
+declare const widened: unique symbol;
+
+/**
+ * `true` for `never` and for a widened `string`. Unlike `string extends T`, this keeps `T` in a check position,
+ * which TS needs to relate the alias-aware types under the `in` variance annotations of `QueryBuilder`.
+ */
+type IsWideOrNever<T extends string> = Record<T, 0> extends { [widened]?: 0 } ? true : false;
+
+type IsRootAlias<Alias, RootAlias> = [RootAlias] extends [Alias]
+  ? IsNever<RootAlias, false, true>
+  : IsWideOrNever<RootAlias & string> extends true
+    ? IsNever<RootAlias, false, true>
+    : false;
 /**
  * Extracts the entity type from a query builder via its main alias. Matching against
  * `QueryBuilder<infer T>` is unreliable once another generic, such as selected fields,
  * differs from its default.
  */
-type QueryBuilderEntity<Q extends QueryBuilder<any>> =
-  Q['mainAlias'] extends Alias<infer T extends object> ? T : object;
+type QueryBuilderEntity<Q extends SubQueryBuilder> = Q['mainAlias'] extends Alias<infer T extends object> ? T : object;
 
+/**
+ * A `QueryBuilder` passed as a subquery. Typed by its shape instead of `QueryBuilder<any>`, which would make TS
+ * relate the two builder types structurally, through every method of the class.
+ */
+interface SubQueryBuilder extends Subquery {
+  readonly mainAlias: object;
+}
 /**
  * Context tuple format: [Path, Alias, Type, Select]
  * - Path: The relation path from root entity (e.g., 'books', 'books.author')
@@ -173,13 +192,15 @@ type AddToHint<RootAlias, Context, Field extends string, Select extends boolean 
   ? GetAlias<Field> extends infer Alias
     ? IsNever<Alias> extends true
       ? GetPropName<Field>
-      : Alias extends RootAlias
-        ? GetPropName<Field>
-        : Alias extends keyof Context
-          ? Context[Alias] extends [infer Path, ...any[]]
-            ? AppendToHint<Path & string, GetPropName<Field>>
+      : Alias extends unknown
+        ? IsRootAlias<Alias, RootAlias> extends true
+          ? GetPropName<Field>
+          : Alias extends keyof Context
+            ? Context[Alias] extends [infer Path, ...any[]]
+              ? AppendToHint<Path & string, GetPropName<Field>>
+              : GetPropName<Field>
             : GetPropName<Field>
-          : GetPropName<Field>
+        : never
     : GetPropName<Field>
   : never;
 
@@ -352,7 +373,7 @@ export type ContextOrderByMap<
   | QueryOrderMap<Entity>
   | ((IsNever<RootAlias> extends true ? {} : RootAliasOrderKeys<RootAlias, Entity>) &
       ([Context] extends [never] ? {} : ContextOrderKeys<Context>) &
-      (IsNever<RawAliases> extends true ? {} : string extends RawAliases ? {} : RawOrderKeys<RawAliases>));
+      (IsWideOrNever<RawAliases> extends true ? {} : RawOrderKeys<RawAliases>));
 
 // Validate aliased paths like 'f.address.city' or 'f.*'
 type AliasedPath<Alias extends string, Type, P extends string> = P extends `${Alias}.*`
@@ -463,8 +484,11 @@ type TypedAliasedFilterValue<T> = FilterValue<ExpandProperty<T>> | QueryBuilder<
 // Plain entity keys are NOT included here - they go through ObjectQuery<Entity> in the union
 
 // Root alias keys are type-aware: 'a.name' validates against the actual property type
+// No key remapping via `as` here, TS cannot relate remapped keys of two different aliases
 type RootAliasFilterKeys<RootAlias extends string, Entity> = {
-  [K in EntityKey<Entity> as `${RootAlias}.${K}`]?: TypedAliasedFilterValue<Entity[K]>;
+  [P in `${RootAlias}.${EntityKey<Entity>}`]?: TypedAliasedFilterValue<
+    Entity[P extends `${string}.${infer K extends EntityKey<Entity>}` ? K : never]
+  >;
 };
 
 // Context keys are type-aware: extracts property types from Context tuples
@@ -486,7 +510,7 @@ type RawFilterKeys<RawAliases extends string> = { [K in RawAliases]?: AliasedFil
 // Group operators type that accepts both plain entity keys and aliased keys
 // Nested conditions reuse `QBFilterQuery` so aliases keep validating at any depth; going through
 // `ObjectQuery` instead would widen the element type to `FilterQuery` and disable excess property checking
-type GroupOperators<RootAlias extends string, Context, Entity, RawAliases extends string> = {
+type GroupOperators<in RootAlias extends string, Context, in out Entity, in RawAliases extends string> = {
   $and?: QBFilterQuery<Entity, RootAlias, Context, RawAliases>[];
   $or?: QBFilterQuery<Entity, RootAlias, Context, RawAliases>[];
   $not?: QBFilterQuery<Entity, RootAlias, Context, RawAliases>;
@@ -499,9 +523,9 @@ export type AliasedFilterCondition<
   Context,
   Entity,
   RawAliases extends string = never,
-> = (IsNever<RootAlias> extends true ? {} : string extends RootAlias ? {} : RootAliasFilterKeys<RootAlias, Entity>) &
+> = (IsWideOrNever<RootAlias> extends true ? {} : RootAliasFilterKeys<RootAlias, Entity>) &
   ([Context] extends [never] ? {} : ContextFilterKeys<Context>) &
-  (IsNever<RawAliases> extends true ? {} : string extends RawAliases ? {} : RawFilterKeys<RawAliases>) &
+  (IsWideOrNever<RawAliases> extends true ? {} : RawFilterKeys<RawAliases>) &
   GroupOperators<RootAlias, Context, Entity, RawAliases>;
 
 // Context-aware filter query for QueryBuilder
@@ -590,12 +614,13 @@ export interface QBState<Entity extends object> {
  * ```
  */
 export class QueryBuilder<
-  Entity extends object = AnyEntity,
-  RootAlias extends string = never,
-  Hint extends string = never,
+  // The variance annotations let TS relate two builder types by their type arguments; `Context` and `CTEs` stay unannotated to keep the structural fallback
+  in out Entity extends object = AnyEntity,
+  in RootAlias extends string = never,
+  in out Hint extends string = never,
   Context extends object = never,
-  RawAliases extends string = never,
-  Fields extends string = '*',
+  in RawAliases extends string = never,
+  in out Fields extends string = '*',
   CTEs extends Record<string, object> = {},
 > implements Subquery {
   declare readonly __subquery: true;
@@ -909,12 +934,12 @@ export class QueryBuilder<
    * ```
    */
   insertFrom(
-    subQuery: QueryBuilder<any>,
+    subQuery: SubQueryBuilder,
     options?: { columns?: Field<Entity, RootAlias, Context>[] },
   ): InsertQueryBuilder<Entity, RootAlias, Context> {
     this.ensureNotFinalized();
     this.#state.type = QueryType.INSERT;
-    this.#state.insertSubQuery = subQuery;
+    this.#state.insertSubQuery = subQuery as QueryBuilder<any>;
 
     if (options?.columns) {
       this.#state.insertColumns = Utils.asArray(options.columns as string[]);
@@ -1029,7 +1054,7 @@ export class QueryBuilder<
    * Adds a JOIN clause to the query for a subquery. Use `sql.ref('...')` to join a table or CTE by name.
    */
   join<Alias extends string>(
-    field: RawQueryFragment | QueryBuilder<any>,
+    field: RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond?: RawJoinCondition,
     type?: JoinType,
@@ -1046,7 +1071,7 @@ export class QueryBuilder<
   >;
 
   join<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
-    field: Field | RawQueryFragment | QueryBuilder<any>,
+    field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> | RawJoinCondition = {},
     type: JoinType = JoinType.innerJoin,
@@ -1061,7 +1086,7 @@ export class QueryBuilder<
     Fields,
     CTEs
   > {
-    this.joinReference(field, alias, cond, type, path, schema);
+    this.joinReference(field as Field | RawQueryFragment | QueryBuilder<any>, alias, cond, type, path, schema);
     return this as any;
   }
 
@@ -1087,7 +1112,7 @@ export class QueryBuilder<
    * Adds an INNER JOIN clause to the query for a subquery. Use `sql.ref('...')` to join a table or CTE by name.
    */
   innerJoin<Alias extends string>(
-    field: RawQueryFragment | QueryBuilder<any>,
+    field: RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond?: RawJoinCondition,
     schema?: string,
@@ -1102,7 +1127,7 @@ export class QueryBuilder<
   >;
 
   innerJoin<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
-    field: Field | RawQueryFragment | QueryBuilder<any>,
+    field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> | RawJoinCondition = {},
     schema?: string,
@@ -1120,7 +1145,7 @@ export class QueryBuilder<
   }
 
   innerJoinLateral<Alias extends string>(
-    field: RawQueryFragment | QueryBuilder<any>,
+    field: RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond: RawJoinCondition = {},
     schema?: string,
@@ -1158,7 +1183,7 @@ export class QueryBuilder<
    * Adds a LEFT JOIN clause to the query for a subquery. Use `sql.ref('...')` to join a table or CTE by name.
    */
   leftJoin<Alias extends string>(
-    field: RawQueryFragment | QueryBuilder<any>,
+    field: RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond?: RawJoinCondition,
     schema?: string,
@@ -1173,7 +1198,7 @@ export class QueryBuilder<
   >;
 
   leftJoin<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
-    field: Field | RawQueryFragment | QueryBuilder<any>,
+    field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> | RawJoinCondition = {},
     schema?: string,
@@ -1190,7 +1215,7 @@ export class QueryBuilder<
   }
 
   leftJoinLateral<Alias extends string>(
-    field: RawQueryFragment | QueryBuilder<any>,
+    field: RawQueryFragment | SubQueryBuilder,
     alias: Alias,
     cond: RawJoinCondition = {},
     schema?: string,
@@ -1228,7 +1253,7 @@ export class QueryBuilder<
         ]
       | undefined = undefined,
   >(
-    field: Field | [Field, RawQueryFragment | QueryBuilder<any>],
+    field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
       JoinedEntityType<Entity, Context, Field & string>,
@@ -1292,7 +1317,7 @@ export class QueryBuilder<
         ]
       | undefined = undefined,
   >(
-    field: Field | [Field, RawQueryFragment | QueryBuilder<any>],
+    field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
       JoinedEntityType<Entity, Context, Field & string>,
@@ -1322,7 +1347,7 @@ export class QueryBuilder<
         ]
       | undefined = undefined,
   >(
-    field: [Field, RawQueryFragment | QueryBuilder<any>],
+    field: [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
       JoinedEntityType<Entity, Context, Field & string>,
@@ -1353,7 +1378,7 @@ export class QueryBuilder<
         ]
       | undefined = undefined,
   >(
-    field: Field | [Field, RawQueryFragment | QueryBuilder<any>],
+    field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
       JoinedEntityType<Entity, Context, Field & string>,
@@ -1383,7 +1408,7 @@ export class QueryBuilder<
         ]
       | undefined = undefined,
   >(
-    field: [Field, RawQueryFragment | QueryBuilder<any>],
+    field: [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
     cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
       JoinedEntityType<Entity, Context, Field & string>,
@@ -2960,7 +2985,7 @@ export class QueryBuilder<
    * ```
    */
   unionAll(
-    ...others: (QueryBuilder<any> | NativeQueryBuilder)[]
+    ...others: (SubQueryBuilder | NativeQueryBuilder)[]
   ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
     return this.buildUnionQuery('union all', others);
   }
@@ -2980,16 +3005,16 @@ export class QueryBuilder<
    * ```
    */
   union(
-    ...others: (QueryBuilder<any> | NativeQueryBuilder)[]
+    ...others: (SubQueryBuilder | NativeQueryBuilder)[]
   ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
     return this.buildUnionQuery('union', others);
   }
 
   private buildUnionQuery(
     separator: 'union' | 'union all',
-    others: (QueryBuilder<any> | NativeQueryBuilder)[],
+    others: (SubQueryBuilder | NativeQueryBuilder)[],
   ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
-    const all = [this as unknown as QueryBuilder<any>, ...others];
+    const all = [this, ...others] as (QueryBuilder<any> | NativeQueryBuilder)[];
     const parts: string[] = [];
     const params: unknown[] = [];
 
@@ -3017,7 +3042,7 @@ export class QueryBuilder<
    *   .from('recent_books', 'rb'); // entity type inferred as Book
    * ```
    */
-  with<Name extends string, Q extends QueryBuilder<any>>(
+  with<Name extends string, Q extends SubQueryBuilder>(
     name: Name,
     query: Q,
     options?: CteOptions,
@@ -3031,7 +3056,7 @@ export class QueryBuilder<
     query: NativeQueryBuilder | RawQueryFragment,
     options?: CteOptions,
   ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, object>>;
-  with(name: string, query: QueryBuilder<any> | NativeQueryBuilder | RawQueryFragment, options?: CteOptions): any {
+  with(name: string, query: SubQueryBuilder | NativeQueryBuilder | RawQueryFragment, options?: CteOptions): any {
     return this.addCte(name, query, options);
   }
 
@@ -3050,7 +3075,7 @@ export class QueryBuilder<
    *   .from('category_tree', 'ct'); // entity type inferred as Category
    * ```
    */
-  withRecursive<Name extends string, Q extends QueryBuilder<any>>(
+  withRecursive<Name extends string, Q extends SubQueryBuilder>(
     name: Name,
     query: Q,
     options?: CteOptions,
@@ -3066,7 +3091,7 @@ export class QueryBuilder<
   ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, object>>;
   withRecursive(
     name: string,
-    query: QueryBuilder<any> | NativeQueryBuilder | RawQueryFragment,
+    query: SubQueryBuilder | NativeQueryBuilder | RawQueryFragment,
     options?: CteOptions,
   ): any {
     return this.addCte(name, query, options, true);
@@ -3074,7 +3099,7 @@ export class QueryBuilder<
 
   private addCte(
     name: string,
-    query: QueryBuilder<any> | NativeQueryBuilder | RawQueryFragment,
+    query: SubQueryBuilder | NativeQueryBuilder | RawQueryFragment,
     options?: CteOptions,
     recursive?: boolean,
   ): this {
@@ -3085,7 +3110,7 @@ export class QueryBuilder<
     }
 
     // Eagerly compile QueryBuilder to RawQueryFragment — later mutations to the sub-query won't be reflected
-    const compiled = query instanceof QueryBuilder ? query.toRaw() : query;
+    const compiled = query instanceof QueryBuilder ? query.toRaw() : (query as NativeQueryBuilder | RawQueryFragment);
     this.#state.ctes.push({
       name,
       query: compiled,
@@ -4789,10 +4814,10 @@ export class QueryBuilder<
 Object.defineProperty(QueryBuilder.prototype, SUBQUERY_BRAND, { value: true, writable: false, configurable: false });
 
 export interface RunQueryBuilder<
-  Entity extends object,
-  RootAlias extends string = never,
+  in out Entity extends object,
+  in RootAlias extends string = never,
   Context extends object = never,
-  RawAliases extends string = never,
+  in RawAliases extends string = never,
 > extends Omit<
   QueryBuilder<Entity, RootAlias, never, Context, RawAliases, '*'>,
   'getResult' | 'getSingleResult' | 'getResultList' | 'where'
@@ -4879,12 +4904,12 @@ type ExecuteDTO<T, H extends string, F extends string, RawAliases extends string
 export type AnyQueryBuilder<T extends object = AnyEntity> = QueryBuilder<T, any, any, any, any, any, any>;
 
 export interface SelectQueryBuilder<
-  Entity extends object = AnyEntity,
-  RootAlias extends string = never,
-  Hint extends string = never,
+  in out Entity extends object = AnyEntity,
+  in RootAlias extends string = never,
+  in out Hint extends string = never,
   Context extends object = never,
-  RawAliases extends string = never,
-  Fields extends string = '*',
+  in RawAliases extends string = never,
+  in out Fields extends string = '*',
   CTEs extends Record<string, object> = {},
 > extends QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
   execute<Result = ExecuteDTO<Entity, Hint, Fields, RawAliases>[]>(
@@ -4907,20 +4932,20 @@ export interface CountQueryBuilder<Entity extends object> extends QueryBuilder<E
 }
 
 export interface InsertQueryBuilder<
-  T extends object,
-  RootAlias extends string = never,
+  in out T extends object,
+  in RootAlias extends string = never,
   Context extends object = never,
 > extends RunQueryBuilder<T, RootAlias, Context> {}
 
 export interface UpdateQueryBuilder<
-  T extends object,
-  RootAlias extends string = never,
+  in out T extends object,
+  in RootAlias extends string = never,
   Context extends object = never,
 > extends RunQueryBuilder<T, RootAlias, Context> {}
 
 export interface DeleteQueryBuilder<
-  T extends object,
-  RootAlias extends string = never,
+  in out T extends object,
+  in RootAlias extends string = never,
   Context extends object = never,
 > extends RunQueryBuilder<T, RootAlias, Context> {}
 

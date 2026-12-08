@@ -66,6 +66,17 @@ interface Author {
   [PrimaryKeyProp]?: 'id';
 }
 
+// Relating two builder types makes TS compute the variance of `QueryBuilder` and `Alias`, once per program.
+// Doing it here keeps that one-time cost out of the benches below, `querybuilder-assignability.ts` covers it.
+interface WarmUp {
+  id: number;
+}
+
+function warmUp(aliased: QueryBuilder<WarmUp, 'w'>, sub: QueryBuilder<WarmUp>): QueryBuilder<WarmUp> {
+  return aliased.with('warm_up', sub);
+}
+void warmUp;
+
 // ============================================
 // Field type benchmarks
 // ============================================
@@ -75,15 +86,15 @@ function useField<E, R extends string, C>(_field: Field<E, R, C>): void {}
 
 bench('Field<Author, "a", never> - no context', () => {
   useField<Author, 'a', never>('name');
-}).types([136, 'instantiations']);
+}).types([134, 'instantiations']);
 
 bench('Field<Author, "a", never> - wildcard', () => {
   useField<Author, 'a', never>('*');
-}).types([136, 'instantiations']);
+}).types([134, 'instantiations']);
 
 bench('Field<Author, "a", never> - alias wildcard', () => {
   useField<Author, 'a', never>('a.*');
-}).types([136, 'instantiations']);
+}).types([134, 'instantiations']);
 
 // Context uses tuple format: [Path, Alias, Type, Select]
 type SimpleContext = { b: ['books', 'b', Book, false] };
@@ -139,11 +150,11 @@ function useOrderBy<E, R extends string, C>(_order: ContextOrderByMap<E, R, C>):
 
 bench('ContextOrderByMap<Author, "a", never> - no context', () => {
   useOrderBy<Author, 'a', never>({ name: 'asc' });
-}).types([598, 'instantiations']);
+}).types([595, 'instantiations']);
 
 bench('ContextOrderByMap<Author, "a", SimpleContext> - with join', () => {
   useOrderBy<Author, 'a', SimpleContext>({ 'b.title': 'asc' });
-}).types([635, 'instantiations']);
+}).types([634, 'instantiations']);
 
 // ============================================
 // QBFilterQuery benchmarks
@@ -153,23 +164,23 @@ function useFilter<E, R extends string, C>(_filter: QBFilterQuery<E, R, C>): voi
 
 bench('QBFilterQuery<Author, "a", never> - no context', () => {
   useFilter<Author, 'a', never>({ name: 'test' });
-}).types([287, 'instantiations']);
+}).types([272, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with join', () => {
   useFilter<Author, 'a', SimpleContext>({ 'b.title': 'test' });
-}).types([303, 'instantiations']);
+}).types([289, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with $and', () => {
   useFilter<Author, 'a', SimpleContext>({
     $and: [{ 'b.title': 'test' }, { name: 'foo' }],
   });
-}).types([413, 'instantiations']);
+}).types([375, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with nested $or in $and', () => {
   useFilter<Author, 'a', SimpleContext>({
     $and: [{ $or: [{ 'b.title': 'test' }, { name: 'foo' }] }],
   });
-}).types([437, 'instantiations']);
+}).types([387, 'instantiations']);
 
 // ============================================
 // ModifyFields benchmarks (Fields tracking)
@@ -287,7 +298,7 @@ bench('execute() return - 3-level nested with fields', () => {
   >;
   const _: number = r.id;
   void _;
-}).types([1716, 'instantiations']);
+}).types([2020, 'instantiations']);
 
 // ============================================
 // EntityDTOFlat vs EntityDTO comparison (wide entities)
@@ -351,25 +362,25 @@ bench('EntityDTO<Loaded<WideAuthor, "books">> - 2-pass recursive', () => {
   const r = {} as EntityDTO<Loaded<WideAuthor, 'books'>>;
   const _: string = r.name;
   void _;
-}).types([5104, 'instantiations']);
+}).types([5103, 'instantiations']);
 
 bench('EntityDTOFlat<Loaded<WideAuthor, "books">> - 1-pass recursive', () => {
   const r = {} as EntityDTOFlat<Loaded<WideAuthor, 'books'>>;
   const _: string = r.name;
   void _;
-}).types([4095, 'instantiations']);
+}).types([4094, 'instantiations']);
 
 bench('EntityDTO<Loaded<WideAuthor, "books.publisher">> - 2-pass recursive 2-level', () => {
   const r = {} as EntityDTO<Loaded<WideAuthor, 'books' | 'books.publisher'>>;
   const _: string = r.name;
   void _;
-}).types([5136, 'instantiations']);
+}).types([5135, 'instantiations']);
 
 bench('EntityDTOFlat<Loaded<WideAuthor, "books.publisher">> - 1-pass recursive 2-level', () => {
   const r = {} as EntityDTOFlat<Loaded<WideAuthor, 'books' | 'books.publisher'>>;
   const _: string = r.name;
   void _;
-}).types([4127, 'instantiations']);
+}).types([4126, 'instantiations']);
 
 // ============================================
 // CTE type safety benchmarks
@@ -436,4 +447,4 @@ bench('with().from() then select() - type-safe field access', () => {
   // After from(), select should accept 'c.title' as a valid field for Book
   fromQb.select('c.title');
   void fromQb;
-}).types([2457, 'instantiations']);
+}).types([2471, 'instantiations']);
