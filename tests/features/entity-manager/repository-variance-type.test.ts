@@ -39,11 +39,7 @@ describe('SQL repository variance', () => {
   });
 
   test('a repository is invariant in its entity', () => {
-    // @ts-expect-error a repository of a subclass is not a repository of its base class
-    const asBase: EntityRepository<Base> = books;
-    // @ts-expect-error repositories of unrelated entities are not interchangeable
-    const asAuthors: EntityRepository<Author> = books;
-
-    expect(asBase).toBe(asAuthors);
+    expectTypeOf(books).not.toExtend<EntityRepository<Base>>();
+    expectTypeOf(books).not.toExtend<EntityRepository<Author>>();
   });
 });

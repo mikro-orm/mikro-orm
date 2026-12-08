@@ -209,7 +209,7 @@ When you want all your repositories to share custom methods, you can create a ge
 ```ts
 import { EntityRepository, EntityManager } from '@mikro-orm/mysql'; // or any other driver package
 
-export class BaseRepository<Entity extends object> extends EntityRepository<Entity> {
+export class BaseRepository<in out Entity extends object> extends EntityRepository<Entity> {
 
   // All custom methods use the same `Entity` type parameter.
   // `this.em` and `this.entityName` are available from the parent class.
@@ -232,6 +232,8 @@ export class BaseRepository<Entity extends object> extends EntityRepository<Enti
 
 }
 ```
+
+> The `in out` modifier declares the repository invariant in its entity type, which is how TypeScript treats it anyway. Without it, TypeScript has to measure the variance structurally through every repository method, including the whole `QueryBuilder` API, the first time it relates two repositories of different entities (e.g. in a NestJS `providers` list). That can cost hundreds of thousands of type instantiations.
 
 Register it globally so all entities use it by default:
 
@@ -450,7 +452,7 @@ If you want to keep those methods on repository level, you can define a custom b
 ```ts
 import { EntityManager, EntityRepository } from '@mikro-orm/mysql';
 
-export class ExtendedEntityRepository<T extends object> extends EntityRepository<T> {
+export class ExtendedEntityRepository<in out T extends object> extends EntityRepository<T> {
 
   persist(entity: object | object[]): EntityManager {
     return this.em.persist(entity);
