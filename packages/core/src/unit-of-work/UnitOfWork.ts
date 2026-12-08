@@ -775,7 +775,7 @@ export class UnitOfWork {
     const serializedPK = wrapped.getSerializedPrimaryKey();
 
     // remove references of this entity in all managed entities, otherwise flushing could reinsert the entity
-    for (const { meta, prop } of wrapped.__meta.referencingProperties) {
+    for (const { meta, prop } of this.getReferencingProperties(wrapped.__meta)) {
       for (const referrer of this.#identityMap.getStore(meta).values()) {
         const rel = Reference.unwrapReference(referrer[prop.name] as object);
 
@@ -806,6 +806,26 @@ export class UnitOfWork {
     wrapped.__identifier = undefined;
     wrapped.__originalEntityData = undefined;
     wrapped.__managed = false;
+  }
+
+  /**
+   * Relations that can hold the given entity: those targeting its own class, and those targeting one of its
+   * ancestors in the same inheritance hierarchy (e.g. a relation typed to the STI root).
+   */
+  private getReferencingProperties(meta: EntityMetadata): EntityMetadata['referencingProperties'] {
+    if (meta.root === meta) {
+      return meta.referencingProperties;
+    }
+
+    const ret = [...meta.referencingProperties];
+    let parent = meta.extends && this.#metadata.find(meta.extends);
+
+    while (parent?.root === meta.root) {
+      ret.push(...parent.referencingProperties);
+      parent = parent.extends && this.#metadata.find(parent.extends);
+    }
+
+    return ret;
   }
 
   computeChangeSets(): void {
