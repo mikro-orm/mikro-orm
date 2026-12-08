@@ -109,6 +109,18 @@ describe('QueryBuilder assignability', () => {
     }
   });
 
+  test('`insertFrom()` columns are validated against the entity', () => {
+    const source = orm.em.createQueryBuilder(Author, 'a').select(['a.name']);
+    const qb = orm.em.createQueryBuilder(Author).insertFrom(source, { columns: ['name'] });
+
+    expect(qb.getFormattedQuery()).toMatch('insert into `author` (`name`) select `a`.`name` from `author` as `a`');
+
+    if (false as boolean) {
+      // @ts-expect-error `title` is not a property of `Author`
+      orm.em.createQueryBuilder(Author).insertFrom(source, { columns: ['title'] });
+    }
+  });
+
   test('builders of different entities are not interchangeable', () => {
     const authors = orm.em.createQueryBuilder(Author, 'a');
 
