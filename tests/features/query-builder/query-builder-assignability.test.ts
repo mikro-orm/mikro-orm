@@ -58,6 +58,24 @@ describe('QueryBuilder assignability', () => {
     expect(takesAliasedBooks(selected)).toMatch('left join `author` as `a`');
   });
 
+  test('join conditions are validated against the joined entity', () => {
+    const qb = orm.em.createQueryBuilder(Book, 'b');
+
+    expect(qb.clone().leftJoin('b.author', 'a', { name: 'foo' }).getFormattedQuery()).toMatch("and `a`.`name` = 'foo'");
+    expect(qb.clone().leftJoinAndSelect('b.author', 'a', { 'a.name': 'foo' }).getFormattedQuery()).toMatch(
+      "and `a`.`name` = 'foo'",
+    );
+
+    if (false as boolean) {
+      // @ts-expect-error `title` is not a property of `Author`
+      qb.leftJoin('b.author', 'a', { title: 'foo' });
+      // @ts-expect-error `title` is not a property of `Author`
+      qb.leftJoinAndSelect('b.author', 'a', { 'a.title': 'foo' });
+      // @ts-expect-error `x` is not the alias of the joined entity
+      qb.innerJoin('b.author', 'a', { 'x.name': 'foo' });
+    }
+  });
+
   test('builders of different entities are not interchangeable', () => {
     const authors = orm.em.createQueryBuilder(Author, 'a');
 

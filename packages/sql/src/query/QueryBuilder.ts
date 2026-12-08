@@ -1033,10 +1033,14 @@ export class QueryBuilder<
    *   .where({ 'a.name': 'John' });
    * ```
    */
-  join<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
+  join<
+    Field extends QBField<Entity, RootAlias, Context>,
+    Alias extends string,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+  >(
     field: Field,
     alias: Alias,
-    cond?: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias>,
+    cond?: JoinCondition<NoInfer<JoinedEntity>, Alias>,
     type?: JoinType,
     path?: string,
     schema?: string,
@@ -1070,10 +1074,14 @@ export class QueryBuilder<
     CTEs
   >;
 
-  join<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
+  join<
+    Field extends QBField<Entity, RootAlias, Context>,
+    Alias extends string,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+  >(
     field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> | RawJoinCondition = {},
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> | RawJoinCondition = {},
     type: JoinType = JoinType.innerJoin,
     path?: string,
     schema?: string,
@@ -1093,10 +1101,14 @@ export class QueryBuilder<
   /**
    * Adds an INNER JOIN clause to the query for an entity relation.
    */
-  innerJoin<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
+  innerJoin<
+    Field extends QBField<Entity, RootAlias, Context>,
+    Alias extends string,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+  >(
     field: Field,
     alias: Alias,
-    cond?: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias>,
+    cond?: JoinCondition<NoInfer<JoinedEntity>, Alias>,
     schema?: string,
   ): SelectQueryBuilder<
     Entity,
@@ -1126,10 +1138,14 @@ export class QueryBuilder<
     CTEs
   >;
 
-  innerJoin<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
+  innerJoin<
+    Field extends QBField<Entity, RootAlias, Context>,
+    Alias extends string,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+  >(
     field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> | RawJoinCondition = {},
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> | RawJoinCondition = {},
     schema?: string,
   ): SelectQueryBuilder<
     Entity,
@@ -1164,10 +1180,14 @@ export class QueryBuilder<
   /**
    * Adds a LEFT JOIN clause to the query for an entity relation.
    */
-  leftJoin<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
+  leftJoin<
+    Field extends QBField<Entity, RootAlias, Context>,
+    Alias extends string,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+  >(
     field: Field,
     alias: Alias,
-    cond?: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias>,
+    cond?: JoinCondition<NoInfer<JoinedEntity>, Alias>,
     schema?: string,
   ): SelectQueryBuilder<
     Entity,
@@ -1197,10 +1217,14 @@ export class QueryBuilder<
     CTEs
   >;
 
-  leftJoin<Field extends QBField<Entity, RootAlias, Context>, Alias extends string>(
+  leftJoin<
+    Field extends QBField<Entity, RootAlias, Context>,
+    Alias extends string,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+  >(
     field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> | RawJoinCondition = {},
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> | RawJoinCondition = {},
     schema?: string,
   ): SelectQueryBuilder<
     Entity,
@@ -1247,18 +1271,13 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     const JoinFields extends
-      | readonly [
-          JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>,
-          ...JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>[],
-        ]
+      | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
   >(
     field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
-      JoinedEntityType<Entity, Context, Field & string>,
-      Alias
-    >,
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     type = JoinType.innerJoin,
     path?: string,
     fields?: JoinFields,
@@ -1311,18 +1330,13 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     const JoinFields extends
-      | readonly [
-          JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>,
-          ...JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>[],
-        ]
+      | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
   >(
     field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
-      JoinedEntityType<Entity, Context, Field & string>,
-      Alias
-    >,
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
   ): SelectQueryBuilder<
@@ -1334,25 +1348,28 @@ export class QueryBuilder<
     ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
     CTEs
   > {
-    return this.joinAndSelect(field, alias, cond, JoinType.leftJoin, undefined, fields, schema);
+    return this.joinAndSelect<Field, Alias, JoinFields, JoinedEntity>(
+      field,
+      alias,
+      cond,
+      JoinType.leftJoin,
+      undefined,
+      fields,
+      schema,
+    );
   }
 
   leftJoinLateralAndSelect<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     const JoinFields extends
-      | readonly [
-          JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>,
-          ...JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>[],
-        ]
+      | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
   >(
     field: [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
-      JoinedEntityType<Entity, Context, Field & string>,
-      Alias
-    >,
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
   ): SelectQueryBuilder<
@@ -1372,18 +1389,13 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     const JoinFields extends
-      | readonly [
-          JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>,
-          ...JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>[],
-        ]
+      | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
   >(
     field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
-      JoinedEntityType<Entity, Context, Field & string>,
-      Alias
-    >,
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
   ): SelectQueryBuilder<
@@ -1402,18 +1414,13 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     const JoinFields extends
-      | readonly [
-          JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>,
-          ...JoinSelectField<JoinedEntityType<Entity, Context, Field & string>, Alias>[],
-        ]
+      | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
+    JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
   >(
     field: [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
-    cond: JoinCondition<JoinedEntityType<Entity, Context, Field & string>, Alias> = {} as JoinCondition<
-      JoinedEntityType<Entity, Context, Field & string>,
-      Alias
-    >,
+    cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
   ): SelectQueryBuilder<
