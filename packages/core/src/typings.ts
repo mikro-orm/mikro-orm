@@ -2717,11 +2717,17 @@ type LoadedInternal<T, L extends string = never, F extends string = '*', E exten
 /**
  * Represents entity with its loaded relations (`populate` hint) and selected properties (`fields` hint).
  * The __loadHint marker uses contravariance to ensure Loaded<A, 'b'> is NOT assignable to Loaded<A, 'b.c'>.
+ *
+ * The find methods default `F` to `never` so the `fields` option autocompletes property names,
+ * and their results are `Loaded<T, L, never>`.
+ * `LoadedInternal` treats `never` like `'*'`, so it gets `'*'` directly here.
+ * `Loaded<T, L, never>` and `Loaded<T, L>` then share the same members,
+ * and TS relates a find result to a `Loaded<T, L>` parameter without comparing the populated graph structurally.
  */
 export type Loaded<T, L extends string = never, F extends string = '*', E extends string = never> = LoadedInternal<
   T,
   L,
-  F,
+  [F] extends [never] ? '*' : F,
   E
 > & {
   [__loadedType]?: T;
