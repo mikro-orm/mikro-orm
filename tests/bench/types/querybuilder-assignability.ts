@@ -40,29 +40,34 @@ declare const authors: QueryBuilder<Author, 'a'>;
 
 bench('aliased QueryBuilder passed to a parameter typed QueryBuilder<Entity>', () => {
   takesBooks(books);
-}).types([67877, 'instantiations']);
+}).types([69189, 'instantiations']);
 
 bench('two aliased QueryBuilders passed to parameters typed QueryBuilder<Entity>', () => {
   takesBooks(books);
   takesAuthors(authors);
-}).types([67877, 'instantiations']);
+}).types([69189, 'instantiations']);
 
 bench('joined QueryBuilder passed to a parameter typed QueryBuilder<Entity, Alias>', () => {
   takesAliasedBooks(books.leftJoin('b.author', 'a').where({ 'a.name': 'foo' }));
-}).types([63148, 'instantiations']);
+}).types([64709, 'instantiations']);
 
 bench('QueryBuilder with selected relation passed to QueryBuilder<Entity>', () => {
   takesBooks(books.leftJoinAndSelect('b.author', 'a'));
-}).types([270172, 'instantiations']);
+}).types([108357, 'instantiations']);
+
+bench('select() result assigned to a variable typed QueryBuilder<Entity>', () => {
+  const qb: QueryBuilder<Book> = books.select('*');
+  return qb;
+}).types([64768, 'instantiations']);
 
 bench('union() with another QueryBuilder', () => {
   return books.select('b.id').union(authors.select('a.id'));
-}).types([4461, 'instantiations']);
+}).types([4437, 'instantiations']);
 
 bench('with() - CTE from another QueryBuilder', () => {
   return authors.with('cte', books.select('b.id'));
-}).types([9837, 'instantiations']);
+}).types([9816, 'instantiations']);
 
 bench('em.createQueryBuilder() from a QueryBuilder with selected fields', () => {
   return em.createQueryBuilder(books.select(['b.id', 'b.title']), 'sub');
-}).types([7610, 'instantiations']);
+}).types([7565, 'instantiations']);

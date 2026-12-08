@@ -730,14 +730,16 @@ export class QueryBuilder<
   select<const F extends readonly Field<Entity, RootAlias, Context>[]>(
     fields: F,
     distinct?: boolean,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    Context,
-    RawAliases | ExtractRawAliases<F>,
-    ExtractRootFields<F[number] & string, RootAlias, Context>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      Hint,
+      Context,
+      RawAliases | ExtractRawAliases<F>,
+      ExtractRootFields<F[number] & string, RootAlias, Context>,
+      CTEs
+    >
   >;
   /**
    * Creates a SELECT query, specifying the fields to retrieve.
@@ -758,7 +760,9 @@ export class QueryBuilder<
   select<const P extends string>(
     fields: readonly NestedAutoPath<Entity, RootAlias, Context, P>[],
     distinct?: boolean,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, ExtractRootFields<P, RootAlias, Context>, CTEs>;
+  ): NoInfer<
+    SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, ExtractRootFields<P, RootAlias, Context>, CTEs>
+  >;
   /**
    * Creates a SELECT query, specifying the fields to retrieve.
    *
@@ -772,7 +776,9 @@ export class QueryBuilder<
   select<const P extends string>(
     fields: NestedAutoPath<Entity, RootAlias, Context, P>,
     distinct?: boolean,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, ExtractRootFields<P, RootAlias, Context>, CTEs>;
+  ): NoInfer<
+    SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, ExtractRootFields<P, RootAlias, Context>, CTEs>
+  >;
   /**
    * Creates a SELECT query, specifying the fields to retrieve.
    *
@@ -792,14 +798,16 @@ export class QueryBuilder<
   select<const F extends Field<Entity, RootAlias, Context>>(
     fields: F,
     distinct?: boolean,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    Context,
-    RawAliases | ExtractRawAliases<readonly [F]>,
-    ExtractRootFields<F & string, RootAlias, Context>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      Hint,
+      Context,
+      RawAliases | ExtractRawAliases<readonly [F]>,
+      ExtractRootFields<F & string, RootAlias, Context>,
+      CTEs
+    >
   >;
   select(
     fields: unknown,
@@ -841,14 +849,16 @@ export class QueryBuilder<
    */
   addSelect<const F extends Field<Entity, RootAlias, Context> | readonly Field<Entity, RootAlias, Context>[]>(
     fields: F,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    Context,
-    RawAliases | ExtractRawAliases<F extends readonly unknown[] ? F : [F]>,
-    Fields | ExtractRootFields<F extends readonly (infer U)[] ? U & string : F & string, RootAlias, Context>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      Hint,
+      Context,
+      RawAliases | ExtractRawAliases<F extends readonly unknown[] ? F : [F]>,
+      Fields | ExtractRootFields<F extends readonly (infer U)[] ? U & string : F & string, RootAlias, Context>,
+      CTEs
+    >
   > {
     this.ensureNotFinalized();
 
@@ -875,11 +885,11 @@ export class QueryBuilder<
   /** postgres only */
   distinctOn<const F extends readonly Field<Entity, RootAlias, Context>[]>(
     fields: F,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   /** postgres only */
   distinctOn<F extends Field<Entity, RootAlias, Context>>(
     fields: F,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   distinctOn(fields: unknown): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
     this.ensureNotFinalized();
     this.#state.distinctOn = Utils.asArray(fields as string);
@@ -1003,7 +1013,10 @@ export class QueryBuilder<
    *   .execute('get');
    * ```
    */
-  count<F extends Field<Entity, RootAlias, Context>>(field?: F | F[], distinct = false): CountQueryBuilder<Entity> {
+  count<F extends Field<Entity, RootAlias, Context>>(
+    field?: F | F[],
+    distinct = false,
+  ): NoInfer<CountQueryBuilder<Entity>> {
     if (field) {
       this.#state.fields = Utils.asArray(field as string);
     } else if (this.#state.distinctOn) {
@@ -1044,14 +1057,16 @@ export class QueryBuilder<
     type?: JoinType,
     path?: string,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field> & {},
-    ModifyContext<Entity, Context, Field, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      ModifyContext<Entity, Context, Field, Alias>,
+      RawAliases,
+      Fields,
+      CTEs
+    >
   >;
 
   /**
@@ -1064,14 +1079,8 @@ export class QueryBuilder<
     type?: JoinType,
     path?: string,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    ModifyContext<Entity, Context, string, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<Entity, RootAlias, Hint, ModifyContext<Entity, Context, string, Alias>, RawAliases, Fields, CTEs>
   >;
 
   join<
@@ -1085,14 +1094,16 @@ export class QueryBuilder<
     type: JoinType = JoinType.innerJoin,
     path?: string,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field> & {},
-    ModifyContext<Entity, Context, Field, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      ModifyContext<Entity, Context, Field, Alias>,
+      RawAliases,
+      Fields,
+      CTEs
+    >
   > {
     this.joinReference(field as Field | RawQueryFragment | QueryBuilder<any>, alias, cond, type, path, schema);
     return this as any;
@@ -1110,14 +1121,16 @@ export class QueryBuilder<
     alias: Alias,
     cond?: JoinCondition<NoInfer<JoinedEntity>, Alias>,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field> & {},
-    ModifyContext<Entity, Context, Field, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      ModifyContext<Entity, Context, Field, Alias>,
+      RawAliases,
+      Fields,
+      CTEs
+    >
   >;
 
   /**
@@ -1128,14 +1141,8 @@ export class QueryBuilder<
     alias: Alias,
     cond?: RawJoinCondition,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    ModifyContext<Entity, Context, string, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<Entity, RootAlias, Hint, ModifyContext<Entity, Context, string, Alias>, RawAliases, Fields, CTEs>
   >;
 
   innerJoin<
@@ -1147,14 +1154,16 @@ export class QueryBuilder<
     alias: Alias,
     cond: JoinCondition<NoInfer<JoinedEntity>, Alias> | RawJoinCondition = {},
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field> & {},
-    ModifyContext<Entity, Context, Field, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      ModifyContext<Entity, Context, Field, Alias>,
+      RawAliases,
+      Fields,
+      CTEs
+    >
   > {
     this.join(field as any, alias, cond as any, JoinType.innerJoin, undefined, schema);
     return this as any;
@@ -1165,14 +1174,8 @@ export class QueryBuilder<
     alias: Alias,
     cond: RawJoinCondition = {},
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    ModifyContext<Entity, Context, string, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<Entity, RootAlias, Hint, ModifyContext<Entity, Context, string, Alias>, RawAliases, Fields, CTEs>
   > {
     return this.join(field, alias, cond as any, JoinType.innerJoinLateral, undefined, schema) as any;
   }
@@ -1189,14 +1192,16 @@ export class QueryBuilder<
     alias: Alias,
     cond?: JoinCondition<NoInfer<JoinedEntity>, Alias>,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field> & {},
-    ModifyContext<Entity, Context, Field, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      ModifyContext<Entity, Context, Field, Alias>,
+      RawAliases,
+      Fields,
+      CTEs
+    >
   >;
 
   /**
@@ -1207,14 +1212,8 @@ export class QueryBuilder<
     alias: Alias,
     cond?: RawJoinCondition,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    ModifyContext<Entity, Context, string, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<Entity, RootAlias, Hint, ModifyContext<Entity, Context, string, Alias>, RawAliases, Fields, CTEs>
   >;
 
   leftJoin<
@@ -1226,14 +1225,16 @@ export class QueryBuilder<
     alias: Alias,
     cond: JoinCondition<NoInfer<JoinedEntity>, Alias> | RawJoinCondition = {},
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field> & {},
-    ModifyContext<Entity, Context, Field, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      ModifyContext<Entity, Context, Field, Alias>,
+      RawAliases,
+      Fields,
+      CTEs
+    >
   > {
     return this.join(field as any, alias, cond as any, JoinType.leftJoin, undefined, schema);
   }
@@ -1243,14 +1244,8 @@ export class QueryBuilder<
     alias: Alias,
     cond: RawJoinCondition = {},
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    Hint,
-    ModifyContext<Entity, Context, string, Alias>,
-    RawAliases,
-    Fields,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<Entity, RootAlias, Hint, ModifyContext<Entity, Context, string, Alias>, RawAliases, Fields, CTEs>
   > {
     return this.join(field, alias, cond as any, JoinType.leftJoinLateral, undefined, schema) as any;
   }
@@ -1282,14 +1277,16 @@ export class QueryBuilder<
     path?: string,
     fields?: JoinFields,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field, true> & {},
-    ModifyContext<Entity, Context, Field, Alias, true>,
-    RawAliases,
-    ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      ModifyContext<Entity, Context, Field, Alias, true>,
+      RawAliases,
+      ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
+      CTEs
+    >
   > {
     if (!this.#state.type) {
       this.select('*');
@@ -1339,14 +1336,16 @@ export class QueryBuilder<
     cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field, true> & {},
-    ModifyContext<Entity, Context, Field, Alias, true>,
-    RawAliases,
-    ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      ModifyContext<Entity, Context, Field, Alias, true>,
+      RawAliases,
+      ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
+      CTEs
+    >
   > {
     return this.joinAndSelect<Field, Alias, JoinFields, JoinedEntity>(
       field,
@@ -1372,14 +1371,16 @@ export class QueryBuilder<
     cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field, true> & {},
-    ModifyContext<Entity, Context, Field, Alias, true>,
-    RawAliases,
-    ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      ModifyContext<Entity, Context, Field, Alias, true>,
+      RawAliases,
+      ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
+      CTEs
+    >
   > {
     this.joinAndSelect(field as any, alias, cond as any, JoinType.leftJoinLateral, undefined, fields as any, schema);
     return this as any;
@@ -1398,14 +1399,16 @@ export class QueryBuilder<
     cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field, true> & {},
-    ModifyContext<Entity, Context, Field, Alias, true>,
-    RawAliases,
-    ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      ModifyContext<Entity, Context, Field, Alias, true>,
+      RawAliases,
+      ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
+      CTEs
+    >
   > {
     return this.joinAndSelect(field, alias, cond, JoinType.innerJoin, undefined, fields as any, schema) as any;
   }
@@ -1423,14 +1426,16 @@ export class QueryBuilder<
     cond: JoinCondition<NoInfer<JoinedEntity>, Alias> = {} as JoinCondition<JoinedEntity, Alias>,
     fields?: JoinFields,
     schema?: string,
-  ): SelectQueryBuilder<
-    Entity,
-    RootAlias,
-    ModifyHint<RootAlias, Context, Hint, Field, true> & {},
-    ModifyContext<Entity, Context, Field, Alias, true>,
-    RawAliases,
-    ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
-    CTEs
+  ): NoInfer<
+    SelectQueryBuilder<
+      Entity,
+      RootAlias,
+      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      ModifyContext<Entity, Context, Field, Alias, true>,
+      RawAliases,
+      ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
+      CTEs
+    >
   > {
     this.joinAndSelect(field as any, alias, cond as any, JoinType.innerJoinLateral, undefined, fields as any, schema);
     return this as any;
@@ -1865,7 +1870,7 @@ export class QueryBuilder<
           ? T[K]
           : never;
     },
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   orderBy(orderBy: unknown): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
     return this.processOrderBy(orderBy as QueryOrderMap<Entity>, true);
   }
@@ -1889,7 +1894,7 @@ export class QueryBuilder<
           ? T[K]
           : never;
     },
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   andOrderBy(orderBy: unknown): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
     return this.processOrderBy(orderBy as QueryOrderMap<Entity>, false);
   }
@@ -1986,7 +1991,7 @@ export class QueryBuilder<
    */
   groupBy<const F extends readonly Field<Entity, RootAlias, Context>[]>(
     fields: F,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   /**
    * Adds a GROUP BY clause to the query.
    *
@@ -1998,7 +2003,7 @@ export class QueryBuilder<
    */
   groupBy<F extends Field<Entity, RootAlias, Context>>(
     fields: F,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   /**
    * Adds a GROUP BY clause to the query.
    *
@@ -2010,7 +2015,7 @@ export class QueryBuilder<
    */
   groupBy<const P extends string>(
     fields: NestedAutoPath<Entity, RootAlias, Context, P> | readonly NestedAutoPath<Entity, RootAlias, Context, P>[],
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   groupBy(fields: unknown): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
     this.ensureNotFinalized();
     this.#state.groupBy = Utils.asArray(
@@ -2086,7 +2091,7 @@ export class QueryBuilder<
 
   onConflict<F extends Field<Entity, RootAlias, Context>>(
     fields: F | F[] | RawQueryFragment = [] as F[],
-  ): InsertQueryBuilder<Entity, RootAlias, Context> {
+  ): NoInfer<InsertQueryBuilder<Entity, RootAlias, Context>> {
     const meta = this.mainAlias.meta as EntityMetadata<Entity>;
     this.ensureNotFinalized();
     this.#state.onConflict ??= [];
@@ -2283,14 +2288,14 @@ export class QueryBuilder<
   from<Entity extends object>(
     target: Subquery & { readonly mainAlias: Alias<Entity> },
     aliasName?: string,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   /**
    * Specifies FROM which entity's table select/update/delete will be executed, removing all previously set FROM-s.
    * Allows setting a main string alias of the selection data.
    */
   from<Entity extends object>(
     target: EntityName<Entity>,
-  ): SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs>>;
   /**
    * Specifies a CTE name as the FROM source, with full type safety.
    * The entity type is inferred from the CTE definition passed to `.with()`.
@@ -2298,7 +2303,7 @@ export class QueryBuilder<
   from<Name extends string & keyof CTEs, Alias extends string = Name>(
     target: Name,
     aliasName?: Alias,
-  ): SelectQueryBuilder<CTEs[Name], Alias, never, never, never, Fields, CTEs>;
+  ): NoInfer<SelectQueryBuilder<CTEs[Name], Alias, never, never, never, Fields, CTEs>>;
   from(target: EntityName<any> | Subquery | string, aliasName?: string): any {
     this.ensureNotFinalized();
 
@@ -3053,7 +3058,9 @@ export class QueryBuilder<
     name: Name,
     query: Q,
     options?: CteOptions,
-  ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, QueryBuilderEntity<Q>>>;
+  ): NoInfer<
+    QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, QueryBuilderEntity<Q>>>
+  >;
   /**
    * Adds a Common Table Expression (CTE) to the query using a `NativeQueryBuilder` or raw SQL fragment.
    * The CTE name is tracked but without entity type inference — use `from()` to query from it.
@@ -3062,7 +3069,7 @@ export class QueryBuilder<
     name: Name,
     query: NativeQueryBuilder | RawQueryFragment,
     options?: CteOptions,
-  ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, object>>;
+  ): NoInfer<QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, object>>>;
   with(name: string, query: SubQueryBuilder | NativeQueryBuilder | RawQueryFragment, options?: CteOptions): any {
     return this.addCte(name, query, options);
   }
@@ -3086,7 +3093,9 @@ export class QueryBuilder<
     name: Name,
     query: Q,
     options?: CteOptions,
-  ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, QueryBuilderEntity<Q>>>;
+  ): NoInfer<
+    QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, QueryBuilderEntity<Q>>>
+  >;
   /**
    * Adds a recursive Common Table Expression (CTE) to the query using a `NativeQueryBuilder` or raw SQL fragment.
    * The CTE name is tracked but without entity type inference — use `from()` to query from it.
@@ -3095,7 +3104,7 @@ export class QueryBuilder<
     name: Name,
     query: NativeQueryBuilder | RawQueryFragment,
     options?: CteOptions,
-  ): QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, object>>;
+  ): NoInfer<QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs & Record<Name, object>>>;
   withRecursive(
     name: string,
     query: SubQueryBuilder | NativeQueryBuilder | RawQueryFragment,

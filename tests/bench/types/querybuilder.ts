@@ -406,7 +406,7 @@ bench('with() - single CTE type accumulation', () => {
   const sub = {} as QueryBuilder<Book>;
   const r = withCte(qb, 'cte', sub);
   void r;
-}).types([18, 'instantiations']);
+}).types([19, 'instantiations']);
 
 // Measure the cost of chaining two .with() calls (intersecting CTEs records)
 bench('with() - two chained CTEs', () => {
@@ -415,14 +415,14 @@ bench('with() - two chained CTEs', () => {
   const sub2 = {} as QueryBuilder<Tag>;
   const r = qb.with('books_cte', sub1).with('tags_cte', sub2);
   void r;
-}).types([83, 'instantiations']);
+}).types([86, 'instantiations']);
 
 // Measure the cost of from() resolving a CTE name to its entity type
 bench('from() - CTE name resolution', () => {
   const qb = {} as QueryBuilder<Author, 'a', never, never, never, '*', { books_cte: Book }>;
   const r = fromCte(qb, 'books_cte');
   void r;
-}).types([12, 'instantiations']);
+}).types([13, 'instantiations']);
 
 // Measure the full with().from() chain type inference
 bench('with().from() - full CTE chain', () => {
@@ -430,14 +430,14 @@ bench('with().from() - full CTE chain', () => {
   const sub = {} as QueryBuilder<Book>;
   const r = qb.with('cte', sub).from('cte');
   void r;
-}).types([88, 'instantiations']);
+}).types([91, 'instantiations']);
 
 // Verify from() preserves the alias as a literal type
 bench('from() - CTE alias preserved as literal', () => {
   const qb = {} as QueryBuilder<Author, 'a', never, never, never, '*', { books_cte: Book }>;
   const r = fromCte(qb, 'books_cte', 'bc');
   void r;
-}).types([13, 'instantiations']);
+}).types([14, 'instantiations']);
 
 // Verify the full chain: with().from() then select() produces type-safe fields
 bench('with().from() then select() - type-safe field access', () => {
@@ -447,4 +447,4 @@ bench('with().from() then select() - type-safe field access', () => {
   // After from(), select should accept 'c.title' as a valid field for Book
   fromQb.select('c.title');
   void fromQb;
-}).types([2471, 'instantiations']);
+}).types([2476, 'instantiations']);

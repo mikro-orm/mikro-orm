@@ -58,6 +58,14 @@ describe('QueryBuilder assignability', () => {
     expect(takesAliasedBooks(selected)).toMatch('left join `author` as `a`');
   });
 
+  test('a builder can be returned where `QueryBuilder<Entity>` is declared', () => {
+    const selectAll = (): QueryBuilder<Book> => orm.em.createQueryBuilder(Book, 'b').select('*');
+    const joinAuthors = (): QueryBuilder<Book, 'b'> => orm.em.createQueryBuilder(Book, 'b').leftJoin('b.author', 'a');
+
+    expect(selectAll().getFormattedQuery()).toBe('select `b`.* from `book` as `b`');
+    expect(joinAuthors().getFormattedQuery()).toMatch('left join `author` as `a`');
+  });
+
   test('join conditions are validated against the joined entity', () => {
     const qb = orm.em.createQueryBuilder(Book, 'b');
 
