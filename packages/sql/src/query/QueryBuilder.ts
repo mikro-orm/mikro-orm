@@ -4958,22 +4958,22 @@ export interface CountQueryBuilder<Entity extends object> extends QueryBuilder<E
   execute<Result = QueryResult<{ count: number }>>(method: 'run', mapResults?: boolean): Promise<Result>;
 }
 
-export interface InsertQueryBuilder<
-  in out T extends object,
-  in RootAlias extends string = never,
+export type InsertQueryBuilder<
+  T extends object,
+  RootAlias extends string = never,
   Context extends object = never,
-> extends RunQueryBuilder<T, RootAlias, Context> {}
+> = RunQueryBuilder<T, RootAlias, Context>;
 
-export interface UpdateQueryBuilder<
-  in out T extends object,
-  in RootAlias extends string = never,
+export type UpdateQueryBuilder<
+  T extends object,
+  RootAlias extends string = never,
   Context extends object = never,
-> extends RunQueryBuilder<T, RootAlias, Context> {}
+> = RunQueryBuilder<T, RootAlias, Context>;
 
-export interface DeleteQueryBuilder<
-  in out T extends object,
-  in RootAlias extends string = never,
+export type DeleteQueryBuilder<
+  T extends object,
+  RootAlias extends string = never,
   Context extends object = never,
-> extends RunQueryBuilder<T, RootAlias, Context> {}
+> = RunQueryBuilder<T, RootAlias, Context>;
 
 export interface TruncateQueryBuilder<T extends object> extends RunQueryBuilder<T> {}
