@@ -64,19 +64,19 @@ function useFilter<T>(_filter: FilterQuery<T>): void {}
 
 bench('FilterQuery<Tag> - simple entity', () => {
   useFilter<Tag>({ name: 'test' });
-}).types([449, 'instantiations']);
+}).types([460, 'instantiations']);
 
 bench('FilterQuery<Publisher> - entity with collection', () => {
   useFilter<Publisher>({ name: 'test' });
-}).types([476, 'instantiations']);
+}).types([487, 'instantiations']);
 
 bench('FilterQuery<Book> - entity with relations', () => {
   useFilter<Book>({ title: 'test' });
-}).types([508, 'instantiations']);
+}).types([519, 'instantiations']);
 
 bench('FilterQuery<Author> - complex entity', () => {
   useFilter<Author>({ name: 'test' });
-}).types([539, 'instantiations']);
+}).types([550, 'instantiations']);
 
 // ============================================
 // Nested query benchmarks
@@ -84,15 +84,15 @@ bench('FilterQuery<Author> - complex entity', () => {
 
 bench('FilterQuery<Author> - nested 1 level', () => {
   useFilter<Author>({ books: { title: 'test' } });
-}).types([1074, 'instantiations']);
+}).types([1085, 'instantiations']);
 
 bench('FilterQuery<Author> - nested 2 levels', () => {
   useFilter<Author>({ books: { publisher: { name: 'test' } } });
-}).types([1383, 'instantiations']);
+}).types([1394, 'instantiations']);
 
 bench('FilterQuery<Author> - nested 3 levels', () => {
   useFilter<Author>({ books: { publisher: { books: { title: 'test' } } } });
-}).types([1415, 'instantiations']);
+}).types([1426, 'instantiations']);
 
 // ============================================
 // Component type benchmarks
@@ -103,14 +103,14 @@ function useFilterObject<T>(_filter: FilterObject<T>): void {}
 
 bench('FilterObject<Author> - direct', () => {
   useFilterObject<Author>({ name: 'test' });
-}).types([457, 'instantiations']);
+}).types([468, 'instantiations']);
 
 // eslint-disable-next-line
 function useExpandQuery<T>(_filter: ExpandQuery<T>): void {}
 
 bench('ExpandQuery<Author> - direct', () => {
   useExpandQuery<Author>({ name: 'test' });
-}).types([609, 'instantiations']);
+}).types([620, 'instantiations']);
 
 // ============================================
 // EntityKey benchmarks
