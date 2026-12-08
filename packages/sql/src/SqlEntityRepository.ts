@@ -2,8 +2,10 @@ import { EntityRepository, type EntityName } from '@mikro-orm/core';
 import type { SqlEntityManager } from './SqlEntityManager.js';
 import type { QueryBuilder } from './query/QueryBuilder.js';
 
+// `in out` skips the variance measurement of `Entity`.
+// Without it, TS compares every `QueryBuilder` method structurally whenever two repositories of different entities meet, for example in a list of services that inject them.
 /** SQL-specific entity repository with QueryBuilder support. */
-export class SqlEntityRepository<Entity extends object> extends EntityRepository<Entity> {
+export class SqlEntityRepository<in out Entity extends object> extends EntityRepository<Entity> {
   constructor(
     protected override readonly em: SqlEntityManager,
     entityName: EntityName<Entity>,
