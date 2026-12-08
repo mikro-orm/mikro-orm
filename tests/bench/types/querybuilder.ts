@@ -70,10 +70,16 @@ interface Author {
 // Doing it here keeps that one-time cost out of the benches below, `querybuilder-assignability.ts` covers it.
 interface WarmUp {
   id: number;
+  parent?: Ref<WarmUp> | null;
+  [PrimaryKeyProp]?: 'id';
 }
 
-function warmUp(aliased: QueryBuilder<WarmUp, 'w'>, sub: QueryBuilder<WarmUp>): QueryBuilder<WarmUp> {
-  return aliased.with('warm_up', sub);
+function warmUp(aliased: QueryBuilder<WarmUp, 'w'>, sub: QueryBuilder<WarmUp>): QueryBuilder<WarmUp>[] {
+  const joined: QueryBuilder<WarmUp, 'w'> = aliased
+    .leftJoin('w.parent', 'p')
+    .where({ 'p.id': 1 })
+    .orderBy({ 'p.id': 'asc' });
+  return [aliased.with('warm_up', sub), joined, aliased.leftJoinAndSelect('w.parent', 'p')];
 }
 void warmUp;
 
@@ -150,11 +156,11 @@ function useOrderBy<E, R extends string, C>(_order: ContextOrderByMap<E, R, C>):
 
 bench('ContextOrderByMap<Author, "a", never> - no context', () => {
   useOrderBy<Author, 'a', never>({ name: 'asc' });
-}).types([595, 'instantiations']);
+}).types([563, 'instantiations']);
 
 bench('ContextOrderByMap<Author, "a", SimpleContext> - with join', () => {
   useOrderBy<Author, 'a', SimpleContext>({ 'b.title': 'asc' });
-}).types([634, 'instantiations']);
+}).types([602, 'instantiations']);
 
 // ============================================
 // QBFilterQuery benchmarks
@@ -164,23 +170,23 @@ function useFilter<E, R extends string, C>(_filter: QBFilterQuery<E, R, C>): voi
 
 bench('QBFilterQuery<Author, "a", never> - no context', () => {
   useFilter<Author, 'a', never>({ name: 'test' });
-}).types([302, 'instantiations']);
+}).types([291, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with join', () => {
   useFilter<Author, 'a', SimpleContext>({ 'b.title': 'test' });
-}).types([289, 'instantiations']);
+}).types([287, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with $and', () => {
   useFilter<Author, 'a', SimpleContext>({
     $and: [{ 'b.title': 'test' }, { name: 'foo' }],
   });
-}).types([405, 'instantiations']);
+}).types([394, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with nested $or in $and', () => {
   useFilter<Author, 'a', SimpleContext>({
     $and: [{ $or: [{ 'b.title': 'test' }, { name: 'foo' }] }],
   });
-}).types([417, 'instantiations']);
+}).types([406, 'instantiations']);
 
 // ============================================
 // ModifyFields benchmarks (Fields tracking)
@@ -192,22 +198,22 @@ function useFields<F extends string>(_fields: F): void {}
 bench('ModifyFields - no join fields (passthrough)', () => {
   type Result = ModifyFields<'id' | 'name', 'a', never, 'books', 'b', undefined>;
   useFields<Result>('' as Result);
-}).types([5, 'instantiations']);
+}).types([4, 'instantiations']);
 
 bench('ModifyFields - with join fields (simple)', () => {
   type Result = ModifyFields<'*', 'a', SimpleContext, 'books', 'b', readonly ['title', 'price']>;
   useFields<Result>('' as Result);
-}).types([151, 'instantiations']);
+}).types([150, 'instantiations']);
 
 bench('ModifyFields - with join fields (accumulate)', () => {
   type Result = ModifyFields<'id' | 'name', 'a', SimpleContext, 'books', 'b', readonly ['title']>;
   useFields<Result>('' as Result);
-}).types([129, 'instantiations']);
+}).types([128, 'instantiations']);
 
 bench('ModifyFields - nested context', () => {
   type Result = ModifyFields<'id', 'a', TwoJoinContext, 'tags', 't', readonly ['name']>;
   useFields<Result>('' as Result);
-}).types([129, 'instantiations']);
+}).types([128, 'instantiations']);
 
 // ============================================
 // JoinSelectField benchmarks
@@ -298,7 +304,7 @@ bench('execute() return - 3-level nested with fields', () => {
   >;
   const _: number = r.id;
   void _;
-}).types([2042, 'instantiations']);
+}).types([2036, 'instantiations']);
 
 // ============================================
 // EntityDTOFlat vs EntityDTO comparison (wide entities)
@@ -362,25 +368,25 @@ bench('EntityDTO<Loaded<WideAuthor, "books">> - 2-pass recursive', () => {
   const r = {} as EntityDTO<Loaded<WideAuthor, 'books'>>;
   const _: string = r.name;
   void _;
-}).types([5125, 'instantiations']);
+}).types([5025, 'instantiations']);
 
 bench('EntityDTOFlat<Loaded<WideAuthor, "books">> - 1-pass recursive', () => {
   const r = {} as EntityDTOFlat<Loaded<WideAuthor, 'books'>>;
   const _: string = r.name;
   void _;
-}).types([4116, 'instantiations']);
+}).types([4016, 'instantiations']);
 
 bench('EntityDTO<Loaded<WideAuthor, "books.publisher">> - 2-pass recursive 2-level', () => {
   const r = {} as EntityDTO<Loaded<WideAuthor, 'books' | 'books.publisher'>>;
   const _: string = r.name;
   void _;
-}).types([5157, 'instantiations']);
+}).types([5057, 'instantiations']);
 
 bench('EntityDTOFlat<Loaded<WideAuthor, "books.publisher">> - 1-pass recursive 2-level', () => {
   const r = {} as EntityDTOFlat<Loaded<WideAuthor, 'books' | 'books.publisher'>>;
   const _: string = r.name;
   void _;
-}).types([4148, 'instantiations']);
+}).types([4048, 'instantiations']);
 
 // ============================================
 // CTE type safety benchmarks
@@ -430,7 +436,7 @@ bench('with().from() - full CTE chain', () => {
   const sub = {} as QueryBuilder<Book>;
   const r = qb.with('cte', sub).from('cte');
   void r;
-}).types([91, 'instantiations']);
+}).types([96, 'instantiations']);
 
 // Verify from() preserves the alias as a literal type
 bench('from() - CTE alias preserved as literal', () => {
@@ -447,4 +453,4 @@ bench('with().from() then select() - type-safe field access', () => {
   // After from(), select should accept 'c.title' as a valid field for Book
   fromQb.select('c.title');
   void fromQb;
-}).types([2476, 'instantiations']);
+}).types([2422, 'instantiations']);

@@ -621,7 +621,7 @@ export class QueryBuilder<
   Context extends object = never,
   in RawAliases extends string = never,
   in out Fields extends string = '*',
-  CTEs extends Record<string, object> = {},
+  out CTEs extends Record<string, object> = {},
 > implements Subquery {
   declare readonly __subquery: true;
 
@@ -1050,6 +1050,7 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field> & {},
   >(
     field: Field,
     alias: Alias,
@@ -1061,7 +1062,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias>,
       RawAliases,
       Fields,
@@ -1087,6 +1088,7 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field> & {},
   >(
     field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
@@ -1098,7 +1100,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias>,
       RawAliases,
       Fields,
@@ -1116,6 +1118,7 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field> & {},
   >(
     field: Field,
     alias: Alias,
@@ -1125,7 +1128,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias>,
       RawAliases,
       Fields,
@@ -1149,6 +1152,7 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field> & {},
   >(
     field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
@@ -1158,7 +1162,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias>,
       RawAliases,
       Fields,
@@ -1187,6 +1191,7 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field> & {},
   >(
     field: Field,
     alias: Alias,
@@ -1196,7 +1201,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias>,
       RawAliases,
       Fields,
@@ -1220,6 +1225,7 @@ export class QueryBuilder<
     Field extends QBField<Entity, RootAlias, Context>,
     Alias extends string,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field> & {},
   >(
     field: Field | RawQueryFragment | SubQueryBuilder,
     alias: Alias,
@@ -1229,14 +1235,14 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias>,
       RawAliases,
       Fields,
       CTEs
     >
   > {
-    return this.join(field as any, alias, cond as any, JoinType.leftJoin, undefined, schema);
+    return this.join(field as any, alias, cond as any, JoinType.leftJoin, undefined, schema) as any;
   }
 
   leftJoinLateral<Alias extends string>(
@@ -1269,6 +1275,7 @@ export class QueryBuilder<
       | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field, true> & {},
   >(
     field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
@@ -1281,7 +1288,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias, true>,
       RawAliases,
       ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
@@ -1330,6 +1337,7 @@ export class QueryBuilder<
       | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field, true> & {},
   >(
     field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
@@ -1340,14 +1348,14 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias, true>,
       RawAliases,
       ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
       CTEs
     >
   > {
-    return this.joinAndSelect<Field, Alias, JoinFields, JoinedEntity>(
+    return this.joinAndSelect<Field, Alias, JoinFields, JoinedEntity, NewHint>(
       field,
       alias,
       cond,
@@ -1365,6 +1373,7 @@ export class QueryBuilder<
       | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field, true> & {},
   >(
     field: [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
@@ -1375,7 +1384,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias, true>,
       RawAliases,
       ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
@@ -1393,6 +1402,7 @@ export class QueryBuilder<
       | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field, true> & {},
   >(
     field: Field | [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
@@ -1403,7 +1413,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias, true>,
       RawAliases,
       ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
@@ -1420,6 +1430,7 @@ export class QueryBuilder<
       | readonly [JoinSelectField<JoinedEntity, Alias>, ...JoinSelectField<JoinedEntity, Alias>[]]
       | undefined = undefined,
     JoinedEntity extends object = JoinedEntityType<Entity, Context, Field & string>,
+    NewHint extends string = ModifyHint<RootAlias, Context, Hint, Field, true> & {},
   >(
     field: [Field, RawQueryFragment | SubQueryBuilder],
     alias: Alias,
@@ -1430,7 +1441,7 @@ export class QueryBuilder<
     SelectQueryBuilder<
       Entity,
       RootAlias,
-      ModifyHint<RootAlias, Context, Hint, Field, true> & {},
+      NewHint,
       ModifyContext<Entity, Context, Field, Alias, true>,
       RawAliases,
       ModifyFields<Fields, RootAlias, Context, Field, Alias, JoinFields>,
@@ -2300,10 +2311,10 @@ export class QueryBuilder<
    * Specifies a CTE name as the FROM source, with full type safety.
    * The entity type is inferred from the CTE definition passed to `.with()`.
    */
-  from<Name extends string & keyof CTEs, Alias extends string = Name>(
+  from<Name extends string & keyof CTEs, Alias extends string = Name, CteEntity extends object = CTEs[Name]>(
     target: Name,
     aliasName?: Alias,
-  ): NoInfer<SelectQueryBuilder<CTEs[Name], Alias, never, never, never, Fields, CTEs>>;
+  ): NoInfer<SelectQueryBuilder<CteEntity, Alias, never, never, never, Fields, CTEs>>;
   from(target: EntityName<any> | Subquery | string, aliasName?: string): any {
     this.ensureNotFinalized();
 
@@ -4926,7 +4937,7 @@ export interface SelectQueryBuilder<
   Context extends object = never,
   in RawAliases extends string = never,
   in out Fields extends string = '*',
-  CTEs extends Record<string, object> = {},
+  out CTEs extends Record<string, object> = {},
 > extends QueryBuilder<Entity, RootAlias, Hint, Context, RawAliases, Fields, CTEs> {
   execute<Result = ExecuteDTO<Entity, Hint, Fields, RawAliases>[]>(
     method?: 'all' | 'get' | 'run',
