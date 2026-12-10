@@ -55,7 +55,7 @@
     "prettier": "^3.5.3"
   },
   "resolutions": {
-    "node-gyp": "13.1.0"
+    "node-gyp": "13.2.0"
   },
   "packageManager": "yarn@4.19.0"
 }
