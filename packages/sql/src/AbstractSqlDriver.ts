@@ -26,6 +26,7 @@ import {
   type FindByCursorOptions,
   type FindOneOptions,
   type FindOptions,
+  type FormulaColumns,
   type FormulaTable,
   getLoadingStrategy,
   getOnConflictFields,
@@ -3724,9 +3725,14 @@ export abstract class AbstractSqlDriver<
     options: Pick<FindOptions<T, any, any, any>, 'strategy' | 'fields' | 'exclude'>,
     schema?: string,
   ): InternalField<T>[] {
+    if (meta.tptParent) {
+      // TPT parent aliases must exist before formula mapping or criteria relation joins resolve inherited columns
+      qb.ensureTPTJoins();
+    }
+
     const lazyProps = meta.props.filter(prop => prop.lazy && !populate.some(p => this.isPopulated(meta, prop, p)));
     const hasLazyFormulas = meta.props.some(p => p.lazy && p.formula);
-    const requiresSQLConversion = meta.props.some(p => p.customType?.convertToJSValueSQL && p.persist !== false);
+    const requiresSQLConversion = meta.props.some(p => p.hasConvertToJSValueSQL && p.persist !== false);
     const hasExplicitFields = !!options.fields;
     const ret: InternalField<T>[] = [];
     let addFormulas = false;
@@ -3778,15 +3784,9 @@ export abstract class AbstractSqlDriver<
     }
 
     if (ret.length > 0 && !hasExplicitFields && addFormulas) {
-      // `toString()` must yield the quoted alias like `QueryBuilder.finalize()`, which dedupes formulas by rendered SQL
-      const quotedAlias = this.platform.quoteIdentifier(alias);
-      // TPT parent aliases are only known once the parent joins exist
-      qb.ensureTPTJoins();
-      const columns = meta.createColumnMappingObject(
-        p => qb.helper.getTPTAliasForProperty(p.name, alias),
-        quotedAlias.toString(),
-      );
-      const effectiveSchema = schema ?? (meta.schema !== '*' ? meta.schema : undefined);
+      let quotedAlias: string | undefined;
+      let columns: FormulaColumns<T> | undefined;
+      let effectiveSchema: string | undefined;
 
       for (const prop of meta.props) {
         if (lazyProps.includes(prop)) {
@@ -3794,8 +3794,15 @@ export abstract class AbstractSqlDriver<
         }
 
         if (prop.formula) {
+          if (!columns) {
+            // `toString()` must yield the quoted alias like `QueryBuilder.finalize()`, which dedupes formulas by rendered SQL
+            quotedAlias = this.platform.quoteIdentifier(alias);
+            columns = meta.createColumnMappingObject(p => qb.helper.getTPTAliasForProperty(p.name, alias), quotedAlias);
+            effectiveSchema = schema ?? (meta.schema !== '*' ? meta.schema : undefined);
+          }
+
           const aliased = this.platform.quoteIdentifier(prop.fieldNames[0]);
-          const table = this.createFormulaTable(quotedAlias.toString(), meta, effectiveSchema);
+          const table = this.createFormulaTable(quotedAlias!, meta, effectiveSchema);
           ret.push(raw(`${this.evaluateFormula(prop.formula, columns, table)} as ${aliased}`));
         }
 
@@ -3818,7 +3825,7 @@ export abstract class AbstractSqlDriver<
       );
     }
 
-    return Utils.unique(ret);
+    return ret.length <= 1 ? ret : Utils.unique(ret);
   }
 }
 
