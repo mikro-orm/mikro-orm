@@ -1174,20 +1174,70 @@ export class EntityLoader {
   }
 
   /** Splits an extracted populate filter into the conditions on the populated entity and those on its own relations. */
-  private splitPopulateFilter(filter: Dictionary | undefined, meta: EntityMetadata) {
+  private splitPopulateFilter(
+    filter: Dictionary | undefined,
+    meta: EntityMetadata,
+  ): readonly [Dictionary | undefined, Dictionary | undefined] {
     if (!filter) {
       return [undefined, undefined] as const;
     }
 
     const own: Dictionary = {};
     const nested: Dictionary = {};
+    const relationNames = new Set(meta.relations.map(rel => rel.name));
 
     for (const key of Object.keys(filter)) {
-      const target = meta.relations.some(rel => rel.name === key) ? nested : own;
+      if (key === '$and' && Array.isArray(filter[key])) {
+        const ownAnd: Dictionary[] = [];
+        const nestedAnd: Dictionary[] = [];
+
+        for (const item of filter[key]) {
+          if (!Utils.isPlainObject(item)) {
+            ownAnd.push(item);
+            continue;
+          }
+
+          const [itemOwn, itemNested] = this.splitPopulateFilter(item, meta);
+
+          if (itemOwn) {
+            ownAnd.push(itemOwn);
+          }
+
+          if (itemNested) {
+            nestedAnd.push(itemNested);
+          }
+        }
+
+        if (ownAnd.length > 0) {
+          own.$and = ownAnd;
+        }
+
+        if (nestedAnd.length > 0) {
+          nested.$and = nestedAnd;
+        }
+
+        continue;
+      }
+
+      const target = relationNames.has(key) ? nested : own;
       target[key] = filter[key];
     }
 
-    return [Utils.isEmpty(own) ? undefined : own, Utils.isEmpty(nested) ? undefined : nested] as const;
+    const unwrapSingleAnd = (obj: Dictionary) => {
+      if (Utils.isEmpty(obj)) {
+        return undefined;
+      }
+
+      const keys = Object.keys(obj);
+
+      if (keys.length === 1 && keys[0] === '$and' && obj.$and.length === 1 && Utils.isPlainObject(obj.$and[0])) {
+        return obj.$and[0] as Dictionary;
+      }
+
+      return obj;
+    };
+
+    return [unwrapSingleAnd(own), unwrapSingleAnd(nested)] as const;
   }
 
   private buildFields<Entity>(
