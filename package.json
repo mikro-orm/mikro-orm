@@ -154,7 +154,7 @@
     "@swc-node/register": "1.12.1",
     "@swc/core": "1.16.30",
     "@types/better-sqlite3": "9.6.0",
-    "@types/node": "26.6.11",
+    "@types/node": "26.6.12",
     "@types/oracledb": "26.0.1",
     "@types/pg": "8.23.1",
     "@types/pg-cursor": "2.7.2",
