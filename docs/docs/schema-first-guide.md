@@ -1512,7 +1512,7 @@ And although you don't _require_ a tool-specific config, there is one annoying t
 ```ts title='src/mikro-orm.config.ts'
 import {
     defineConfig,
-    type MikroORMOptions,
+    type Options,
 } from '@mikro-orm/mysql';
 import { UnderscoreNamingStrategy } from '@mikro-orm/core';
 import { Migrator } from '@mikro-orm/migrations';
@@ -1522,7 +1522,7 @@ import { join } from 'node:path';
 const isInMikroOrmCli = process.argv[1]?.endsWith(join('@mikro-orm', 'cli', 'cli.js')) ?? false;
 const isRunningGenerateEntities = isInMikroOrmCli && process.argv[2] === 'generate-entities';
 
-const mikroOrmExtensions: MikroORMOptions['extensions'] = [Migrator];
+const mikroOrmExtensions: Options['extensions'] = [Migrator];
 if (isInMikroOrmCli) {
     mikroOrmExtensions.push((await import('@mikro-orm/entity-generator')).EntityGenerator);
 }
@@ -2369,7 +2369,7 @@ And finally, let's hook them up in our config. We'll use the native `globSync` f
 ```ts title="src/mikro-orm.config.ts"
 import {
   defineConfig,
-  type MikroORMOptions,
+  type Options,
 } from '@mikro-orm/mysql';
 import { UnderscoreNamingStrategy, type GenerateOptions } from '@mikro-orm/core';
 import { Migrator } from '@mikro-orm/migrations';
@@ -2381,7 +2381,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const isInMikroOrmCli = process.argv[1]?.endsWith(join('@mikro-orm', 'cli', 'cli.js')) ?? false;
 const isRunningGenerateEntities = isInMikroOrmCli && process.argv[2] === 'generate-entities';
 
-const mikroOrmExtensions: MikroORMOptions['extensions'] = [Migrator];
+const mikroOrmExtensions: Options['extensions'] = [Migrator];
 
 const fileNameFunctions: NonNullable<GenerateOptions['fileName']>[] = [];
 const onInitialMetadataFunctions: NonNullable<GenerateOptions['onInitialMetadata']>[] = [];
