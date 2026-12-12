@@ -124,6 +124,19 @@ describe('QueryBuilder assignability', () => {
     }
   });
 
+  test('a joined relation is populated by its name for an alias typed as a template literal or a union', async () => {
+    const alias: `e${number}` = 'e0';
+    const books = await orm.em.createQueryBuilder(Book, alias).leftJoinAndSelect('e0.author', 'a').getResult();
+    const union = await orm.em
+      .createQueryBuilder(Book, 'b' as 'b' | 'x')
+      .leftJoinAndSelect('b.author', 'a')
+      .getResult();
+
+    expectTypeOf(books).toEqualTypeOf<Loaded<Book, 'author'>[]>();
+    expectTypeOf(union).toEqualTypeOf<Loaded<Book, 'author'>[]>();
+    expect(books).toEqual([]);
+  });
+
   test('`insertFrom()` columns are validated against the entity', () => {
     const source = orm.em.createQueryBuilder(Author, 'a').select(['a.name']);
     const qb = orm.em.createQueryBuilder(Author).insertFrom(source, { columns: ['name'] });
@@ -134,6 +147,17 @@ describe('QueryBuilder assignability', () => {
       // @ts-expect-error `title` is not a property of `Author`
       orm.em.createQueryBuilder(Author).insertFrom(source, { columns: ['title'] });
     }
+  });
+
+  test('builders with unrelated join contexts fit each other', () => {
+    const joined: QueryBuilder<Book, 'b', never, { a: ['author', 'a', Author, false] }> = orm.em
+      .createQueryBuilder(Book, 'b')
+      .leftJoin('b.author', 'a');
+    const takesOtherJoin = (qb: QueryBuilder<Book, 'b', never, { x: ['author', 'x', Author, false] }>) => {
+      return qb.getFormattedQuery();
+    };
+
+    expect(takesOtherJoin(joined)).toMatch('left join `author` as `a`');
   });
 
   test('builders of different entities are not interchangeable', () => {

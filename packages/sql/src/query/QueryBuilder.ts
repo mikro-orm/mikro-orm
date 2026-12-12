@@ -147,7 +147,9 @@ type IsRootAlias<Alias, RootAlias> = [RootAlias] extends [Alias]
   ? IsNever<RootAlias, false, true>
   : IsWideOrNever<RootAlias & string> extends true
     ? IsNever<RootAlias, false, true>
-    : false;
+    : Alias extends RootAlias
+      ? true
+      : false;
 /**
  * Extracts the entity type from a query builder via its main alias. Matching against
  * `QueryBuilder<infer T>` is unreliable once another generic, such as selected fields,
@@ -958,6 +960,7 @@ export class QueryBuilder<
    */
   insertFrom<Column extends Field<Entity, RootAlias, Context> = Field<Entity, RootAlias, Context>>(
     subQuery: SubQueryBuilder,
+    // `Column` is never inferred, binding the column type to it keeps builders with unrelated join contexts compatible
     options?: { columns?: NoInfer<Column>[] },
   ): InsertQueryBuilder<Entity, RootAlias, Context> {
     this.ensureNotFinalized();
