@@ -3784,9 +3784,10 @@ export abstract class AbstractSqlDriver<
     }
 
     if (ret.length > 0 && !hasExplicitFields && addFormulas) {
-      let quotedAlias: string | undefined;
+      // formulas get the quoted alias like in `QueryBuilder.finalize()`, which dedupes them by rendered SQL
+      const quotedAlias = this.platform.quoteIdentifier(alias);
+      const effectiveSchema = schema ?? (meta.schema !== '*' ? meta.schema : undefined);
       let columns: FormulaColumns<T> | undefined;
-      let effectiveSchema: string | undefined;
 
       for (const prop of meta.props) {
         if (lazyProps.includes(prop)) {
@@ -3794,15 +3795,9 @@ export abstract class AbstractSqlDriver<
         }
 
         if (prop.formula) {
-          if (!columns) {
-            // `toString()` must yield the quoted alias like `QueryBuilder.finalize()`, which dedupes formulas by rendered SQL
-            quotedAlias = this.platform.quoteIdentifier(alias);
-            columns = meta.createColumnMappingObject(p => qb.helper.getTPTAliasForProperty(p.name, alias), quotedAlias);
-            effectiveSchema = schema ?? (meta.schema !== '*' ? meta.schema : undefined);
-          }
-
+          columns ??= meta.createColumnMappingObject(p => qb.helper.getTPTAliasForProperty(p.name, alias), quotedAlias);
           const aliased = this.platform.quoteIdentifier(prop.fieldNames[0]);
-          const table = this.createFormulaTable(quotedAlias!, meta, effectiveSchema);
+          const table = this.createFormulaTable(quotedAlias, meta, effectiveSchema);
           ret.push(raw(`${this.evaluateFormula(prop.formula, columns, table)} as ${aliased}`));
         }
 
@@ -3825,7 +3820,7 @@ export abstract class AbstractSqlDriver<
       );
     }
 
-    return ret.length <= 1 ? ret : Utils.unique(ret);
+    return Utils.unique(ret);
   }
 }
 
