@@ -234,6 +234,11 @@ export class EntityLoader {
     options: EntityLoaderOptions<Entity, Fields>,
   ): void {
     for (const entity of entities) {
+      // embedded values are not managed entities, plain objects assigned to an embedded property have no helper
+      if (!(entity as AnyEntity).__helper) {
+        continue;
+      }
+
       helper(entity).setSerializationContext({
         populate,
         fields: options.fields,
