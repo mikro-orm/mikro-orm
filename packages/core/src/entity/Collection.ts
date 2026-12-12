@@ -187,8 +187,8 @@ export class Collection<T extends object, O extends object = object> {
     if (this.property.kind === ReferenceKind.MANY_TO_MANY && em.getPlatform().usesPivotTable()) {
       // M:N via pivot table bypasses em.find(), so merge all 3 levels here
       opts.orderBy = QueryHelper.mergeOrderBy(opts.orderBy, this.property.orderBy, this.property.targetMeta?.orderBy);
-      options = { ...options };
-      options.populate = (await em.preparePopulate(this.property.targetMeta!.class, options)) as any;
+      const pivotOptions = { ...options };
+      pivotOptions.populate = (await em.preparePopulate(this.property.targetMeta!.class, pivotOptions)) as any;
       const cond = (await em.applyFilters(
         this.property.targetMeta!.class,
         where,
@@ -200,12 +200,12 @@ export class Collection<T extends object, O extends object = object> {
       const map = await em.withSessionContext(ctx ?? em.getTransactionContext(), trx =>
         em
           .getDriver()
-          .loadFromPivotTable(this.property, [helper(this.owner).__primaryKeys], cond, opts.orderBy, trx, options),
+          .loadFromPivotTable(this.property, [helper(this.owner).__primaryKeys], cond, opts.orderBy, trx, pivotOptions),
       );
       items = map[helper(this.owner).getSerializedPrimaryKey()].map((item: EntityData<TT>) =>
         em.merge(this.property.targetMeta!.class, item, { convertCustomTypes: true }),
       ) as any;
-      await em.populate(items, options.populate as any, options as any);
+      await em.populate(items, pivotOptions.populate as any, pivotOptions as any);
     } else {
       // em.find() merges entity-level orderBy, so only merge runtime + relation here
       opts.orderBy = QueryHelper.mergeOrderBy(opts.orderBy, this.property.orderBy);
