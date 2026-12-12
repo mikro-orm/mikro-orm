@@ -49,3 +49,9 @@ test('populating an embedded array holding plain objects (GH #8898)', async () =
   const loaded = await em.findOneOrFail(Config, config.id, { populate: ['codes'] });
   expect(loaded.codes).toEqual([{ code: 'Y' }]);
 });
+
+test('partial loading a nested path of an embedded array holding plain objects (GH #8898)', async () => {
+  const { em, config } = await createWithPlainCodes();
+  const loaded = await em.findOneOrFail(Config, config.id, { fields: ['name', 'codes.code'] });
+  expect(loaded.codes).toEqual([{ code: 'Y' }]);
+});
