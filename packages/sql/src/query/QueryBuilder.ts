@@ -130,13 +130,18 @@ type AppendToHint<Parent extends string, Child extends string> = `${Parent}.${Ch
  */
 type FieldsVariance<Fields extends string> = { [K in Fields as never]: Fields };
 
-declare const widened: unique symbol;
-
 /**
- * `true` for `never` and for a widened `string`. Unlike `string extends T`, this keeps `T` in a check position,
- * which TS needs to relate the alias-aware types under the `in` variance annotations of `QueryBuilder`.
+ * `true` for `never` and for a widened `string`, `false` for literals and template literal patterns. Unlike
+ * `string extends T`, this keeps `T` in a check position, which TS needs to relate the alias-aware types under
+ * the `in` variance annotations of `QueryBuilder`.
  */
-type IsWideOrNever<T extends string> = Record<T, 0> extends { [widened]?: 0 } ? true : false;
+type IsWideOrNever<T extends string> = [T] extends [never]
+  ? true
+  : [T] extends [infer S]
+    ? string extends S
+      ? true
+      : false
+    : false;
 
 type IsRootAlias<Alias, RootAlias> = [RootAlias] extends [Alias]
   ? IsNever<RootAlias, false, true>

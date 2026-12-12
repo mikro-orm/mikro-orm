@@ -67,7 +67,7 @@ describe('QueryBuilder assignability', () => {
     expect(joinAuthors().getFormattedQuery()).toMatch('left join `author` as `a`');
   });
 
-  test('a builder with populated relations fits one that declares fewer of them, not the other way round', async () => {
+  test('a builder with populated relations fits one that declares fewer of them, not the other way round', () => {
     const populated = orm.em.createQueryBuilder(Book, 'b').leftJoinAndSelect('b.author', 'a');
     const plain = orm.em.createQueryBuilder(Book, 'b');
     const takesPopulated = (qb: QueryBuilder<Book, 'b', 'author'>) => qb.getFormattedQuery();
@@ -106,6 +106,21 @@ describe('QueryBuilder assignability', () => {
       qb.leftJoinAndSelect('b.author', 'a', { 'a.title': 'foo' });
       // @ts-expect-error `x` is not the alias of the joined entity
       qb.innerJoin('b.author', 'a', { 'x.name': 'foo' });
+    }
+  });
+
+  test('aliased keys are validated for an alias typed as a template literal', () => {
+    const alias: `e${number}` = 'e0';
+    const qb = orm.em.createQueryBuilder(Book, alias);
+
+    expect(qb.clone().where({ 'e0.title': 'foo' }).getFormattedQuery()).toMatch("where `e0`.`title` = 'foo'");
+    expect(
+      qb.clone().leftJoin('e0.author', 'a').where({ 'a.name': 'foo', 'e0.title': 'bar' }).getFormattedQuery(),
+    ).toMatch("where `a`.`name` = 'foo' and `e0`.`title` = 'bar'");
+
+    if (false as boolean) {
+      // @ts-expect-error `name` is not a property of `Book`
+      qb.where({ 'e0.name': 'foo' });
     }
   });
 

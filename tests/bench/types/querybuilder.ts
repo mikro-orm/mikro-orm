@@ -170,23 +170,23 @@ function useFilter<E, R extends string, C>(_filter: QBFilterQuery<E, R, C>): voi
 
 bench('QBFilterQuery<Author, "a", never> - no context', () => {
   useFilter<Author, 'a', never>({ name: 'test' });
-}).types([291, 'instantiations']);
+}).types([297, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with join', () => {
   useFilter<Author, 'a', SimpleContext>({ 'b.title': 'test' });
-}).types([287, 'instantiations']);
+}).types([291, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with $and', () => {
   useFilter<Author, 'a', SimpleContext>({
     $and: [{ 'b.title': 'test' }, { name: 'foo' }],
   });
-}).types([394, 'instantiations']);
+}).types([398, 'instantiations']);
 
 bench('QBFilterQuery<Author, "a", SimpleContext> - with nested $or in $and', () => {
   useFilter<Author, 'a', SimpleContext>({
     $and: [{ $or: [{ 'b.title': 'test' }, { name: 'foo' }] }],
   });
-}).types([406, 'instantiations']);
+}).types([410, 'instantiations']);
 
 // ============================================
 // ModifyFields benchmarks (Fields tracking)
