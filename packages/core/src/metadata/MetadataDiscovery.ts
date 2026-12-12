@@ -938,8 +938,15 @@ export class MetadataDiscovery {
   }
 
   private findReferencingProperties(meta: EntityMetadata, index: ReferencingPropertiesIndex) {
-    for (const [meta2, prop2] of index.byType.get(meta.className) ?? []) {
-      meta.referencingProperties.push({ meta: meta2, prop: prop2 });
+    // relations typed to an ancestor in the same hierarchy (e.g. the STI root) can hold this entity too
+    let target: EntityMetadata | undefined = meta;
+
+    while (target?.root === meta.root) {
+      for (const [meta2, prop2] of index.byType.get(target.className) ?? []) {
+        meta.referencingProperties.push({ meta: meta2, prop: prop2 });
+      }
+
+      target = target.extends && this.#metadata.find(target.extends);
     }
 
     for (const prop2 of index.withTargetKey.get(meta.className) ?? []) {
