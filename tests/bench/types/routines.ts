@@ -118,7 +118,7 @@ const TypedParams = new Routine({
 
 bench('em.callRoutine - Type class at param.type (TypeJsType branch)', () => {
   void callRoutine(TypedParams, { payload: { k: 'v' }, label: 'a' });
-}).types([300, 'instantiations']);
+}).types([306, 'instantiations']);
 
 const Wide = new Routine({
   name: 'wide_proc',

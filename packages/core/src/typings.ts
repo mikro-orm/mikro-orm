@@ -2721,7 +2721,8 @@ type LoadedInternal<T, L extends string = never, F extends string = '*', E exten
 export type Loaded<T, L extends string = never, F extends string = '*', E extends string = never> = LoadedInternal<
   T,
   L,
-  F,
+  // Find results use `F = never`; mapping it to `'*'` gives them the same members as `Loaded<T, L>`, so TS doesn't compare the populated graph structurally
+  [F] extends [never] ? '*' : F,
   E
 > & {
   [__loadedType]?: T;

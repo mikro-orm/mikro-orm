@@ -59,19 +59,19 @@ function validatePath<T, P extends string>(_path: AutoPath<T, P, PopulatePath.AL
 
 bench('AutoPath LazyRef - single relation', () => {
   validatePath<LRBook, 'author'>('author');
-}).types([792, 'instantiations']);
+}).types([789, 'instantiations']);
 
 bench('AutoPath LazyRef - nested (2 levels)', () => {
   validatePath<LRBook, 'author.books'>('author.books');
-}).types([861, 'instantiations']);
+}).types([858, 'instantiations']);
 
 bench('AutoPath LazyRef - nested (3 levels)', () => {
   validatePath<LRBook, 'author.books.publisher'>('author.books.publisher');
-}).types([1079, 'instantiations']);
+}).types([1076, 'instantiations']);
 
 bench('AutoPath LazyRef - collection with :ref', () => {
   validatePath<LRBook, 'author:ref'>('author:ref');
-}).types([550, 'instantiations']);
+}).types([547, 'instantiations']);
 
 // ============================================
 // Loaded benchmarks — narrowing LazyRef
@@ -82,19 +82,19 @@ function useLoaded<T, L extends string = never>(_entity: Loaded<T, L>): void {}
 
 bench('Loaded LazyRef - no populate', () => {
   useLoaded<LRBook>({} as LRBook);
-}).types([543, 'instantiations']);
+}).types([553, 'instantiations']);
 
 bench('Loaded LazyRef - single to-one', () => {
   useLoaded<LRBook, 'author'>({} as Loaded<LRBook, 'author'>);
-}).types([954, 'instantiations']);
+}).types([964, 'instantiations']);
 
 bench('Loaded LazyRef - nested to-one (2 levels)', () => {
   useLoaded<LRBook, 'author.favouriteBook'>({} as Loaded<LRBook, 'author.favouriteBook'>);
-}).types([954, 'instantiations']);
+}).types([964, 'instantiations']);
 
 bench('Loaded LazyRef - mixed LazyRef + Collection', () => {
   useLoaded<LRBook, 'author' | 'tags'>({} as Loaded<LRBook, 'author' | 'tags'>);
-}).types([1077, 'instantiations']);
+}).types([1088, 'instantiations']);
 
 // ============================================
 // Baseline comparison — same entity shape but using Ref instead of LazyRef
@@ -135,11 +135,11 @@ interface RefTag {
 
 bench('AutoPath Ref (baseline) - nested (2 levels)', () => {
   validatePath<RefBook, 'author.books'>('author.books');
-}).types([871, 'instantiations']);
+}).types([868, 'instantiations']);
 
 bench('Loaded Ref (baseline) - single to-one', () => {
   useLoaded<RefBook, 'author'>({} as Loaded<RefBook, 'author'>);
-}).types([971, 'instantiations']);
+}).types([980, 'instantiations']);
 
 // ============================================
 // Deep chain of LazyRef relations
@@ -177,11 +177,11 @@ interface L1 {
 
 bench('AutoPath LazyRef - deep chain (5 levels)', () => {
   validatePath<L1, 'next.next.next.next'>('next.next.next.next');
-}).types([1165, 'instantiations']);
+}).types([1162, 'instantiations']);
 
 bench('Loaded LazyRef - deep chain (5 levels)', () => {
   useLoaded<L1, 'next.next.next.next'>({} as Loaded<L1, 'next.next.next.next'>);
-}).types([902, 'instantiations']);
+}).types([912, 'instantiations']);
 
 // ============================================
 // Eager LazyRef
@@ -198,4 +198,4 @@ interface LREntityWithEager {
 
 bench('Loaded LazyRef - with eager props', () => {
   useLoaded<LREntityWithEager, 'normalRel'>({} as Loaded<LREntityWithEager, 'normalRel'>);
-}).types([1024, 'instantiations']);
+}).types([1035, 'instantiations']);

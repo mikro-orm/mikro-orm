@@ -19,7 +19,7 @@ bench('defineEntity with relations', () => {
       strictNullRef: () => p.oneToOne(Foo).strictNullable(),
     },
   });
-}).types([3601, 'instantiations']);
+}).types([3645, 'instantiations']);
 
 bench('defineEntity with ref and nullable', () => {
   const Foo = defineEntity({
@@ -36,7 +36,7 @@ bench('defineEntity with ref and nullable', () => {
       scalarRefNullable: p.string().ref().nullable(),
     },
   });
-}).types([3073, 'instantiations']);
+}).types([3111, 'instantiations']);
 
 bench('defineEntity only with ref and nullable', () => {
   const Foo = defineEntity({
@@ -46,7 +46,7 @@ bench('defineEntity only with ref and nullable', () => {
       toOneRefNullable: () => p.oneToOne(Foo).ref().nullable(),
     },
   });
-}).types([1914, 'instantiations']);
+}).types([1940, 'instantiations']);
 
 bench('defineEntity only with nullable and ref', () => {
   const Foo = defineEntity({
@@ -56,7 +56,7 @@ bench('defineEntity only with nullable and ref', () => {
       toOneRefNullable: () => p.oneToOne(Foo).nullable().ref(),
     },
   });
-}).types([1917, 'instantiations']);
+}).types([1943, 'instantiations']);
 
 bench('defineEntity with relations using class', () => {
   class Foo {
@@ -88,7 +88,7 @@ bench('defineEntity with relations using class', () => {
       scalarRefNullable: p.string().ref().nullable(),
     },
   });
-}).types([3630, 'instantiations']);
+}).types([3683, 'instantiations']);
 
 bench('defineEntity with ref and nullable using class', () => {
   class Foo {
@@ -120,7 +120,7 @@ bench('defineEntity with ref and nullable using class', () => {
       scalarRefNullable: p.string().ref().nullable(),
     },
   });
-}).types([3630, 'instantiations']);
+}).types([3683, 'instantiations']);
 
 bench('defineEntity only with ref and nullable using class', () => {
   class Foo {
@@ -138,7 +138,7 @@ bench('defineEntity only with ref and nullable using class', () => {
       toOneRefNullable: () => p.oneToOne(Foo).ref().nullable(),
     },
   });
-}).types([2496, 'instantiations']);
+}).types([2537, 'instantiations']);
 
 bench('defineEntity only with nullable and ref using class', () => {
   class Foo {
@@ -156,7 +156,7 @@ bench('defineEntity only with nullable and ref using class', () => {
       toOneRefNullable: () => p.oneToOne(Foo).nullable().ref(),
     },
   });
-}).types([2499, 'instantiations']);
+}).types([2540, 'instantiations']);
 
 bench('EntitySchema', () => {
   interface IFoo {
@@ -205,7 +205,7 @@ bench('EntitySchema', () => {
       },
     } as any,
   });
-}).types([374, 'instantiations']);
+}).types([389, 'instantiations']);
 
 bench('defineEntity with setClass pattern (circular relations)', () => {
   const AuthorSchema = defineEntity({
@@ -241,7 +241,7 @@ bench('defineEntity with setClass pattern (circular relations)', () => {
 
   AuthorSchema.setClass(Author);
   BookSchema.setClass(Book);
-}).types([1983, 'instantiations']);
+}).types([2012, 'instantiations']);
 
 bench('defineEntity with indexes', () => {
   const Bar = defineEntity({
@@ -255,7 +255,7 @@ bench('defineEntity with indexes', () => {
     },
     indexes: [{ name: 'idx_status_views', properties: ['status', 'views'] }],
   });
-}).types([1991, 'instantiations']);
+}).types([2026, 'instantiations']);
 
 // a generic builder call (`fieldName`, `index`, ...) ending an arrow-defined relation chain makes TS infer from the chain's return type and measure variance of the whole entity type
 bench('defineEntity relation chain ending with a generic builder call', () => {
@@ -273,4 +273,4 @@ bench('defineEntity relation chain ending with a generic builder call', () => {
       bar: () => p.oneToOne(Bar).lazy().fieldName('bar_id'),
     },
   });
-}).types([10994, 'instantiations']);
+}).types([11032, 'instantiations']);
