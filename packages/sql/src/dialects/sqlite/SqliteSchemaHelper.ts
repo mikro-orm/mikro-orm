@@ -948,9 +948,12 @@ export class SqliteSchemaHelper extends SchemaHelper {
       }
     }
 
-    sql.push(
-      `insert into ${quotedTempName} (${targetColumns.join(', ')}) select ${sourceColumns.join(', ')} from ${quotedName};`,
-    );
+    if (targetColumns.length > 0) {
+      sql.push(
+        `insert into ${quotedTempName} (${targetColumns.join(', ')}) select ${sourceColumns.join(', ')} from ${quotedName};`,
+      );
+    }
+
     sql.push(`drop table ${quotedName};`);
     sql.push(`alter table ${quotedTempName} rename to ${quotedName};`);
     sql.push(...rest);
