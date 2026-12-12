@@ -9,10 +9,18 @@ const Document = defineEntity({
   },
 });
 
+const Playlist = defineEntity({
+  name: 'Playlist',
+  properties: {
+    id: p.integer().primary(),
+    tracks: p.json<{ title: string | null; plays: number }[]>(),
+  },
+});
+
 let orm: MikroORM;
 
 beforeAll(async () => {
-  orm = await MikroORM.init({ entities: [Document], dbName: ':memory:' });
+  orm = await MikroORM.init({ entities: [Document, Playlist], dbName: ':memory:' });
   await orm.schema.create();
 });
 
@@ -50,4 +58,33 @@ test('skipNull keeps shared and circular references in JSON properties', () => {
   expect(dto.settings.self).toBe(dto.settings);
   expect(settings.displayName).toBeNull();
   expect(layer.color).toBeNull();
+});
+
+test('skipNull drops nulls nested in a JSON array without touching the entity', () => {
+  const tracks = [{ title: null, plays: 1 }];
+  const playlist = orm.em.fork().create(Playlist, { id: 1, tracks });
+
+  expect(serialize(playlist, { skipNull: true })).toEqual({ id: 1, tracks: [{ plays: 1 }] });
+  expect(playlist.tracks).toEqual([{ title: null, plays: 1 }]);
+});
+
+test('skipNull keeps an array containing itself', () => {
+  const tracks: Dictionary[] = [{ title: null, plays: 1 }];
+  tracks.push(tracks);
+  const playlist = orm.em.fork().create(Playlist, { id: 2, tracks: [] });
+  playlist.tracks = tracks as typeof playlist.tracks;
+
+  const dto = serialize(playlist, { skipNull: true }) as Dictionary;
+  expect(dto.tracks[0]).toEqual({ plays: 1 });
+  expect(dto.tracks[1]).toBe(dto.tracks);
+  expect(tracks[0].title).toBeNull();
+});
+
+test('skipNull does not let a `__proto__` key replace the prototype of the copy', () => {
+  const playlist = orm.em.fork().create(Playlist, { id: 3, tracks: [] });
+  playlist.tracks = JSON.parse('[{ "title": null, "plays": 1, "__proto__": { "plays": 2 } }]');
+
+  const dto = serialize(playlist, { skipNull: true }) as Dictionary;
+  expect(dto.tracks).toEqual([{ plays: 1 }]);
+  expect(Object.getPrototypeOf(dto.tracks[0])).toBe(Object.prototype);
 });

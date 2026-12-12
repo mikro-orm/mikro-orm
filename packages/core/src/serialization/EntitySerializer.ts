@@ -213,10 +213,8 @@ export class EntitySerializer {
           }
         }
 
-        if (options.skipNull && Utils.isPlainObject(val)) {
-          // JSON values are shared with the entity, so the nulls are dropped from a copy
-          val = Utils.copy(val);
-          Utils.dropUndefinedProperties(val, null);
+        if (options.skipNull) {
+          val = this.dropNulls(val);
         }
 
         if (isRaw(val)) {
@@ -254,7 +252,11 @@ export class EntitySerializer {
         continue;
       }
 
-      const value = this.processProperty((prop.getterName ?? prop.name) as EntityKey<T>, entity, options);
+      let value = this.processProperty((prop.getterName ?? prop.name) as EntityKey<T>, entity, options);
+
+      if (options.skipNull) {
+        value = this.dropNulls(value);
+      }
 
       if (value !== null || !options.skipNull) {
         ret[this.propertyName(meta, prop.name)] = value;
@@ -262,6 +264,38 @@ export class EntitySerializer {
     }
 
     return ret as SerializeDTO<T, P, E, never, ResolveSerializeFields<F>, SerializeFieldsKeepPK<F>>;
+  }
+
+  /**
+   * Plain objects and arrays are shared with the entity, so the nulls are dropped from a copy.
+   * Anything else (entities, dates, ...) is kept by reference.
+   */
+  private static dropNulls<V>(value: V, copies?: Map<unknown, unknown>): V {
+    const isArray = Array.isArray(value);
+
+    if (!isArray && !Utils.isPlainObject(value)) {
+      return value;
+    }
+
+    copies ??= new Map();
+
+    if (copies.has(value)) {
+      return copies.get(value) as V;
+    }
+
+    const copy: Dictionary = isArray ? [] : {};
+    copies.set(value, copy);
+
+    for (const key of Object.keys(value as Dictionary)) {
+      const item = (value as Dictionary)[key];
+
+      // assigning an own `__proto__` key (as produced by `JSON.parse`) would replace the prototype of the copy
+      if (key !== '__proto__' && (item !== null || isArray)) {
+        copy[key] = this.dropNulls(item, copies);
+      }
+    }
+
+    return copy as V;
   }
 
   private static propertyName<T>(meta: EntityMetadata<T>, prop: EntityKey<T>): EntityKey<T> {
