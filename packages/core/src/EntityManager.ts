@@ -3575,8 +3575,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
           // will be handled in QueryBuilder when processing the where condition via CriteriaNode
           if (field === PopulatePath.INFER) {
-            options.flags ??= [];
-            options.flags.push(QueryFlag.INFER_POPULATE);
+            options.flags = [...(options.flags ?? []), QueryFlag.INFER_POPULATE];
 
             return [];
           }
