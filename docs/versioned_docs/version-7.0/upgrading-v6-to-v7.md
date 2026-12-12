@@ -701,7 +701,7 @@ The `persist()` and `autoincrement()` methods still accept `false` as an argumen
 
 ```ts
 // This still works:
-id: p.number().autoincrement(false),
+id: p.integer().autoincrement(false),
 token: p.string().persist(false),
 ```
 

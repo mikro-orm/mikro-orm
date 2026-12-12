@@ -923,7 +923,8 @@ export class EntityLoader {
       } else if (Utils.isCollection<Entity>(ref)) {
         children.push(...ref.getItems());
       } else if (ref && prop.kind === ReferenceKind.EMBEDDED) {
-        children.push(...Utils.asArray(ref as Entity));
+        // plain objects assigned to an embedded property have no helper
+        children.push(...Utils.asArray(ref as AnyEntity).filter(e => e.__helper));
       }
     }
 

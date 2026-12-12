@@ -388,7 +388,7 @@ jobs:
           fi
 
       - name: Publish packages
-        uses: apify/actions/execute-workflow@5442147d1c08d321e4ba7a488759ff78bea2c837 # v1.11.0
+        uses: apify/actions/execute-workflow@80ebbbcc97ebc7387196b95bdf552529ada20033 # v1.14.0
         with:
           workflow: release.yml
           inputs: >

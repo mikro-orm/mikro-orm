@@ -934,10 +934,10 @@ describe('EntityManagerOracle2', () => {
       },
     });
     expect(mock.mock.calls[0][0]).toMatch(
-      'select "b0".*, "b0"."price" * 1.19 as "price_taxed", ' +
+      'select "b0".*, ' +
         '"a1"."id" "a1__id", "a1"."created_at" "a1__created_at", "a1"."updated_at" "a1__updated_at", "a1"."name" "a1__name", "a1"."email" "a1__email", "a1"."age" "a1__age", "a1"."terms_accepted" "a1__terms_accepted", "a1"."optional" "a1__optional", "a1"."identities" "a1__identities", "a1"."born" "a1__born", "a1"."born_time" "a1__born_time", "a1"."favourite_book_uuid_pk" "a1__favourite_book_uuid_pk", "a1"."favourite_author_id" "a1__favourite_author_id", "a1"."identity" as "a1__identity", ' +
         '"b2"."uuid_pk" "b2__uuid_pk", "b2"."created_at" "b2__created_at", "b2"."isbn" "b2__isbn", "b2"."title" "b2__title", "b2"."price" "b2__price", "b2"."price" * 1.19 as "b2__price_taxed", "b2"."double" "b2__double", "b2"."meta" as "b2__meta", "b2"."author_id" "b2__author_id", "b2"."publisher_id" "b2__publisher_id", ' +
-        '"a3"."id" "a3__id", "a3"."created_at" "a3__created_at", "a3"."updated_at" "a3__updated_at", "a3"."name" "a3__name", "a3"."email" "a3__email", "a3"."age" "a3__age", "a3"."terms_accepted" "a3__terms_accepted", "a3"."optional" "a3__optional", "a3"."identities" "a3__identities", "a3"."born" "a3__born", "a3"."born_time" "a3__born_time", "a3"."favourite_book_uuid_pk" "a3__favourite_book_uuid_pk", "a3"."favourite_author_id" "a3__favourite_author_id", "a3"."identity" as "a3__identity" ' +
+        '"a3"."id" "a3__id", "a3"."created_at" "a3__created_at", "a3"."updated_at" "a3__updated_at", "a3"."name" "a3__name", "a3"."email" "a3__email", "a3"."age" "a3__age", "a3"."terms_accepted" "a3__terms_accepted", "a3"."optional" "a3__optional", "a3"."identities" "a3__identities", "a3"."born" "a3__born", "a3"."born_time" "a3__born_time", "a3"."favourite_book_uuid_pk" "a3__favourite_book_uuid_pk", "a3"."favourite_author_id" "a3__favourite_author_id", "a3"."identity" as "a3__identity", "b0"."price" * 1.19 as "price_taxed" ' +
         'from "book2" "b0" ' +
         'inner join "author2" "a1" on "b0"."author_id" = "a1"."id" ' +
         'left join ("book2" "b2" inner join "author2" "a3" on "b2"."author_id" = "a3"."id") on "a1"."favourite_book_uuid_pk" = "b2"."uuid_pk" and "b2"."author_id" is not null ' +

@@ -2006,7 +2006,7 @@ describe('EntityManagerMySql', () => {
       },
     );
     expect(mock.mock.calls[0][0]).toMatch(
-      'select `b0`.*, `b0`.`price` * 1.19 as `price_taxed`, `t1`.`id` as `t1__id`, `t1`.`name` as `t1__name`, `t5`.`id` as `t5__id` ' +
+      'select `b0`.*, `t1`.`id` as `t1__id`, `t1`.`name` as `t1__name`, `b0`.`price` * 1.19 as `price_taxed`, `t5`.`id` as `t5__id` ' +
         'from `book2` as `b0` ' +
         'left join `book_to_tag_unordered` as `b2` on `b0`.`uuid_pk` = `b2`.`book2_uuid_pk` ' +
         'left join `book_tag2` as `t1` on `b2`.`book_tag2_id` = `t1`.`id` ' +
@@ -2039,7 +2039,7 @@ describe('EntityManagerMySql', () => {
       },
     );
     expect(mock.mock.calls[0][0]).toMatch(
-      'select `b0`.*, `b0`.`price` * 1.19 as `price_taxed`, `t1`.`id` as `t1__id`, `t1`.`name` as `t1__name`, `t3`.`id` as `t3__id` ' +
+      'select `b0`.*, `t1`.`id` as `t1__id`, `t1`.`name` as `t1__name`, `b0`.`price` * 1.19 as `price_taxed`, `t3`.`id` as `t3__id` ' +
         'from `book2` as `b0` ' +
         'left join (`book_to_tag_unordered` as `b2` inner join `book_tag2` as `t1` on `b2`.`book_tag2_id` = `t1`.`id` and `t1`.`name` != ?) on `b0`.`uuid_pk` = `b2`.`book2_uuid_pk` ' +
         'left join `test2` as `t3` on `b0`.`uuid_pk` = `t3`.`book_uuid_pk` ' +
@@ -2071,7 +2071,7 @@ describe('EntityManagerMySql', () => {
     );
 
     expect(mock.mock.calls[0][0]).toMatch(
-      'select `b0`.*, `b0`.`price` * 1.19 as `price_taxed`, `t1`.`id` as `t1__id`, `t1`.`name` as `t1__name`, `t5`.`id` as `t5__id` ' +
+      'select `b0`.*, `t1`.`id` as `t1__id`, `t1`.`name` as `t1__name`, `b0`.`price` * 1.19 as `price_taxed`, `t5`.`id` as `t5__id` ' +
         'from `book2` as `b0` ' +
         'left join (`book_to_tag_unordered` as `b2` inner join `book_tag2` as `t1` on `b2`.`book_tag2_id` = `t1`.`id` and `t1`.`name` != ?) on `b0`.`uuid_pk` = `b2`.`book2_uuid_pk` ' +
         'left join `book_to_tag_unordered` as `b4` on `b0`.`uuid_pk` = `b4`.`book2_uuid_pk` ' +

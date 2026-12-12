@@ -819,7 +819,8 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       });
 
       if (Utils.hasObjectKeys(where!)) {
-        ret[field] = ret[field] ? { $and: [where, ret[field]] } : (where as any);
+        // a repeated hint for the same field (e.g. the auto-joined `:ref` one) yields the same condition
+        ret[field] ??= where as any;
       }
 
       if (where2 && Utils.hasObjectKeys(where2)) {
@@ -3574,8 +3575,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
           // will be handled in QueryBuilder when processing the where condition via CriteriaNode
           if (field === PopulatePath.INFER) {
-            options.flags ??= [];
-            options.flags.push(QueryFlag.INFER_POPULATE);
+            options.flags = [...(options.flags ?? []), QueryFlag.INFER_POPULATE];
 
             return [];
           }
