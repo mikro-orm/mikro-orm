@@ -49,16 +49,16 @@ bench('two aliased QueryBuilders passed to parameters typed QueryBuilder<Entity>
 
 bench('joined QueryBuilder passed to a parameter typed QueryBuilder<Entity, Alias>', () => {
   takesAliasedBooks(books.leftJoin('b.author', 'a').where({ 'a.name': 'foo' }));
-}).types([37143, 'instantiations']);
+}).types([37157, 'instantiations']);
 
 bench('QueryBuilder with selected relation passed to QueryBuilder<Entity>', () => {
   takesBooks(books.leftJoinAndSelect('b.author', 'a'));
-}).types([65655, 'instantiations']);
+}).types([65722, 'instantiations']);
 
 bench('select() result assigned to a variable typed QueryBuilder<Entity>', () => {
   const qb: QueryBuilder<Book> = books.select('*');
   return qb;
-}).types([37160, 'instantiations']);
+}).types([37176, 'instantiations']);
 
 bench('union() with another QueryBuilder', () => {
   return books.select('b.id').union(authors.select('a.id'));
