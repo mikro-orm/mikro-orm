@@ -819,7 +819,8 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       });
 
       if (Utils.hasObjectKeys(where!)) {
-        ret[field] = ret[field] ? { $and: [where, ret[field]] } : (where as any);
+        // a repeated hint for the same field (e.g. the auto-joined `:ref` one) yields the same condition
+        ret[field] ??= where as any;
       }
 
       if (where2 && Utils.hasObjectKeys(where2)) {
