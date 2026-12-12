@@ -191,7 +191,8 @@
         "typescript/no-deprecated": "off",
         "typescript/no-array-delete": "off",
         "typescript/no-mixed-enums": "off",
-        "typescript/no-implied-eval": "off"
+        "typescript/no-implied-eval": "off",
+        "typescript/no-meaningless-void-operator": "off"
       }
     },
     {
