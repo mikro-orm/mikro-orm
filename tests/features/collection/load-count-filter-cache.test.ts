@@ -45,3 +45,9 @@ test.each([false, true])(
     expect(await other.tasks.loadCount({ dataloader })).toBe(1);
   },
 );
+
+test('loadCount does not cache the count narrowed by unionWhere', async () => {
+  const project = await orm.em.fork().findOneOrFail(Project, 1);
+  expect(await project.tasks.loadCount({ unionWhere: [{ id: 99 }] })).toBe(0);
+  expect(await project.tasks.loadCount()).toBe(1);
+});

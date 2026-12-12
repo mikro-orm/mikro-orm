@@ -136,13 +136,13 @@ export class Collection<T extends object, O extends object = object> {
 
   /**
    * Gets the count of collection items from database instead of counting loaded items.
-   * The value is cached unless you pass `where` or override the filters. Use `refresh: true` to force a reload.
+   * The value is cached unless you pass `where` or `unionWhere`, or override the filters. Use `refresh: true` to force a reload.
    * When the dataloader is enabled (globally or per-query), multiple calls are batched into a single grouped query.
    */
   async loadCount(options: LoadCountOptions<T> | boolean = {}): Promise<number> {
     options = typeof options === 'boolean' ? { refresh: options } : options;
     const { refresh, where, dataloader, ...countOptions } = options;
-    const cacheCount = !where && countOptions.filters === undefined;
+    const cacheCount = !where && !countOptions.unionWhere && countOptions.filters === undefined;
 
     if (!refresh && cacheCount && this.#count != null) {
       return this.#count;
