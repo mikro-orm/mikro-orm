@@ -240,20 +240,24 @@ export class EntitySerializer {
     }
 
     for (const prop of meta.getterProps) {
-      // decorated get methods
-      if (prop.getterName != null) {
-        const visible = (entity[prop.getterName] as unknown) instanceof Function && isVisible(meta, prop.name, options);
+      if (!isVisible(meta, prop.name, options)) {
+        continue;
+      }
 
-        if (visible) {
-          ret[this.propertyName(meta, prop.name)] = this.processProperty(prop.getterName as EntityKey, entity, options);
-        }
-      } else {
-        // decorated getters
-        const visible = typeof entity[prop.name] !== 'undefined' && isVisible(meta, prop.name, options);
+      // decorated get methods are kept under `getterName`, decorated getters under the property name
+      const defined =
+        prop.getterName != null
+          ? (entity[prop.getterName] as unknown) instanceof Function
+          : typeof entity[prop.name] !== 'undefined';
 
-        if (visible) {
-          ret[this.propertyName(meta, prop.name) as any] = this.processProperty(prop.name, entity, options);
-        }
+      if (!defined) {
+        continue;
+      }
+
+      const value = this.processProperty((prop.getterName ?? prop.name) as EntityKey<T>, entity, options);
+
+      if (value !== null || !options.skipNull) {
+        ret[this.propertyName(meta, prop.name)] = value;
       }
     }
 
