@@ -187,6 +187,7 @@ export class Collection<T extends object, O extends object = object> {
     if (this.property.kind === ReferenceKind.MANY_TO_MANY && em.getPlatform().usesPivotTable()) {
       // M:N via pivot table bypasses em.find(), so merge all 3 levels here
       opts.orderBy = QueryHelper.mergeOrderBy(opts.orderBy, this.property.orderBy, this.property.targetMeta?.orderBy);
+      options = { ...options };
       options.populate = (await em.preparePopulate(this.property.targetMeta!.class, options)) as any;
       const cond = (await em.applyFilters(
         this.property.targetMeta!.class,
