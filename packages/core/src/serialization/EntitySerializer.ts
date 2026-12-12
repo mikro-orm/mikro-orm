@@ -242,22 +242,17 @@ export class EntitySerializer {
         continue;
       }
 
-      let value: EntityValue<T> | undefined;
-      // decorated get methods
-      if (prop.getterName != null) {
-        if (!((entity[prop.getterName] as unknown) instanceof Function)) {
-          continue;
-        }
+      // decorated get methods are kept under `getterName`, decorated getters under the property name
+      const defined =
+        prop.getterName != null
+          ? (entity[prop.getterName] as unknown) instanceof Function
+          : typeof entity[prop.name] !== 'undefined';
 
-        value = this.processProperty(prop.getterName as EntityKey<T>, entity, options);
-      } else {
-        // decorated getters
-        if (typeof entity[prop.name] === 'undefined') {
-          continue;
-        }
-
-        value = this.processProperty(prop.name, entity, options);
+      if (!defined) {
+        continue;
       }
+
+      const value = this.processProperty((prop.getterName ?? prop.name) as EntityKey<T>, entity, options);
 
       if (value !== null || !options.skipNull) {
         ret[this.propertyName(meta, prop.name)] = value;
