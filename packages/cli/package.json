@@ -50,8 +50,8 @@
     "copy": "node ../../scripts/copy.mjs"
   },
   "dependencies": {
-    "@mikro-orm/core": "^7.2.14",
-    "mikro-orm": "^7.2.14",
+    "@mikro-orm/core": "7.2.14",
+    "mikro-orm": "7.2.14",
     "yargs": "18.2.1"
   },
   "engines": {

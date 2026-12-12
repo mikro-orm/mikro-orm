@@ -7,17 +7,16 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **schema:** match schema-qualified `skipTables` patterns against introspected tables ([#8879](https://github.com/mikro-orm/mikro-orm/issues/8879)) ([3016034](https://github.com/mikro-orm/mikro-orm/commit/30160344120dc55b2bb2f942b43d0222b4f5073e))
-* **sql:** copy only existing non-generated columns when rebuilding sqlite tables ([#8911](https://github.com/mikro-orm/mikro-orm/issues/8911)) ([8362abe](https://github.com/mikro-orm/mikro-orm/commit/8362abeaaecf2ec3c9944059046b4c3fee8fbd8c)), closes [#8909](https://github.com/mikro-orm/mikro-orm/issues/8909) [#8910](https://github.com/mikro-orm/mikro-orm/issues/8910)
-* **sql:** skip `pragma database_list` when no databases are attached ([#8882](https://github.com/mikro-orm/mikro-orm/issues/8882)) ([7fb791e](https://github.com/mikro-orm/mikro-orm/commit/7fb791ef6cb6215d3fefc93e8c3590dcc01fccfa)), closes [#8881](https://github.com/mikro-orm/mikro-orm/issues/8881)
-* **sql:** support `offset` without `limit` in SQLite and MySQL ([#8864](https://github.com/mikro-orm/mikro-orm/issues/8864)) ([eeca2eb](https://github.com/mikro-orm/mikro-orm/commit/eeca2eb8d1bc1a0c0a9a8f56c360298284b14f29)), closes [#8863](https://github.com/mikro-orm/mikro-orm/issues/8863)
+- **schema:** match schema-qualified `skipTables` patterns against introspected tables ([#8879](https://github.com/mikro-orm/mikro-orm/issues/8879)) ([3016034](https://github.com/mikro-orm/mikro-orm/commit/30160344120dc55b2bb2f942b43d0222b4f5073e))
+- **sql:** copy only existing non-generated columns when rebuilding sqlite tables ([#8911](https://github.com/mikro-orm/mikro-orm/issues/8911)) ([8362abe](https://github.com/mikro-orm/mikro-orm/commit/8362abeaaecf2ec3c9944059046b4c3fee8fbd8c)), closes [#8909](https://github.com/mikro-orm/mikro-orm/issues/8909) [#8910](https://github.com/mikro-orm/mikro-orm/issues/8910)
+- **sql:** skip `pragma database_list` when no databases are attached ([#8882](https://github.com/mikro-orm/mikro-orm/issues/8882)) ([7fb791e](https://github.com/mikro-orm/mikro-orm/commit/7fb791ef6cb6215d3fefc93e8c3590dcc01fccfa)), closes [#8881](https://github.com/mikro-orm/mikro-orm/issues/8881)
+- **sql:** support `offset` without `limit` in SQLite and MySQL ([#8864](https://github.com/mikro-orm/mikro-orm/issues/8864)) ([eeca2eb](https://github.com/mikro-orm/mikro-orm/commit/eeca2eb8d1bc1a0c0a9a8f56c360298284b14f29)), closes [#8863](https://github.com/mikro-orm/mikro-orm/issues/8863)
 
 ### Performance Improvements
 
-* **query-builder:** relate `QueryBuilder` types by their type arguments ([#8899](https://github.com/mikro-orm/mikro-orm/issues/8899)) ([ff76245](https://github.com/mikro-orm/mikro-orm/commit/ff7624536c270b1aafc9582dffe21403843d3933)), closes [#8894](https://github.com/mikro-orm/mikro-orm/issues/8894) [#8894](https://github.com/mikro-orm/mikro-orm/issues/8894)
-* **sql:** skip structural variance measurement of `SqlEntityRepository` ([#8896](https://github.com/mikro-orm/mikro-orm/issues/8896)) ([8a29aea](https://github.com/mikro-orm/mikro-orm/commit/8a29aea3e381fff9358b9019834d6cc0c2aa1e4e)), closes [#8899](https://github.com/mikro-orm/mikro-orm/issues/8899)
-* **sql:** skip unused column mapping in buildFields and fix TPT inherited relation filters ([#8905](https://github.com/mikro-orm/mikro-orm/issues/8905)) ([6543f4e](https://github.com/mikro-orm/mikro-orm/commit/6543f4e12b7b2d590212f601eeae55b71d7bcca3))
-
+- **query-builder:** relate `QueryBuilder` types by their type arguments ([#8899](https://github.com/mikro-orm/mikro-orm/issues/8899)) ([ff76245](https://github.com/mikro-orm/mikro-orm/commit/ff7624536c270b1aafc9582dffe21403843d3933)), closes [#8894](https://github.com/mikro-orm/mikro-orm/issues/8894) [#8894](https://github.com/mikro-orm/mikro-orm/issues/8894)
+- **sql:** skip structural variance measurement of `SqlEntityRepository` ([#8896](https://github.com/mikro-orm/mikro-orm/issues/8896)) ([8a29aea](https://github.com/mikro-orm/mikro-orm/commit/8a29aea3e381fff9358b9019834d6cc0c2aa1e4e)), closes [#8899](https://github.com/mikro-orm/mikro-orm/issues/8899)
+- **sql:** skip unused column mapping in buildFields and fix TPT inherited relation filters ([#8905](https://github.com/mikro-orm/mikro-orm/issues/8905)) ([6543f4e](https://github.com/mikro-orm/mikro-orm/commit/6543f4e12b7b2d590212f601eeae55b71d7bcca3))
 
 ## [7.2.13](https://github.com/mikro-orm/mikro-orm/compare/v7.2.12...v7.2.13) (2026-11-27)
 
