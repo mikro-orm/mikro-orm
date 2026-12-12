@@ -776,7 +776,11 @@ export class UnitOfWork {
 
     // remove references of this entity in all managed entities, otherwise flushing could reinsert the entity
     for (const { meta, prop } of wrapped.__meta.referencingProperties) {
-      for (const referrer of this.#identityMap.getStore(meta).values()) {
+      for (const referrer of this.#identityMap.getStore(meta.root).values()) {
+        if (!(referrer instanceof meta.class)) {
+          continue;
+        }
+
         const rel = Reference.unwrapReference(referrer[prop.name] as object);
 
         if (Utils.isCollection(rel)) {

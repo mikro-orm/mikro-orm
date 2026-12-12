@@ -1048,7 +1048,7 @@ import { defineEntity, p } from '@mikro-orm/core';
 const PostSchema = defineEntity({
   name: 'Post',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     title: p.string(),
     // Inverse side of polymorphic relation
     likes: () => p.oneToMany(UserLike).mappedBy('likeable'),
@@ -1061,7 +1061,7 @@ PostSchema.setClass(Post);
 const CommentSchema = defineEntity({
   name: 'Comment',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     text: p.string(),
     // Inverse side of polymorphic relation
     likes: () => p.oneToMany(UserLike).mappedBy('likeable'),
@@ -1074,7 +1074,7 @@ CommentSchema.setClass(Comment);
 const UserLikeSchema = defineEntity({
   name: 'UserLike',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     // Polymorphic relation - can point to either Post or Comment
     likeable: () => p.manyToOne([Post, Comment]),
   },
@@ -1094,7 +1094,7 @@ import { defineEntity, p, type InferEntity } from '@mikro-orm/core';
 export const Post = defineEntity({
   name: 'Post',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     title: p.string(),
     // Inverse side of polymorphic relation
     likes: () => p.oneToMany(UserLike).mappedBy('likeable'),
@@ -1106,7 +1106,7 @@ export interface IPost extends InferEntity<typeof Post> {}
 export const Comment = defineEntity({
   name: 'Comment',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     text: p.string(),
     // Inverse side of polymorphic relation
     likes: () => p.oneToMany(UserLike).mappedBy('likeable'),
@@ -1118,7 +1118,7 @@ export interface IComment extends InferEntity<typeof Comment> {}
 export const UserLike = defineEntity({
   name: 'UserLike',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     // Polymorphic relation - can point to either Post or Comment
     likeable: () => p.manyToOne([Post, Comment]),
   },
@@ -1372,7 +1372,7 @@ import { defineEntity, p } from '@mikro-orm/core';
 const TagSchema = defineEntity({
   name: 'Tag',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     name: p.string(),
     // Inverse sides - separate collections per entity type
     posts: () => p.manyToMany(Post).mappedBy('tags'),
@@ -1386,7 +1386,7 @@ TagSchema.setClass(Tag);
 const PostSchema = defineEntity({
   name: 'Post',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     title: p.string(),
     // Owner side - polymorphic M:N via shared pivot table
     tags: () => p.manyToMany(Tag).pivotTable('taggables').discriminator('taggable'),
@@ -1399,7 +1399,7 @@ PostSchema.setClass(Post);
 const VideoSchema = defineEntity({
   name: 'Video',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     url: p.string(),
     // Owner side - same pivot table, different discriminator value
     tags: () => p.manyToMany(Tag).pivotTable('taggables').discriminator('taggable'),
@@ -1420,7 +1420,7 @@ import { defineEntity, p, type InferEntity } from '@mikro-orm/core';
 export const Tag = defineEntity({
   name: 'Tag',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     name: p.string(),
     // Inverse sides - separate collections per entity type
     posts: () => p.manyToMany(Post).mappedBy('tags'),
@@ -1433,7 +1433,7 @@ export interface ITag extends InferEntity<typeof Tag> {}
 export const Post = defineEntity({
   name: 'Post',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     title: p.string(),
     // Owner side - polymorphic M:N via shared pivot table
     tags: () => p.manyToMany(Tag).pivotTable('taggables').discriminator('taggable'),
@@ -1445,7 +1445,7 @@ export interface IPost extends InferEntity<typeof Post> {}
 export const Video = defineEntity({
   name: 'Video',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     url: p.string(),
     // Owner side - same pivot table, different discriminator value
     tags: () => p.manyToMany(Tag).pivotTable('taggables').discriminator('taggable'),
@@ -1616,7 +1616,7 @@ import { defineEntity, p } from '@mikro-orm/core';
 const ArticleSchema = defineEntity({
   name: 'Article',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     categories: () => p.manyToMany(Category)
       .inversedBy('articles')
       .pivotTable('categorizables')
@@ -1632,7 +1632,7 @@ ArticleSchema.setClass(Article);
 const ProductSchema = defineEntity({
   name: 'Product',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     categories: () => p.manyToMany(Category)
       .inversedBy('products')
       .pivotTable('categorizables')
@@ -1654,7 +1654,7 @@ ProductSchema.setClass(Product);
 export const Article = defineEntity({
   name: 'Article',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     categories: () => p.manyToMany(Category)
       .inversedBy('articles')
       .pivotTable('categorizables')
@@ -1667,7 +1667,7 @@ export const Article = defineEntity({
 export const Product = defineEntity({
   name: 'Product',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     categories: () => p.manyToMany(Category)
       .inversedBy('products')
       .pivotTable('categorizables')
@@ -1890,7 +1890,7 @@ class Post {
 export const Image = defineEntity({
   name: 'Image',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     url: p.string(),
     posts: () => p.manyToMany(Post).mappedBy('attachments'),
   },
@@ -1899,7 +1899,7 @@ export const Image = defineEntity({
 export const Video = defineEntity({
   name: 'Video',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     src: p.string(),
     posts: () => p.manyToMany(Post).mappedBy('attachments'),
   },
@@ -1908,7 +1908,7 @@ export const Video = defineEntity({
 export const Post = defineEntity({
   name: 'Post',
   properties: {
-    id: p.number().primary(),
+    id: p.integer().primary(),
     title: p.string(),
     attachments: () => p.manyToMany([Image, Video])
       .pivotTable('attachables')
