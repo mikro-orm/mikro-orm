@@ -19,10 +19,12 @@ import {
   type LoggingOptions,
   type QueryResult,
   type RawQueryFragment,
+  type Subquery,
 } from '@mikro-orm/core';
 import type { AbstractSqlDriver } from './AbstractSqlDriver.js';
 import type { NativeQueryBuilder } from './query/NativeQueryBuilder.js';
 import type { QueryBuilder } from './query/QueryBuilder.js';
+import type { Alias } from './query/QueryBuilderHelper.js';
 import type { SqlEntityRepository } from './SqlEntityRepository.js';
 import type { Kysely } from 'kysely';
 import type { InferClassEntityDB, InferKyselyDB } from './typings.js';
@@ -52,7 +54,7 @@ export class SqlEntityManager<Driver extends AbstractSqlDriver = AbstractSqlDriv
    * Creates a QueryBuilder instance
    */
   createQueryBuilder<Entity extends object, RootAlias extends string = never>(
-    entityName: EntityName<Entity> | QueryBuilder<Entity>,
+    entityName: EntityName<Entity> | (Subquery & { readonly mainAlias: Alias<Entity> }),
     alias?: RootAlias,
     type?: ConnectionType,
     loggerContext?: LoggingOptions,
