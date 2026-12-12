@@ -240,20 +240,29 @@ export class EntitySerializer {
     }
 
     for (const prop of meta.getterProps) {
+      if (!isVisible(meta, prop.name, options)) {
+        continue;
+      }
+
+      let value: EntityValue<T> | undefined;
       // decorated get methods
       if (prop.getterName != null) {
-        const visible = (entity[prop.getterName] as unknown) instanceof Function && isVisible(meta, prop.name, options);
-
-        if (visible) {
-          ret[this.propertyName(meta, prop.name)] = this.processProperty(prop.getterName as EntityKey, entity, options);
+        if (!((entity[prop.getterName] as unknown) instanceof Function)) {
+          continue;
         }
+
+        value = this.processProperty(prop.getterName as EntityKey<T>, entity, options);
       } else {
         // decorated getters
-        const visible = typeof entity[prop.name] !== 'undefined' && isVisible(meta, prop.name, options);
-
-        if (visible) {
-          ret[this.propertyName(meta, prop.name) as any] = this.processProperty(prop.name, entity, options);
+        if (typeof entity[prop.name] === 'undefined') {
+          continue;
         }
+
+        value = this.processProperty(prop.name, entity, options);
+      }
+
+      if (value !== null || !options.skipNull) {
+        ret[this.propertyName(meta, prop.name)] = value;
       }
     }
 
