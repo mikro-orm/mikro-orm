@@ -669,53 +669,24 @@ export class SqlSchemaGenerator extends AbstractSchemaGenerator<AbstractSqlDrive
         .map(s => s.trim())
         .filter(s => s);
     });
-    const run = (stmts: string[], ctx?: Transaction) => {
-      return Utils.runSerial(stmts, stmt => this.driver.execute(stmt, undefined, undefined, ctx));
-    };
+    const [off, on] = [this.helper.disableForeignKeysSQL(), this.helper.enableForeignKeysSQL()];
+    const has = (sql: string) => statements.some(stmt => stmt.replace(/;$/, '') === sql.replace(/;$/, ''));
 
-    for (let i = 0; i < statements.length; i++) {
-      const end = this.findForeignKeysEnd(statements, i);
-
-      await run([statements[i]]);
-
-      if (end === -1) {
-        continue;
-      }
-
-      try {
-        await this.connection.transactional(trx => run(statements.slice(i + 1, end), trx));
-      } finally {
-        await run([statements[end]]);
-      }
-
-      i = end;
-    }
-  }
-
-  /**
-   * SQLite ignores the FK switch inside a transaction, so a block with FK checks off (a table rebuild) is run
-   * in its own transaction between the two switches. Returns the index of the statement closing the block
-   * that starts at `start`, or `-1` if there is none.
-   */
-  private findForeignKeysEnd(statements: string[], start: number): number {
-    if (!this.helper.getForeignKeyCheckSQL()) {
-      return -1;
+    if (!this.helper.getForeignKeyCheckSQL() || !has(off) || !has(on)) {
+      await Utils.runSerial(statements, stmt => this.driver.execute(stmt));
+      return;
     }
 
-    const is = (stmt: string, sql: string) => stmt.replace(/;$/, '') === sql.replace(/;$/, '');
-    let depth = 0;
+    // sqlite ignores the FK switch inside a transaction, so it goes around the one that rolls back a failed rebuild
+    await this.driver.execute(off);
 
-    for (let i = start; i < statements.length; i++) {
-      if (is(statements[i], this.helper.disableForeignKeysSQL())) {
-        depth++;
-      } else if (depth === 0) {
-        return -1;
-      } else if (is(statements[i], this.helper.enableForeignKeysSQL()) && --depth === 0) {
-        return i;
-      }
+    try {
+      await this.connection.transactional(trx => {
+        return Utils.runSerial(statements, stmt => this.driver.execute(stmt, undefined, undefined, trx));
+      });
+    } finally {
+      await this.driver.execute(on);
     }
-
-    return -1;
   }
 
   /** Splits the SQL on the separator, keeping the separators that fall inside a string literal. */
