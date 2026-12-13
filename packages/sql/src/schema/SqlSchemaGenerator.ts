@@ -669,7 +669,53 @@ export class SqlSchemaGenerator extends AbstractSchemaGenerator<AbstractSqlDrive
         .map(s => s.trim())
         .filter(s => s);
     });
-    await Utils.runSerial(statements, stmt => this.driver.execute(stmt));
+    const run = (stmts: string[], ctx?: Transaction) => {
+      return Utils.runSerial(stmts, stmt => this.driver.execute(stmt, undefined, undefined, ctx));
+    };
+
+    for (let i = 0; i < statements.length; i++) {
+      const end = this.findForeignKeysEnd(statements, i);
+
+      await run([statements[i]]);
+
+      if (end === -1) {
+        continue;
+      }
+
+      try {
+        await this.connection.transactional(trx => run(statements.slice(i + 1, end), trx));
+      } finally {
+        await run([statements[end]]);
+      }
+
+      i = end;
+    }
+  }
+
+  /**
+   * SQLite ignores the FK switch inside a transaction, so a block with FK checks off (a table rebuild) is run
+   * in its own transaction between the two switches. Returns the index of the statement closing the block
+   * that starts at `start`, or `-1` if there is none.
+   */
+  private findForeignKeysEnd(statements: string[], start: number): number {
+    if (!this.helper.getForeignKeyCheckSQL()) {
+      return -1;
+    }
+
+    const is = (stmt: string, sql: string) => stmt.replace(/;$/, '') === sql.replace(/;$/, '');
+    let depth = 0;
+
+    for (let i = start; i < statements.length; i++) {
+      if (is(statements[i], this.helper.disableForeignKeysSQL())) {
+        depth++;
+      } else if (depth === 0) {
+        return -1;
+      } else if (is(statements[i], this.helper.enableForeignKeysSQL()) && --depth === 0) {
+        return i;
+      }
+    }
+
+    return -1;
   }
 
   /** Splits the SQL on the separator, keeping the separators that fall inside a string literal. */
