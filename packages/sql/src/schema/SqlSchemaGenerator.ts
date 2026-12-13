@@ -669,7 +669,24 @@ export class SqlSchemaGenerator extends AbstractSchemaGenerator<AbstractSqlDrive
         .map(s => s.trim())
         .filter(s => s);
     });
-    await Utils.runSerial(statements, stmt => this.driver.execute(stmt));
+    const [off, on] = [this.helper.disableForeignKeysSQL(), this.helper.enableForeignKeysSQL()];
+    const has = (sql: string) => statements.some(stmt => stmt.replace(/;$/, '') === sql.replace(/;$/, ''));
+
+    if (!this.helper.getForeignKeyCheckSQL() || !has(off) || !has(on)) {
+      await Utils.runSerial(statements, stmt => this.driver.execute(stmt));
+      return;
+    }
+
+    // sqlite ignores the FK switch inside a transaction, so it goes around the one that rolls back a failed rebuild
+    await this.driver.execute(off);
+
+    try {
+      await this.connection.transactional(trx => {
+        return Utils.runSerial(statements, stmt => this.driver.execute(stmt, undefined, undefined, trx));
+      });
+    } finally {
+      await this.driver.execute(on);
+    }
   }
 
   /** Splits the SQL on the separator, keeping the separators that fall inside a string literal. */
