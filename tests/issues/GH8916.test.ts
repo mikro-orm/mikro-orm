@@ -5,7 +5,10 @@ let orm: MikroORM;
 afterEach(() => orm.close(true));
 
 const dropIdentity = 'alter table "items" alter column "id" drop identity;';
-const dropSerial = ['alter table "items" alter column "id" drop default;', 'drop sequence if exists "items_id_seq";'];
+const dropSerial = [
+  'alter table "items" alter column "id" drop default;',
+  `do $$ begin execute coalesce('drop sequence ' || pg_get_serial_sequence('"items"', 'id'), 'drop sequence if exists "items_id_seq"'); end $$;`,
+];
 const setval = `select setval(pg_get_serial_sequence('"items"', 'id'), (select max("id") from "items"));`;
 const addIdentity = (generated: string) => [
   `alter table "items" alter column "id" add generated ${generated};`,
@@ -99,5 +102,33 @@ test('dropping the identity keeps the existing values', async () => {
   await expect(orm.em.getConnection().execute('select id from items order by id')).resolves.toEqual([
     { id: 100 },
     { id: 500 },
+  ]);
+});
+
+test('switching a serial column of a renamed table to identity keeps the existing values', async () => {
+  const Item = new EntitySchema({
+    name: 'Item',
+    tableName: 'items',
+    properties: {
+      id: { type: 'integer', primary: true, generated: 'by default as identity' },
+    },
+  });
+
+  orm = await MikroORM.init({ entities: [Item], dbName: '8916' });
+  await orm.schema.ensureDatabase();
+  await orm.schema.execute(`
+    drop table if exists refs, items;
+    create table old_items (id serial primary key);
+    alter table old_items rename to items;
+    insert into items (id) values (100), (500);
+  `);
+
+  await orm.schema.update({ dropTables: false });
+  await expect(orm.schema.getUpdateSchemaSQL({ wrap: false, dropTables: false })).resolves.toBe('');
+  await orm.em.getConnection().execute(`insert into items default values`);
+  await expect(orm.em.getConnection().execute('select id from items order by id')).resolves.toEqual([
+    { id: 100 },
+    { id: 500 },
+    { id: 501 },
   ]);
 });

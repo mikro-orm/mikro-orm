@@ -1724,7 +1724,12 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       } else if (fromColumn.autoincrement) {
         const seqName = this.platform.getIndexName(tableName, [column.name], 'sequence');
         ret.push(`alter table ${quotedName} alter column ${this.quote(column.name)} drop default`);
-        ret.push(`drop sequence if exists ${this.quote(name.slice(0, -tableName.length) + seqName)}`);
+        const byName = `drop sequence if exists ${this.quote(name.slice(0, -tableName.length) + seqName)}`;
+        const owned = `pg_get_serial_sequence(${this.platform.quoteValue(quotedName)}, ${this.platform.quoteValue(column.name)})`;
+        // the owned sequence keeps its original name when the table gets renamed
+        ret.push(
+          `do $$ begin execute coalesce('drop sequence ' || ${owned}, ${this.platform.quoteValue(byName)}); end $$`,
+        );
       }
     }
 
