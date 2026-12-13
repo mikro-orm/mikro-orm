@@ -2,6 +2,7 @@ import { Configuration } from '@mikro-orm/core';
 import { MySqlDriver } from '@mikro-orm/mysql';
 import { MariaDbDriver } from '@mikro-orm/mariadb';
 import { PostgreSqlDriver } from '@mikro-orm/postgresql';
+import { MsSqlDriver } from '@mikro-orm/mssql';
 
 function mapOptions(driver: any, clientUrl: string, driverOptions = {}, extra = {}) {
   const config = new Configuration({ driver, clientUrl, logger: vi.fn(), ...extra } as any, false);
@@ -50,5 +51,24 @@ describe('ssl params in clientUrl', () => {
     });
     expect(() => mapOptions(driver, `${url}?sslmode=require`)).toThrow(/`sslmode` parameter .* is not supported/);
     expect(() => mapOptions(driver, `${url}?ssl-mode=REQUIRED`)).toThrow(/`ssl-mode` parameter .* is not supported/);
+  });
+
+  test('mssql maps the encrypt and trustServerCertificate params to the tedious options', () => {
+    const url = 'mssql://user:secret@127.0.0.1:1433/db_name';
+    expect(mapOptions(MsSqlDriver, url).options).toMatchObject({ encrypt: false });
+    expect(mapOptions(MsSqlDriver, url).options).not.toHaveProperty('trustServerCertificate');
+    expect(mapOptions(MsSqlDriver, `${url}?encrypt=true`).options).toMatchObject({ encrypt: true });
+    expect(mapOptions(MsSqlDriver, `${url}?encrypt=strict`).options).toMatchObject({ encrypt: 'strict' });
+    expect(mapOptions(MsSqlDriver, `${url}?Encrypt=True&TrustServerCertificate=True`).options).toMatchObject({
+      encrypt: true,
+      trustServerCertificate: true,
+    });
+    expect(mapOptions(MsSqlDriver, `${url}?encrypt=true`, { options: { encrypt: false } }).options).toMatchObject({
+      encrypt: false,
+    });
+    expect(() => mapOptions(MsSqlDriver, `${url}?encrypt=yes`)).toThrow(/Invalid value 'yes' .* `encrypt` parameter/);
+    expect(() => mapOptions(MsSqlDriver, `${url}?trustServerCertificate=strict`)).toThrow(
+      /Invalid value 'strict' .* `trustServerCertificate` parameter/,
+    );
   });
 });
