@@ -39,6 +39,9 @@ jobs:
           git config --global user.email "banan23@gmail.com"
 
       - name: Build docs
+        env:
+          # unauthenticated release fetches get rate limited on shared runner IPs
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd docs
           yarn
