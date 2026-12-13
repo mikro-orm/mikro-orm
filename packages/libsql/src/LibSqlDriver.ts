@@ -5,6 +5,9 @@ import { LibSqlMikroORM } from './LibSqlMikroORM.js';
 
 /** Database driver for libSQL (Turso). */
 export class LibSqlDriver extends AbstractSqlDriver<LibSqlConnection> {
+  /** @internal drivers shipped with MikroORM mark themselves, queries of other subclasses are never compiled */
+  static readonly compilesQueries = true;
+
   constructor(config: Configuration) {
     super(config, new SqlitePlatform(), LibSqlConnection, ['kysely', 'libsql']);
   }
