@@ -4,7 +4,7 @@ import {
   MsSqlKnexDialect,
   Utils,
 } from '@mikro-orm/knex';
-import type { Dictionary } from '@mikro-orm/core';
+import { type Dictionary, ValidationError } from '@mikro-orm/core';
 
 export class MsSqlConnection extends AbstractSqlConnection {
 
@@ -34,6 +34,28 @@ export class MsSqlConnection extends AbstractSqlConnection {
       overrides.options.instanceName = name.join('\\');
       delete config.host;
       delete config.port;
+    }
+
+    // `clientUrl` is split into separate options, so the TLS params from its query string need to be mapped too
+    const params = new URL(this.options.clientUrl ?? this.config.getClientUrl()).searchParams;
+
+    for (const [key, value] of params) {
+      const option = (['encrypt', 'trustServerCertificate'] as const).find(o => o.toLowerCase() === key.toLowerCase());
+
+      if (!option) {
+        continue;
+      }
+
+      const allowed = option === 'encrypt' ? ['true', 'false', 'strict'] : ['true', 'false'];
+      const normalized = value.toLowerCase();
+
+      if (!allowed.includes(normalized)) {
+        throw new ValidationError(`Invalid value '${value}' for the \`${option}\` parameter in \`clientUrl\`, use one of ${allowed.join(', ')}.`);
+      }
+
+      // knex reads `encrypt` from the connection config, the rest needs to be in the tedious `options`
+      const target = option === 'encrypt' ? overrides : overrides.options;
+      target[option] = normalized === 'strict' ? normalized : normalized === 'true';
     }
 
     Utils.mergeConfig(config, overrides);
