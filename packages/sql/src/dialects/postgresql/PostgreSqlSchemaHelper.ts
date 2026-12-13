@@ -1715,14 +1715,16 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       }
     }
 
-    // the identity has to go before the column alters, as an identity column cannot get a default
-    for (const { column, fromColumn } of Object.values(tableDiff.changedColumns)) {
-      if (this.isIdentity(fromColumn) && !this.isIdentity(column)) {
+    // an identity change swaps the value generator in place, the new one is added in `getPostAlterTable`
+    for (const { column, fromColumn } of Object.values(tableDiff.changedColumns).filter(diff =>
+      this.isIdentityChange(diff),
+    )) {
+      if (this.isIdentity(fromColumn)) {
         ret.push(`alter table ${quotedName} alter column ${this.quote(column.name)} drop identity`);
-
-        if (column.nullable) {
-          ret.push(`alter table ${quotedName} alter column ${this.quote(column.name)} drop not null`);
-        }
+      } else if (fromColumn.autoincrement) {
+        const seqName = this.platform.getIndexName(tableName, [column.name], 'sequence');
+        ret.push(`alter table ${quotedName} alter column ${this.quote(column.name)} drop default`);
+        ret.push(`drop sequence if exists ${this.quote(name.slice(0, -tableName.length) + seqName)}`);
       }
     }
 
@@ -1770,12 +1772,16 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       }
     }
 
-    for (const { column, fromColumn, changedProperties } of Object.values(tableDiff.changedColumns)) {
-      if (this.isIdentity(column)) {
-        if (changedProperties.has('generated')) {
-          ret.push(...this.getAlterColumnIdentity(tableName, fromColumn, column, schemaName));
-        }
-      } else if (changedProperties.has('autoincrement') || this.isIdentity(fromColumn)) {
+    for (const diff of Object.values(tableDiff.changedColumns)) {
+      const column = diff.column;
+      const col = this.quote(column.name);
+
+      if (this.isIdentityChange(diff) && this.isIdentity(column)) {
+        const generated = (column.generated!.startsWith('by default') ? '' : 'always as ') + column.generated;
+        const seq = `pg_get_serial_sequence(${this.platform.quoteValue(quotedName)}, ${this.platform.quoteValue(column.name)})`;
+        ret.push(`alter table ${quotedName} alter column ${col} add generated ${generated}`);
+        ret.push(`select setval(${seq}, (select max(${col}) from ${quotedName}))`);
+      } else if (this.isIdentityChange(diff) || diff.changedProperties.has('autoincrement')) {
         ret.push(...this.getAlterColumnAutoincrement(tableName, column, schemaName));
       }
     }
@@ -1787,41 +1793,10 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
     return /^(by default as )?identity\b/i.test(column.generated ?? '');
   }
 
-  /** Alters the identity in place, as recreating the column would renumber the existing values. */
-  private getAlterColumnIdentity(tableName: string, from: Column, to: Column, schemaName?: string): string[] {
-    /* v8 ignore next */
-    const name =
-      (schemaName && schemaName !== this.platform.getDefaultSchemaName() ? schemaName + '.' : '') + tableName;
-    const alter = `alter table ${this.quote(name)} alter column ${this.quote(to.name)}`;
-
-    const [, byDefault, , options = ''] = /^(by default as )?identity(\s*(\(.*\)))?$/is.exec(to.generated!)!;
-    const generated = byDefault ? 'by default' : 'always';
-
-    if (this.isIdentity(from)) {
-      const increment = /increment by (-?\d+)/i.exec(options)?.[1] ?? '1';
-      const start = /start with (-?\d+)/i.exec(options)?.[1] ?? (increment.startsWith('-') ? '-1' : '1');
-      return [`${alter} set generated ${generated} set start with ${start} set increment by ${increment}`];
-    }
-
-    const ret: string[] = [];
-    const seq = `pg_get_serial_sequence(${this.platform.quoteValue(this.quote(name))}, ${this.platform.quoteValue(to.name)})`;
-
-    if (from.autoincrement) {
-      const seqName = this.platform.getIndexName(tableName, [to.name], 'sequence');
-      const dropByName = this.platform.quoteValue(`drop sequence if exists ${this.quote(seqName)}`);
-      ret.push(`${alter} drop default`);
-      // the owned sequence is looked up, as its name or schema may differ (e.g. after a table rename)
-      ret.push(`do $$ begin execute coalesce('drop sequence ' || ${seq}, ${dropByName}); end $$`);
-    }
-
-    if (from.nullable) {
-      ret.push(`${alter} set not null`);
-    }
-
-    ret.push(`${alter} add generated ${generated} as identity${options && ' ' + options}`);
-    ret.push(`select setval(${seq}, (select max(${this.quote(to.name)}) from ${this.quote(name)}))`);
-
-    return ret;
+  private isIdentityChange(diff: TableDifference['changedColumns'][string]): boolean {
+    return (
+      diff.changedProperties.has('generated') && (this.isIdentity(diff.fromColumn) || this.isIdentity(diff.column))
+    );
   }
 
   private getAlterColumnAutoincrement(tableName: string, column: Column, schemaName?: string): string[] {
