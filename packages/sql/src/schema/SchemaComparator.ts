@@ -558,7 +558,12 @@ export class SchemaComparator {
         continue;
       }
 
-      if (changedProperties.size === 1 && changedProperties.has('generated')) {
+      // identity columns can be altered in place, recreating them would renumber the existing values
+      const identityOnly = [column, toTable.getColumn(column.name)!].every(
+        c => !c.generated || /^(by default as )?identity\b/i.test(c.generated),
+      );
+
+      if (changedProperties.size === 1 && changedProperties.has('generated') && !identityOnly) {
         tableDifferences.addedColumns[column.name] = toTable.getColumn(column.name)!;
         tableDifferences.removedColumns[column.name] = column;
         changes++;
