@@ -247,6 +247,88 @@ describe('Utils', () => {
         expect(a[0]).toBe(-1);
       });
     });
+
+    test('should preserve Temporal values by reference without stripping internal slots', () => {
+      const tags = [
+        'Temporal.Instant',
+        'Temporal.ZonedDateTime',
+        'Temporal.PlainDate',
+        'Temporal.PlainTime',
+        'Temporal.PlainDateTime',
+        'Temporal.PlainYearMonth',
+        'Temporal.PlainMonthDay',
+        'Temporal.Duration',
+      ] as const;
+
+      class FakeTemporal {
+        #value: string;
+        #tag: string;
+
+        constructor(tag: string, value: string) {
+          this.#tag = tag;
+          this.#value = value;
+        }
+
+        get [Symbol.toStringTag](): string {
+          return this.#tag;
+        }
+
+        toString(): string {
+          return this.#value;
+        }
+      }
+
+      for (const tag of tags) {
+        const val = new FakeTemporal(tag, `${tag}:val`);
+        const copiedTop = Utils.copy(val);
+        expect(copiedTop).toBe(val);
+        expect(copiedTop.toString()).toBe(`${tag}:val`);
+
+        const container = {
+          nested: val,
+          arr: [val],
+          map: new Map([[val, val]]),
+          set: new Set([val]),
+        };
+        const copied = Utils.copy(container);
+        expect(copied).not.toBe(container);
+        expect(copied.nested).toBe(val);
+        expect(copied.arr[0]).toBe(val);
+        expect(copied.map.get(val)).toBe(val);
+        expect([...copied.set][0]).toBe(val);
+      }
+
+      // plain objects with a matching Symbol.toStringTag are still deep-cloned
+      const plain = { [Symbol.toStringTag]: 'Temporal.PlainDate', a: 1 };
+      const plainCopy = Utils.copy(plain);
+      expect(plainCopy === plain).toBe(false);
+      expect(plainCopy.a).toBe(1);
+
+      const nullProto = Object.assign(Object.create(null), { [Symbol.toStringTag]: 'Temporal.PlainDate', a: 1 });
+      const nullProtoCopy = Utils.copy(nullProto);
+      expect(nullProtoCopy === nullProto).toBe(false);
+      expect(nullProtoCopy.a).toBe(1);
+    });
+
+    test.runIf(typeof Temporal !== 'undefined')('should preserve native Temporal instances', () => {
+      const values = [
+        Temporal.Instant.from('2026-12-27T00:00:00Z'),
+        Temporal.ZonedDateTime.from('2026-12-27T00:00:00[UTC]'),
+        Temporal.PlainDate.from('2026-12-27'),
+        Temporal.PlainTime.from('12:34:56'),
+        Temporal.PlainDateTime.from('2026-12-27T12:34:56'),
+        Temporal.PlainYearMonth.from('2026-12'),
+        Temporal.PlainMonthDay.from('12-27'),
+        Temporal.Duration.from({ hours: 1 }),
+      ];
+
+      for (const val of values) {
+        expect(Utils.copy(val)).toBe(val);
+        const nested = Utils.copy({ val }, false);
+        expect(nested.val).toBe(val);
+        expect(nested.val.toString()).toBe(val.toString());
+      }
+    });
   });
 
   test('getConstructorParams', () => {

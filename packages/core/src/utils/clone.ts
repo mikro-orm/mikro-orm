@@ -27,6 +27,17 @@ function getPropertyDescriptor<T>(obj: T, prop: keyof T): PropertyDescriptor | n
 
 const TypedArray = Object.getPrototypeOf(Uint8Array);
 
+const TEMPORAL_TAGS = new Set([
+  'Temporal.Instant',
+  'Temporal.ZonedDateTime',
+  'Temporal.PlainDate',
+  'Temporal.PlainTime',
+  'Temporal.PlainDateTime',
+  'Temporal.PlainYearMonth',
+  'Temporal.PlainMonthDay',
+  'Temporal.Duration',
+]);
+
 export function clone<T>(parent: T, respectCustomCloneMethod = true): T {
   // perf: snapshots clone every scalar, skip the cycle map for primitives
   if (parent === null || typeof parent !== 'object') {
@@ -107,6 +118,17 @@ export function clone<T>(parent: T, respectCustomCloneMethod = true): T {
       child = new (parent as any).constructor(parent.message);
     } else {
       proto = Object.getPrototypeOf(parent);
+
+      // Temporal values are immutable and store state in internal slots, so
+      // `Object.create(proto)` would yield an unusable shell — keep them by reference
+      if (proto !== Object.prototype && proto !== null) {
+        const tag = parent[Symbol.toStringTag];
+
+        if (typeof tag === 'string' && TEMPORAL_TAGS.has(tag)) {
+          return parent;
+        }
+      }
+
       child = Object.create(proto);
     }
 
