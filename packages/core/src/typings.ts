@@ -469,11 +469,23 @@ export type FilterItemValue<T> = T | ExpandScalar<T> | Primary<T> | Raw;
 /** A complete filter value: an operator map, a single value, an array of values, or null. */
 export type FilterValue<T> = OperatorMap<FilterItemValue<T>> | FilterItemValue<T> | FilterItemValue<T>[] | null;
 
-type FilterObjectProp<T, K extends PropertyKey> = K extends keyof MergeUnion<T>
-  ? MergeUnion<T>[K]
-  : K extends keyof T
-    ? T[K]
-    : never;
+// Both maps only visit EntityKey<T>, so common union keys can use T[K] directly.
+// Defer expansion without distributing unions. Keep the operator and array forms
+// visible so generic ObjectQuery filters remain comparable.
+type FilterItem<Prop> = [Prop] extends [infer Value] ? FilterItemValue<ExpandProperty<Value>> : never;
+
+// Only object constituents can add nested filters. In particular, expanding an
+// unresolved value as {} would widen the contextual type for raw() and sql.
+type FilterCondition<Prop> =
+  | OperatorMap<FilterItem<Prop>>
+  | FilterItem<Prop>
+  | FilterItem<Prop>[]
+  | null
+  | ([Prop] extends [infer Value]
+      ? [Extract<Value, object>] extends [never]
+        ? never
+        : ExpandQuery<ExpandProperty<Value>> | ExpandQueryMerged<ExpandProperty<Value>> | ArrayFilter<Value>
+      : never);
 
 // Non-distributing ExpandQuery that merges union types - used alongside regular ExpandQuery to accept both forms
 type ExpandQueryMerged<T> = [T] extends [object]
@@ -501,12 +513,7 @@ type ArrayFilter<T> = T extends readonly (infer E)[]
 
 /** Object form of a filter query, mapping entity keys to their filter conditions. */
 export type FilterObject<T> = {
-  -readonly [K in EntityKey<T>]?:
-    | ExpandQuery<ExpandProperty<FilterObjectProp<T, K>>>
-    | ExpandQueryMerged<ExpandProperty<FilterObjectProp<T, K>>>
-    | FilterValue<ExpandProperty<FilterObjectProp<T, K>>>
-    | ArrayFilter<FilterObjectProp<T, K>>
-    | null;
+  -readonly [K in EntityKey<T>]?: FilterCondition<T[K]>;
 };
 
 /** Recursively expands a type into its `FilterQuery` form for nested object filtering. */
@@ -538,12 +545,7 @@ export type IndexFilterQuery<T, Using extends string> = [Using] extends [never]
   : string extends Using
     ? FilterQuery<T>
     : | (OperatorMap<T> & {
-          -readonly [K in Extract<EntityKey<T>, IndexColumns<T, Using>>]?:
-            | ExpandQuery<ExpandProperty<FilterObjectProp<T, K>>>
-            | ExpandQueryMerged<ExpandProperty<FilterObjectProp<T, K>>>
-            | FilterValue<ExpandProperty<FilterObjectProp<T, K>>>
-            | ArrayFilter<FilterObjectProp<T, K>>
-            | null;
+          -readonly [K in Extract<EntityKey<T>, IndexColumns<T, Using>>]?: FilterCondition<T[K]>;
         })
       | NonNullable<ExpandScalar<Primary<T>>>
       | IndexFilterQuery<T, Using>[];
