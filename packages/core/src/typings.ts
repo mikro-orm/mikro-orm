@@ -2700,10 +2700,20 @@ export type FromEntityType<T> = T extends LoadedEntityType<infer U> ? U : T;
 /** Extracts the fields hint (`F`) from a `Loaded`/`Selected` type, or returns `'*'` (all fields) for unwrapped entities. */
 export type ExtractFieldsHint<T> = T extends { [__fieldsHint]?: (hint: infer F extends string) => void } ? F : '*';
 
+// LoadedInternal has no exclusions in this branch and its hints are strings.
+// Compute eligible keys once per entity and hint, skipping broad or absent hints.
+type LoadedKeys<T, Hints extends string> = [Hints] extends [never]
+  ? never
+  : string extends Hints
+    ? never
+    : '*' extends Hints
+      ? keyof T
+      : Prefix<T, Hints> | PrimaryProperty<T>;
+
 type LoadedInternal<T, L extends string = never, F extends string = '*', E extends string = never> = [F] extends ['*']
   ? IsNever<E> extends true
     ? T & {
-        [K in keyof T as IsPrefixed<T, K, ExpandHint<T, L>>]:
+        [K in keyof T as K extends symbol ? never : K extends LoadedKeys<T, ExpandHint<T, L>> ? K : never]:
           | LoadedProp<NonNullable<T[K]>, Suffix<K, L>, Suffix<K, F>, Suffix<K, E>>
           | AddOptional<T[K]>;
       }
