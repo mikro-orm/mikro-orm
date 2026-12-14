@@ -640,7 +640,8 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       pg_catalog.col_description(pgc.oid, cols.ordinal_position::int) column_comment,
       coll.collname as collation_name
       from information_schema.columns cols
-      join pg_class pgc on cols.table_name = pgc.relname
+      join pg_namespace pgn on pgn.nspname = cols.table_schema
+      join pg_class pgc on pgc.relnamespace = pgn.oid and cols.table_name = pgc.relname
       join pg_attribute pga on pgc.oid = pga.attrelid and cols.column_name = pga.attname
       left join pg_collation coll on pga.attcollation = coll.oid and coll.collname <> 'default'
       where (${[...tablesBySchemas.entries()].map(([schema, tables]) => `(table_schema = ${this.platform.quoteValue(schema)} and table_name in (${tables.map(t => this.platform.quoteValue(t.table_name)).join(',')}))`).join(' or ')})
