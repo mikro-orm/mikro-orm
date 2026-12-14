@@ -34,8 +34,8 @@ export const BaseSchema = defineEntity({
   class: BaseEntity,
   properties: {
     id: p.integer().primary(),
-    createdAt: p.datetime({ defaultRaw: 'current_timestamp' }),
-    updatedAt: p.datetime({ defaultRaw: 'current_timestamp', onUpdate: () => new Date() }),
+    createdAt: p.datetime().defaultRaw('current_timestamp'),
+    updatedAt: p.datetime().defaultRaw('current_timestamp').onUpdate(() => new Date()),
   },
 });
 ```
@@ -45,7 +45,7 @@ export const BaseSchema = defineEntity({
 ```ts
 // lib/user.entity.ts
 import { defineEntity, p } from '@mikro-orm/sqlite';
-import { BaseEntity, BaseProperties } from './base.entity';
+import { BaseEntity } from './base.entity';
 import { UserRepository } from './user.repository';
 
 export class User extends BaseEntity {
@@ -76,8 +76,8 @@ export const UserSchema = defineEntity({
   constructorParams: ['fullName', 'email', 'password'],
   properties: {
     fullName: p.string(),
-    email: p.string({ unique: true }),
-    password: p.string({ hidden: true, lazy: true }),
+    email: p.string().unique(),
+    password: p.string().hidden().lazy(),
     bio: p.text().nullable(),
   },
   hooks: {
@@ -184,7 +184,7 @@ Use a singleton pattern with request context isolation:
 
 ```ts
 // lib/db.ts
-import { MikroORM, RequestContext } from '@mikro-orm/sqlite';
+import { EntityManager, MikroORM, Options, RequestContext } from '@mikro-orm/sqlite';
 import config from '../mikro-orm.config';
 
 export interface Services {
