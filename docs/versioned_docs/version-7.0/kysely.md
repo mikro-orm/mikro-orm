@@ -76,7 +76,7 @@ The plugin translates entity names to table names and property names to column n
 When you define entities using `defineEntity`, `getKysely()` automatically infers the full database type from entity metadata — table names, column types, nullability, and relations are all derived from your property definitions:
 
 ```ts
-import { MikroORM, defineEntity, p } from '@mikro-orm/core';
+import { MikroORM, defineEntity, p } from '@mikro-orm/sqlite';
 
 const User = defineEntity({
   name: 'User',
