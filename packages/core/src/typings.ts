@@ -2507,7 +2507,8 @@ type ExtractStringKeys<T> = { [K in keyof T]-?: CleanKeys<T, K> }[keyof T] & {};
 type StringKeys<T, E extends string = never> = T extends object
   ? ExtractStringKeys<ExtractTypeWithLazyRef<T>> | E
   : never;
-type GetStringKey<T, K extends StringKeys<T, string>, E extends string> = K extends keyof T
+// AutoPath already validates each segment against StringKeys before looking it up.
+type GetStringKey<T, K extends string, E extends string> = K extends keyof T
   ? ExtractTypeWithLazyRef<T[K]>
   : K extends E
     ? keyof T
@@ -2539,12 +2540,8 @@ export type AutoPath<
             ? `${A}.${AutoPath<NonNullable<GetStringKey<O, A, E>>, B, E, Prev[D]>}`
             : never
           : P extends StringKeys<O, E>
-            ? | (NonNullable<GetStringKey<O, P & StringKeys<O, E>, E>> extends unknown
-                  ? Exclude<P, `${string}.`>
-                  : never)
-              | (StringKeys<NonNullable<GetStringKey<O, P & StringKeys<O, E>, E>>, E> extends never
-                  ? never
-                  : `${P & string}.`)
+            ? | (NonNullable<GetStringKey<O, P & string, E>> extends unknown ? Exclude<P, `${string}.`> : never)
+              | (StringKeys<NonNullable<GetStringKey<O, P & string, E>>, E> extends never ? never : `${P & string}.`)
             : StringKeys<O, E> | `${RelationKeys<O>}:ref`
         : never
       : never;
