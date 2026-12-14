@@ -1950,7 +1950,7 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       join pg_class as i on i.oid = idx.indexrelid
       join pg_namespace as ns on i.relnamespace = ns.oid
       join pg_am as am on am.oid = i.relam
-      left join pg_constraint as c on c.conname = i.relname
+      left join pg_constraint as c on c.conname = i.relname and c.conrelid = idx.indrelid
       where indrelid in (${tables.map(t => `${this.platform.quoteValue(this.platform.quoteQualifiedName(t.table_name, t.schema_name))}::regclass`).join(', ')})
         and (c.contype is null or c.contype <> 'x')
       order by relname`;
