@@ -64,19 +64,19 @@ function useFilter<T>(_filter: FilterQuery<T>): void {}
 
 bench('FilterQuery<Tag> - simple entity', () => {
   useFilter<Tag>({ name: 'test' });
-}).types([460, 'instantiations']);
+}).types([359, 'instantiations']);
 
 bench('FilterQuery<Publisher> - entity with collection', () => {
   useFilter<Publisher>({ name: 'test' });
-}).types([487, 'instantiations']);
+}).types([386, 'instantiations']);
 
 bench('FilterQuery<Book> - entity with relations', () => {
   useFilter<Book>({ title: 'test' });
-}).types([519, 'instantiations']);
+}).types([418, 'instantiations']);
 
 bench('FilterQuery<Author> - complex entity', () => {
   useFilter<Author>({ name: 'test' });
-}).types([550, 'instantiations']);
+}).types([449, 'instantiations']);
 
 // ============================================
 // Nested query benchmarks
@@ -103,14 +103,14 @@ function useFilterObject<T>(_filter: FilterObject<T>): void {}
 
 bench('FilterObject<Author> - direct', () => {
   useFilterObject<Author>({ name: 'test' });
-}).types([468, 'instantiations']);
+}).types([367, 'instantiations']);
 
 // eslint-disable-next-line
 function useExpandQuery<T>(_filter: ExpandQuery<T>): void {}
 
 bench('ExpandQuery<Author> - direct', () => {
   useExpandQuery<Author>({ name: 'test' });
-}).types([620, 'instantiations']);
+}).types([519, 'instantiations']);
 
 // ============================================
 // EntityKey benchmarks

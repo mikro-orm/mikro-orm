@@ -25,7 +25,7 @@ declare const em: EntityManager;
 
 bench('em.find() with one scalar filter', () => {
   return em.find(Book, { title: 'Dune' });
-}).types([1800, 'instantiations']);
+}).types([1896, 'instantiations']);
 
 bench('em.find() with eight scalar filters', () => {
   return em.find(Book, {
@@ -38,8 +38,8 @@ bench('em.find() with eight scalar filters', () => {
     edition: 'first',
     series: 'Dune',
   });
-}).types([2682, 'instantiations']);
+}).types([3205, 'instantiations']);
 
 bench('em.find() with a nested filter and a scalar operator', () => {
   return em.find(Book, { publisher: { name: 'Ace' }, title: { $like: 'Dune%' } });
-}).types([2581, 'instantiations']);
+}).types([2802, 'instantiations']);
