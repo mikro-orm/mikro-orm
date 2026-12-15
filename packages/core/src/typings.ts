@@ -792,32 +792,27 @@ type IsOptional<T, K extends keyof T, I> = T[K] extends CollectionShape
 type RequiredKeys<T, K extends keyof T, I> = IsOptional<T, K, I> extends false ? CleanKeys<T, K> : never;
 type OptionalKeys<T, K extends keyof T, I> = IsOptional<T, K, I> extends false ? never : CleanKeys<T, K>;
 
-// RestoreOptUnknown includes Prop, so only expand the other forms once the
-// property is known. Keep null and raw SQL visible for generic assignments.
-type WriteProperty<Prop, Convert extends boolean> =
-  | Prop
-  | (Convert extends boolean ? Raw | null : never)
-  | ([Prop] extends [infer Value]
-      ? unknown extends Value
-        ? never
-        : RestoreOptUnknown<Value> | EntityDataItem<Value & {}, Convert>
-      : never);
+// Deferred until the property type is known. Keep the outer unions below inlined, TS errors would print their alias instead.
+type WriteForms<Prop, Convert extends boolean> = [Prop] extends [infer Value]
+  ? unknown extends Value
+    ? never
+    : RestoreOptUnknown<Value> | EntityDataItem<Value & {}, Convert>
+  : never;
 
-type CreateProperty<Prop, Owner, Convert extends boolean> =
-  | Prop
-  | ([Prop] extends [infer Value]
-      ? unknown extends Value
-        ? never
-        : | RestoreOptUnknown<Value>
-          | RequiredEntityDataProp<Value, Owner, Convert>
-          | Primary<Value>
-          | PolymorphicPrimary<Value>
-          | Raw
-      : never);
+type CreateForms<Prop, Owner, Convert extends boolean> = [Prop] extends [infer Value]
+  ? unknown extends Value
+    ? never
+    : | RestoreOptUnknown<Value>
+      | RequiredEntityDataProp<Value, Owner, Convert>
+      | Primary<Value>
+      | PolymorphicPrimary<Value>
+      | Raw
+  : never;
 
 /** Data shape for creating or updating entities. All properties are optional. Used in `em.create()` and `em.assign()`. */
 export type EntityData<T, C extends boolean = false> = {
-  [K in EntityKey<T>]?: WriteProperty<T[K], C>;
+  // `null` and raw SQL stay visible for generic assignments
+  [K in EntityKey<T>]?: T[K] | (C extends boolean ? Raw | null : never) | WriteForms<T[K], C>;
 };
 
 /**
@@ -826,9 +821,9 @@ export type EntityData<T, C extends boolean = false> = {
  * `I` excludes additional types from being required (used for inverse side of relations).
  */
 export type RequiredEntityData<T, I = never, C extends boolean = false> = {
-  [K in keyof T as RequiredKeys<T, K, I>]: CreateProperty<T[K], T, C>;
+  [K in keyof T as RequiredKeys<T, K, I>]: T[K] | CreateForms<T[K], T, C>;
 } & {
-  [K in keyof T as OptionalKeys<T, K, I>]?: CreateProperty<T[K], T, C> | null;
+  [K in keyof T as OptionalKeys<T, K, I>]?: T[K] | CreateForms<T[K], T, C> | null;
 };
 /** `EntityData<T>` extended with an index signature, allowing arbitrary additional properties. */
 export type EntityDictionary<T> = EntityData<T> & Record<any, any>;

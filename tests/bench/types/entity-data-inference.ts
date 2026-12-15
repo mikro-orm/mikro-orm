@@ -32,7 +32,7 @@ bench('em.create() with scalar fields and a relation id', () => {
     price: 12,
     published: new Date(),
   });
-}).types([3824, 'instantiations']);
+}).types([3730, 'instantiations']);
 
 bench('em.create() with a nested entity', () => {
   return em.create(Book, {
@@ -43,8 +43,8 @@ bench('em.create() with a nested entity', () => {
     price: 12,
     published: new Date(),
   });
-}).types([4118, 'instantiations']);
+}).types([4015, 'instantiations']);
 
 bench('em.assign() with scalar fields and a relation id', () => {
   return em.assign(book, { price: 12, inStock: true, author: 1, title: 'Dune' });
-}).types([3747, 'instantiations']);
+}).types([3668, 'instantiations']);
