@@ -297,6 +297,15 @@ export function getWhereCondition<T extends object>(
 
   validateWhereCondition(meta, platform, where);
 
+  // mongo would apply such keys as update operators, regardless of the `onConflict*` options
+  if (!platform.usesPivotTable()) {
+    const operator = Object.keys(data).find(key => key.startsWith('$') && !(key in meta.properties));
+
+    if (operator) {
+      throw ValidationError.cannotUseOperatorsInUpsertData(meta.class, operator);
+    }
+  }
+
   return { where, propIndex };
 }
 
