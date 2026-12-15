@@ -58,6 +58,7 @@ describe('ssl params in clientUrl', () => {
     expect(mapOptions(MsSqlDriver, url).options).toMatchObject({ encrypt: false });
     expect(mapOptions(MsSqlDriver, url).options).not.toHaveProperty('trustServerCertificate');
     expect(mapOptions(MsSqlDriver, `${url}?encrypt=true`).options).toMatchObject({ encrypt: true });
+    expect(mapOptions(MsSqlDriver, `${url}?schema=foo&encrypt=true`).options).toMatchObject({ encrypt: true });
     expect(mapOptions(MsSqlDriver, `${url}?encrypt=strict`).options).toMatchObject({ encrypt: 'strict' });
     expect(mapOptions(MsSqlDriver, `${url}?Encrypt=True&TrustServerCertificate=True`).options).toMatchObject({
       encrypt: true,
