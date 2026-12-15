@@ -116,9 +116,6 @@ export class ObjectCriteriaNode<T extends object> extends CriteriaNode<T> {
 
           // compiled lazily, so filters can still be applied to its joins, except inside a filter (those could cycle)
           if (!options?.filter) {
-            // join paths are keyed by class name (see CriteriaNode.getPath), not the schema name,
-            // so this must use Utils.className(parentMeta.class) — e.g. defineEntity({ name: 'author' })
-            // with setClass(Author) registers the join as `Author.books`, not `author.books` (GH #8933)
             sub.scheduleFilterCheck(`${Utils.className(parentMeta.class)}.${this.key as string}`);
             qb.scheduleSubQueryFilterCheck(sub, ownerAlias);
           }

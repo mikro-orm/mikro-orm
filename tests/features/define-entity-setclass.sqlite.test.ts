@@ -189,9 +189,6 @@ describe('defineEntity with setClass (SQLite)', () => {
   });
 
   test('collection operator query works when schema name differs from class name (GH #8933)', async () => {
-    // Regression: the collection-operator subquery scheduled its filter check under the schema
-    // name (`author.books`), while joins are keyed by class name (`Author.books`), so
-    // `getJoinForPath` returned undefined and `applyJoinedFilters` threw reading `.type`.
     const LowerAuthorSchema = defineEntity({
       name: 'author',
       properties: {
