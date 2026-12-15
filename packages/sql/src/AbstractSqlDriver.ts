@@ -699,9 +699,7 @@ export abstract class AbstractSqlDriver<
         !ref &&
         [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind)
       ) {
-        const basePath = parentJoinPath
-          ? `${parentJoinPath}.${prop.name}`
-          : `${Utils.className(meta.class)}.${prop.name}`;
+        const basePath = `${parentJoinPath ?? Utils.className(meta.class)}.${prop.name}`;
         const pathPrefix = !parentJoinPath ? '[populate]' : '';
         let matched = false;
 
@@ -758,7 +756,7 @@ export abstract class AbstractSqlDriver<
 
       const pivotRefJoin = prop.kind === ReferenceKind.MANY_TO_MANY && ref && !hint.filter;
       const meta2 = prop.targetMeta as EntityMetadata<T>;
-      let path = parentJoinPath ? `${parentJoinPath}.${prop.name}` : `${Utils.className(meta.class)}.${prop.name}`;
+      let path = `${parentJoinPath ?? Utils.className(meta.class)}.${prop.name}`;
 
       if (!parentJoinPath) {
         path = '[populate]' + path;
@@ -2783,9 +2781,7 @@ export abstract class AbstractSqlDriver<
         (!ref || hint.filter) &&
         [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind)
       ) {
-        const basePath = options.parentJoinPath
-          ? `${options.parentJoinPath}.${prop.name}`
-          : `${Utils.className(meta.class)}.${prop.name}`;
+        const basePath = `${options.parentJoinPath ?? Utils.className(meta.class)}.${prop.name}`;
         const pathPrefix =
           !options.parentJoinPath && populateWhereAll && !basePath.startsWith('[populate]') ? '[populate]' : '';
 
@@ -2850,9 +2846,7 @@ export abstract class AbstractSqlDriver<
       const pivotRefJoin = prop.kind === ReferenceKind.MANY_TO_MANY && ref && !hint.filter;
       const tableAlias = qb.getNextAlias(prop.name);
       const field = `${options.parentTableAlias}.${prop.name}`;
-      let path = options.parentJoinPath
-        ? `${options.parentJoinPath}.${prop.name}`
-        : `${Utils.className(meta.class)}.${prop.name}`;
+      let path = `${options.parentJoinPath ?? Utils.className(meta.class)}.${prop.name}`;
 
       if (!options.parentJoinPath && populateWhereAll && !hint.filter && !path.startsWith('[populate]')) {
         path = '[populate]' + path;

@@ -4519,11 +4519,8 @@ export class QueryBuilder<
   }
 
   protected normalizeJoinPath(join: JoinOptions, meta: EntityMetadata): string {
-    return (
-      join.path
-        ?.replace(/\[populate]|\[pivot]|:ref/g, '')
-        .replace(new RegExp(`^${Utils.className(meta.class)}.`), '') ?? ''
-    );
+    const root = new RegExp(`^${Utils.className(meta.class)}.`);
+    return join.path?.replace(/\[populate]|\[pivot]|:ref/g, '').replace(root, '') ?? '';
   }
 
   /**
