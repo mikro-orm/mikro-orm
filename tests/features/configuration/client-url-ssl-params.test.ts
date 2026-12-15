@@ -2,6 +2,7 @@ import { Configuration } from '@mikro-orm/core';
 import { MySqlDriver } from '@mikro-orm/mysql';
 import { MariaDbDriver } from '@mikro-orm/mariadb';
 import { PostgreSqlDriver } from '@mikro-orm/postgresql';
+import { MsSqlDriver } from '@mikro-orm/mssql';
 
 function getConnectionOptions(driver: any, clientUrl: string, extra = {}) {
   const config = new Configuration({ driver, clientUrl, logger: jest.fn(), ...extra } as any, false);
@@ -55,6 +56,23 @@ describe('ssl params in clientUrl', () => {
     });
     expect(() => getConnectionOptions(driver, `${url}?sslmode=require`)).toThrow(/`sslmode` parameter .* is not supported/);
     expect(() => getConnectionOptions(driver, `${url}?ssl-mode=REQUIRED`)).toThrow(/`ssl-mode` parameter .* is not supported/);
+  });
+
+  test('mssql maps the encrypt and trustServerCertificate params to the connection options', () => {
+    const url = 'mssql://user:secret@127.0.0.1:1433/db_name';
+    expect(getConnectionOptions(MsSqlDriver, url)).not.toHaveProperty('encrypt');
+    expect(getConnectionOptions(MsSqlDriver, url).options).not.toHaveProperty('trustServerCertificate');
+    expect(getConnectionOptions(MsSqlDriver, `${url}?encrypt=true`).encrypt).toBe(true);
+    expect(getConnectionOptions(MsSqlDriver, `${url}?encrypt=false`).encrypt).toBe(false);
+    expect(getConnectionOptions(MsSqlDriver, `${url}?schema=foo&encrypt=true`).encrypt).toBe(true);
+    expect(getConnectionOptions(MsSqlDriver, `${url}?encrypt=strict`).encrypt).toBe('strict');
+    expect(getConnectionOptions(MsSqlDriver, `${url}?Encrypt=True&TrustServerCertificate=True`)).toMatchObject({
+      encrypt: true,
+      options: { trustServerCertificate: true },
+    });
+    expect(getConnectionOptions(MsSqlDriver, `${url}?encrypt=true`, { driverOptions: { connection: { encrypt: false } } }).encrypt).toBe(false);
+    expect(() => getConnectionOptions(MsSqlDriver, `${url}?encrypt=yes`)).toThrow(/Invalid value 'yes' .* `encrypt` parameter/);
+    expect(() => getConnectionOptions(MsSqlDriver, `${url}?trustServerCertificate=strict`)).toThrow(/Invalid value 'strict' .* `trustServerCertificate` parameter/);
   });
 
 });
