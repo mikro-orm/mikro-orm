@@ -61,15 +61,15 @@ function validatePath<T, P extends string>(_path: AutoPath<T, P, PopulatePath.AL
 
 bench('AutoPath LINEAR - 1 level', () => {
   validatePath<Person, 'address'>('address');
-}).types([726, 'instantiations']);
+}).types([633, 'instantiations']);
 
 bench('AutoPath LINEAR - 2 levels', () => {
   validatePath<Person, 'address.city'>('address.city');
-}).types([919, 'instantiations']);
+}).types([826, 'instantiations']);
 
 bench('AutoPath LINEAR - 3 levels', () => {
   validatePath<Person, 'address.city.country'>('address.city.country');
-}).types([1078, 'instantiations']);
+}).types([985, 'instantiations']);
 
 // ============================================
 // Loaded with LINEAR entities (Ref only)
@@ -108,15 +108,15 @@ interface TreeNode {
 
 bench('AutoPath SELF-REF - 1 level', () => {
   validatePath<TreeNode, 'parent'>('parent');
-}).types([805, 'instantiations']);
+}).types([712, 'instantiations']);
 
 bench('AutoPath SELF-REF - 2 levels', () => {
   validatePath<TreeNode, 'parent.parent'>('parent.parent');
-}).types([867, 'instantiations']);
+}).types([774, 'instantiations']);
 
 bench('AutoPath SELF-REF - children (Collection)', () => {
   validatePath<TreeNode, 'children'>('children');
-}).types([612, 'instantiations']);
+}).types([519, 'instantiations']);
 
 bench('Loaded SELF-REF - 1 level (Ref)', () => {
   useLoaded<TreeNode, 'parent'>({} as Loaded<TreeNode, 'parent'>);
@@ -151,15 +151,15 @@ interface Department {
 
 bench('AutoPath CIRCULAR - simple', () => {
   validatePath<Employee, 'department'>('department');
-}).types([738, 'instantiations']);
+}).types([645, 'instantiations']);
 
 bench('AutoPath CIRCULAR - 2 levels', () => {
   validatePath<Employee, 'department.manager'>('department.manager');
-}).types([927, 'instantiations']);
+}).types([834, 'instantiations']);
 
 bench('AutoPath CIRCULAR - 3 levels', () => {
   validatePath<Employee, 'department.manager.department'>('department.manager.department');
-}).types([981, 'instantiations']);
+}).types([888, 'instantiations']);
 
 bench('Loaded CIRCULAR - simple (Ref)', () => {
   useLoaded<Employee, 'department'>({} as Loaded<Employee, 'department'>);
@@ -227,11 +227,11 @@ interface WideWithRefs {
 
 bench('AutoPath WIDE - 20 scalar props', () => {
   validatePath<WideSimple, 'f1'>('f1');
-}).types([838, 'instantiations']);
+}).types([745, 'instantiations']);
 
 bench('AutoPath WIDE - 5 refs', () => {
   validatePath<WideWithRefs, 'r1'>('r1');
-}).types([799, 'instantiations']);
+}).types([706, 'instantiations']);
 
 bench('Loaded WIDE - 20 scalar props', () => {
   useLoaded<WideSimple>({} as WideSimple);

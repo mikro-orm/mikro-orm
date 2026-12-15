@@ -59,11 +59,11 @@ function validatePath<T, P extends string>(_path: AutoPath<T, P, PopulatePath.AL
 
 bench('AutoPath LazyRef - single relation', () => {
   validatePath<LRBook, 'author'>('author');
-}).types([789, 'instantiations']);
+}).types([691, 'instantiations']);
 
 bench('AutoPath LazyRef - nested (2 levels)', () => {
   validatePath<LRBook, 'author.books'>('author.books');
-}).types([858, 'instantiations']);
+}).types([760, 'instantiations']);
 
 bench('AutoPath LazyRef - nested (3 levels)', () => {
   validatePath<LRBook, 'author.books.publisher'>('author.books.publisher');
@@ -135,7 +135,7 @@ interface RefTag {
 
 bench('AutoPath Ref (baseline) - nested (2 levels)', () => {
   validatePath<RefBook, 'author.books'>('author.books');
-}).types([868, 'instantiations']);
+}).types([770, 'instantiations']);
 
 bench('Loaded Ref (baseline) - single to-one', () => {
   useLoaded<RefBook, 'author'>({} as Loaded<RefBook, 'author'>);

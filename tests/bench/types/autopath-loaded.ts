@@ -58,11 +58,11 @@ function validatePath<T, P extends string>(_path: AutoPath<T, P, PopulatePath.AL
 
 bench('AutoPath - simple property access', () => {
   validatePath<Author, 'name'>('name');
-}).types([690, 'instantiations']);
+}).types([592, 'instantiations']);
 
 bench('AutoPath - single relation', () => {
   validatePath<Author, 'books'>('books');
-}).types([784, 'instantiations']);
+}).types([686, 'instantiations']);
 
 bench('AutoPath - nested relation (2 levels)', () => {
   validatePath<Author, 'books.publisher'>('books.publisher');
@@ -197,7 +197,7 @@ interface WideEntity {
 
 bench('AutoPath - wide entity (15 properties)', () => {
   validatePath<WideEntity, 'rel1'>('rel1');
-}).types([855, 'instantiations']);
+}).types([757, 'instantiations']);
 
 bench('Loaded - wide entity (15 properties)', () => {
   useLoaded<WideEntity, 'rel1' | 'rel2' | 'rel3'>({} as Loaded<WideEntity, 'rel1' | 'rel2' | 'rel3'>);

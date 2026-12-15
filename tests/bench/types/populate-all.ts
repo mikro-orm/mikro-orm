@@ -71,7 +71,7 @@ bench('AutoPath<Publisher, true> - populate all', () => {
 // Compare with string paths
 bench('AutoPath<Author, "books"> - string path', () => {
   validatePath<Author, 'books'>('books');
-}).types([809, 'instantiations']);
+}).types([711, 'instantiations']);
 
 bench('AutoPath<Author, "books.publisher"> - nested string', () => {
   validatePath<Author, 'books.publisher'>('books.publisher');
