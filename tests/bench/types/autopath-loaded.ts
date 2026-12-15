@@ -89,29 +89,29 @@ function useLoaded<T, L extends string = never>(_entity: Loaded<T, L>): void {}
 
 bench('Loaded - no populate', () => {
   useLoaded<Author>({} as Author);
-}).types([593, 'instantiations']);
+}).types([196, 'instantiations']);
 
 bench('Loaded - single relation', () => {
   useLoaded<Author, 'books'>({} as Loaded<Author, 'books'>);
-}).types([994, 'instantiations']);
+}).types([679, 'instantiations']);
 
 bench('Loaded - nested relation (2 levels)', () => {
   useLoaded<Author, 'books.publisher'>({} as Loaded<Author, 'books.publisher'>);
-}).types([994, 'instantiations']);
+}).types([710, 'instantiations']);
 
 bench('Loaded - nested relation (3 levels)', () => {
   useLoaded<Author, 'books.publisher.books'>({} as Loaded<Author, 'books.publisher.books'>);
-}).types([994, 'instantiations']);
+}).types([709, 'instantiations']);
 
 bench('Loaded - multiple relations', () => {
   useLoaded<Author, 'books' | 'friends' | 'favouriteBook'>({} as Loaded<Author, 'books' | 'friends' | 'favouriteBook'>);
-}).types([1289, 'instantiations']);
+}).types([1008, 'instantiations']);
 
 bench('Loaded - complex nested paths', () => {
   useLoaded<Author, 'books.tags' | 'books.publisher' | 'friends.books'>(
     {} as Loaded<Author, 'books.tags' | 'books.publisher' | 'friends.books'>,
   );
-}).types([1158, 'instantiations']);
+}).types([906, 'instantiations']);
 
 // ============================================
 // Deep hierarchy tests
@@ -169,7 +169,7 @@ bench('Loaded - deep hierarchy (6 levels)', () => {
   useLoaded<DeepRoot, 'level1.level2.level3.level4.level5'>(
     {} as Loaded<DeepRoot, 'level1.level2.level3.level4.level5'>,
   );
-}).types([958, 'instantiations']);
+}).types([725, 'instantiations']);
 
 // ============================================
 // Wide entity (many properties) tests
@@ -201,7 +201,7 @@ bench('AutoPath - wide entity (15 properties)', () => {
 
 bench('Loaded - wide entity (15 properties)', () => {
   useLoaded<WideEntity, 'rel1' | 'rel2' | 'rel3'>({} as Loaded<WideEntity, 'rel1' | 'rel2' | 'rel3'>);
-}).types([1427, 'instantiations']);
+}).types([895, 'instantiations']);
 
 // ============================================
 // Eager props tests
@@ -218,7 +218,7 @@ interface EntityWithEager {
 
 bench('Loaded - with eager props', () => {
   useLoaded<EntityWithEager, 'normalRel'>({} as Loaded<EntityWithEager, 'normalRel'>);
-}).types([1037, 'instantiations']);
+}).types([769, 'instantiations']);
 
 // ============================================
 // Fields selection tests

@@ -38,3 +38,9 @@ test('a wildcard loads all relations without dropping scalar fields', () => {
   expectTypeOf<Result['publisher']>().toHaveProperty('$');
   expectTypeOf<Result['title']>().toEqualTypeOf<string>();
 });
+
+test('a hint loads relations that exist only on some members of a union', () => {
+  type Item = { kind: 'book'; author: Ref<Author> } | { kind: 'magazine'; publisher: Ref<Publisher> };
+  type Magazine = Extract<Loaded<Item, 'publisher'>, { kind: 'magazine' }>;
+  expectTypeOf<Extract<Magazine['publisher'], { $: unknown }>>().not.toBeNever();
+});

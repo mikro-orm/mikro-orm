@@ -104,4 +104,4 @@ bench('em.findOneOrFail() with populate - result passed to Loaded<Author, Hint, 
 bench('em.populate() - result passed to Loaded<Author, Hint>', async () => {
   const populated = await em.populate(plainAuthor, ['books.publisher', 'books.tags', 'favouriteBook', 'friends']);
   takesLoadedAuthor(populated);
-}).types([5102, 'instantiations']);
+}).types([4552, 'instantiations']);

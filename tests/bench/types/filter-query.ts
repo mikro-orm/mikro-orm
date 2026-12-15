@@ -76,7 +76,7 @@ bench('EntityKey<Loaded<Author, "books">>', () => {
   type R = EntityKey<Loaded<Author, 'books'>>;
   const x = {} as R;
   void x;
-}).types([1775, 'instantiations']);
+}).types([1164, 'instantiations']);
 
 // ============================================
 // FilterObject benchmarks
