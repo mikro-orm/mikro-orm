@@ -70,13 +70,13 @@ bench('em.find() return type - no options', () => {
   type R = ReturnType<typeof em.find<Author>>;
   const x = {} as R;
   void x;
-}).types([746, 'instantiations']);
+}).types([821, 'instantiations']);
 
 bench('em.find() return type - with populate', () => {
   type R = ReturnType<typeof em.find<Author, 'books'>>;
   const x = {} as R;
   void x;
-}).types([746, 'instantiations']);
+}).types([875, 'instantiations']);
 
 bench('em.find() return type - with populate and fields', () => {
   type R = ReturnType<typeof em.find<Author, 'books', 'name' | 'email'>>;
@@ -111,13 +111,13 @@ bench('New<Author>', () => {
   type R = New<Author>;
   const x = {} as R;
   void x;
-}).types([594, 'instantiations']);
+}).types([254, 'instantiations']);
 
 bench('New<Author, "books">', () => {
   type R = New<Author, 'books'>;
   const x = {} as R;
   void x;
-}).types([1043, 'instantiations']);
+}).types([718, 'instantiations']);
 
 // ============================================
 // em.populate() - return type computation
@@ -127,7 +127,7 @@ bench('em.populate() return type - plain', () => {
   type R = ReturnType<typeof em.populate<Author>>;
   const x = {} as R;
   void x;
-}).types([156, 'instantiations']);
+}).types([231, 'instantiations']);
 
 // ============================================
 // EntityDTO - used by toObject(), serialize()
@@ -149,13 +149,13 @@ bench('EntityDTO<Loaded<Author, "books">>', () => {
   type R = EntityDTO<Loaded<Author, 'books'>>;
   const x = {} as R;
   void x;
-}).types([3668, 'instantiations']);
+}).types([2169, 'instantiations']);
 
 bench('EntityDTO<Loaded<Author, "books.publisher">>', () => {
   type R = EntityDTO<Loaded<Author, 'books.publisher'>>;
   const x = {} as R;
   void x;
-}).types([3668, 'instantiations']);
+}).types([2200, 'instantiations']);
 
 // ============================================
 // FilterQuery - used in where clauses
@@ -177,7 +177,7 @@ bench('FilterQuery<Loaded<Author, "books">>', () => {
   type R = FilterQuery<Loaded<Author, 'books'>>;
   const x = {} as R;
   void x;
-}).types([2536, 'instantiations']);
+}).types([1553, 'instantiations']);
 
 // ============================================
 // EntityData - used in em.assign()
@@ -193,7 +193,7 @@ bench('EntityData<Loaded<Author, "books">>', () => {
   type R = EntityData<Loaded<Author, 'books'>>;
   const x = {} as R;
   void x;
-}).types([1915, 'instantiations']);
+}).types([1221, 'instantiations']);
 
 // ============================================
 // Simulating wrap(e).toObject()
@@ -212,7 +212,7 @@ bench('wrap(loadedAuthor).toObject() return type', () => {
   type R = ToObjectReturn<Loaded<Author, 'books'>>;
   const x = {} as R;
   void x;
-}).types([3670, 'instantiations']);
+}).types([2171, 'instantiations']);
 
 // ============================================
 // Complex scenarios
@@ -224,4 +224,4 @@ bench('find result then EntityDTO', () => {
   type DTOResult = EntityDTO<FindResult>;
   const x = {} as DTOResult;
   void x;
-}).types([3668, 'instantiations']);
+}).types([2169, 'instantiations']);

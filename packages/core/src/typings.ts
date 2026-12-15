@@ -2703,13 +2703,25 @@ export type FromEntityType<T> = T extends LoadedEntityType<infer U> ? U : T;
 /** Extracts the fields hint (`F`) from a `Loaded`/`Selected` type, or returns `'*'` (all fields) for unwrapped entities. */
 export type ExtractFieldsHint<T> = T extends { [__fieldsHint]?: (hint: infer F extends string) => void } ? F : '*';
 
+// Computed once per entity and hint instead of checking every key
+type LoadedKeys<T, Hints extends string> = [Hints] extends [never]
+  ? never
+  : string extends Hints
+    ? never
+    : '*' extends Hints
+      ? Exclude<keyof T, symbol>
+      : keyof T & (Prefix<T, Hints> | PrimaryProperty<T>);
+
+// Distributes over `T`, as a populated relation can exist only on some members of a union (polymorphic relations)
+type LoadedProps<T, L extends string, F extends string, E extends string> = T extends unknown
+  ? LoadedKeys<T, ExpandHint<T, L>> extends infer Keys extends keyof T
+    ? { [K in Keys]: LoadedProp<NonNullable<T[K]>, Suffix<K, L>, Suffix<K, F>, Suffix<K, E>> | AddOptional<T[K]> }
+    : never
+  : never;
+
 type LoadedInternal<T, L extends string = never, F extends string = '*', E extends string = never> = [F] extends ['*']
   ? IsNever<E> extends true
-    ? T & {
-        [K in keyof T as IsPrefixed<T, K, ExpandHint<T, L>>]:
-          | LoadedProp<NonNullable<T[K]>, Suffix<K, L>, Suffix<K, F>, Suffix<K, E>>
-          | AddOptional<T[K]>;
-      }
+    ? T & LoadedProps<T, L, F, E>
     : {
         [K in keyof T as IsPrefixed<T, K, ExpandHint<T, L>, E>]:
           | LoadedProp<NonNullable<T[K]>, Suffix<K, L>, Suffix<K, F>, Suffix<K, E>>
