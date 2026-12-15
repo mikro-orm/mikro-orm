@@ -138,7 +138,9 @@ export class CriteriaNode<T extends object> implements ICriteriaNode<T> {
     const addParentIndex =
       this.prop && [ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(this.prop.kind);
     const parentPath =
-      opts?.parentPath ?? this.parent?.getPath({ addIndex: addParentIndex }) ?? Utils.className(this.entityName);
+      opts?.parentPath ??
+      this.parent?.getPath({ addIndex: addParentIndex }) ??
+      this.metadata.find(this.entityName)!.className;
     const index = opts?.addIndex && this.index != null ? `[${this.index}]` : '';
     // ignore group operators to allow easier mapping (e.g. for orderBy)
     const key =
