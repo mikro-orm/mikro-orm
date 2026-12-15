@@ -453,4 +453,4 @@ bench('with().from() then select() - type-safe field access', () => {
   // After from(), select should accept 'c.title' as a valid field for Book
   fromQb.select('c.title');
   void fromQb;
-}).types([2422, 'instantiations']);
+}).types([1707, 'instantiations']);

@@ -2549,7 +2549,7 @@ export type AutoPath<
             ? `${A}.${AutoPath<NonNullable<GetStringKey<O, A, E>>, B, E, Prev[D]>}`
             : never
           : P extends StringKeys<O, E>
-            ? | (NonNullable<GetStringKey<O, P & string, E>> extends unknown ? Exclude<P, `${string}.`> : never)
+            ? | Exclude<P, `${string}.`>
               | (StringKeys<NonNullable<GetStringKey<O, P & string, E>>, E> extends never ? never : `${P & string}.`)
             : StringKeys<O, E> | `${RelationKeys<O>}:ref`
         : never

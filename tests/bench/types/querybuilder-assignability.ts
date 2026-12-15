@@ -62,7 +62,7 @@ bench('select() result assigned to a variable typed QueryBuilder<Entity>', () =>
 
 bench('union() with another QueryBuilder', () => {
   return books.select('b.id').union(authors.select('a.id'));
-}).types([4437, 'instantiations']);
+}).types([3546, 'instantiations']);
 
 bench('with() - CTE from another QueryBuilder', () => {
   return authors.with('cte', books.select('b.id'));
