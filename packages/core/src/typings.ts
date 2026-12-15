@@ -753,8 +753,8 @@ export type EntityDataNested<T, C extends boolean = false> = T extends undefined
     : EntityData<T, C> | ExpandEntityProp<T, C>;
 type UnwrapScalarRef<T> = T extends ScalarReference<infer U> ? U : T;
 type EntityDataItem<T, C extends boolean> = C extends false
-  ? UnwrapScalarRef<T> | EntityDataProp<T, C> | Raw | null
-  : EntityDataProp<T, C> | Raw | null;
+  ? UnwrapScalarRef<T> | EntityDataProp<T, C>
+  : EntityDataProp<T, C>;
 
 /** Nested entity data shape used within `RequiredEntityData` for embedded or related entities. */
 export type RequiredEntityDataNested<T, O, C extends boolean> = T extends any[]
@@ -775,8 +775,9 @@ type ProbablyOptionalProps<T> =
 
 // `Opt<unknown>` collapses to `Opt.Brand` (since `unknown & T = T`), losing the `unknown`.
 // Detect this case and restore `unknown` so that `unknown`-typed values are assignable.
-type RestoreOptUnknown<T> = [Exclude<T, null | undefined>] extends [Opt.Brand]
-  ? [Opt.Brand] extends [Exclude<T, null | undefined>]
+// The brand is non-nullable, so first check it against T before stripping nullish values.
+type RestoreOptUnknown<T> = Opt.Brand extends T
+  ? [Exclude<T, null | undefined>] extends [Opt.Brand]
     ? unknown
     : T
   : T;
@@ -790,9 +791,28 @@ type IsOptional<T, K extends keyof T, I> = T[K] extends CollectionShape
       : false;
 type RequiredKeys<T, K extends keyof T, I> = IsOptional<T, K, I> extends false ? CleanKeys<T, K> : never;
 type OptionalKeys<T, K extends keyof T, I> = IsOptional<T, K, I> extends false ? never : CleanKeys<T, K>;
+
+// Deferred until the property type is known. Keep the outer unions below inlined, TS errors would print their alias instead.
+type WriteForms<Prop, Convert extends boolean> = [Prop] extends [infer Value]
+  ? unknown extends Value
+    ? never
+    : RestoreOptUnknown<Value> | EntityDataItem<Value & {}, Convert>
+  : never;
+
+type CreateForms<Prop, Owner, Convert extends boolean> = [Prop] extends [infer Value]
+  ? unknown extends Value
+    ? never
+    : | RestoreOptUnknown<Value>
+      | RequiredEntityDataProp<Value, Owner, Convert>
+      | Primary<Value>
+      | PolymorphicPrimary<Value>
+      | Raw
+  : never;
+
 /** Data shape for creating or updating entities. All properties are optional. Used in `em.create()` and `em.assign()`. */
 export type EntityData<T, C extends boolean = false> = {
-  [K in EntityKey<T>]?: RestoreOptUnknown<T[K]> | EntityDataItem<T[K] & {}, C>;
+  // `null` and raw SQL stay visible for generic assignments
+  [K in EntityKey<T>]?: T[K] | (C extends boolean ? Raw | null : never) | WriteForms<T[K], C>;
 };
 
 /**
@@ -801,20 +821,9 @@ export type EntityData<T, C extends boolean = false> = {
  * `I` excludes additional types from being required (used for inverse side of relations).
  */
 export type RequiredEntityData<T, I = never, C extends boolean = false> = {
-  [K in keyof T as RequiredKeys<T, K, I>]:
-    | RestoreOptUnknown<T[K]>
-    | RequiredEntityDataProp<T[K], T, C>
-    | Primary<T[K]>
-    | PolymorphicPrimary<T[K]>
-    | Raw;
+  [K in keyof T as RequiredKeys<T, K, I>]: T[K] | CreateForms<T[K], T, C>;
 } & {
-  [K in keyof T as OptionalKeys<T, K, I>]?:
-    | RestoreOptUnknown<T[K]>
-    | RequiredEntityDataProp<T[K], T, C>
-    | Primary<T[K]>
-    | PolymorphicPrimary<T[K]>
-    | Raw
-    | null;
+  [K in keyof T as OptionalKeys<T, K, I>]?: T[K] | CreateForms<T[K], T, C> | null;
 };
 /** `EntityData<T>` extended with an index signature, allowing arbitrary additional properties. */
 export type EntityDictionary<T> = EntityData<T> & Record<any, any>;

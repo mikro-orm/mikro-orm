@@ -245,6 +245,12 @@ export class ValidationError<T extends AnyEntity = AnyEntity> extends Error {
     );
   }
 
+  static cannotUseOperatorsInUpsertData(entityName: EntityName, key: string): ValidationError {
+    return new ValidationError(
+      `Invalid upsert data for ${Utils.className(entityName)}, operators are not allowed: ${key}`,
+    );
+  }
+
   static invalidQueryCondition(cond: unknown): ValidationError {
     return new ValidationError(`Invalid query condition: ${inspect(cond, { depth: 5 })}`);
   }
