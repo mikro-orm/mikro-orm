@@ -1,4 +1,4 @@
-import { MikroORM, defineEntity, p } from '@mikro-orm/sqlite';
+import { Collection, MikroORM, defineEntity, p } from '@mikro-orm/sqlite';
 import { mockLogger } from '../../helpers.js';
 
 // minifiers can mangle several classes to the same name, including ones with special meaning in a regexp
@@ -132,4 +132,53 @@ describe.each([undefined, '$'])('entity name different from class name (mangled 
 
     expect(authors).toHaveLength(1);
   });
+});
+
+test('paginating a selected join with entity name inferred from a mangled class name', async () => {
+  class $ {
+    id!: number;
+    items = new Collection<Item>(this);
+  }
+
+  class Item {
+    id!: number;
+    parent!: $;
+  }
+
+  const ParentSchema = defineEntity({
+    class: $,
+    tableName: 'parent',
+    properties: {
+      id: p.integer().primary(),
+      items: () => p.oneToMany(Item).mappedBy('parent'),
+    },
+  });
+  const ItemSchema = defineEntity({
+    class: Item,
+    properties: {
+      id: p.integer().primary(),
+      parent: () => p.manyToOne($),
+    },
+  });
+
+  const orm = await MikroORM.init({ entities: [ParentSchema, ItemSchema], dbName: ':memory:' });
+  await orm.schema.create();
+  await orm.em.fork().insert($, { id: 1 });
+  await orm.em.fork().insertMany(Item, [
+    { id: 1, parent: 1 },
+    { id: 2, parent: 1 },
+  ]);
+
+  const [parent] = await orm.em
+    .fork()
+    .createQueryBuilder($, 'p')
+    .select('*')
+    .leftJoinAndSelect('p.items', 'i')
+    .where({ 'i.id': 1 })
+    .orderBy({ 'i.id': 'asc' })
+    .limit(1)
+    .getResult();
+
+  expect(parent.items.getIdentifiers()).toEqual([1, 2]);
+  await orm.close(true);
 });
