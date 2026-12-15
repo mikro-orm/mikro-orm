@@ -187,4 +187,49 @@ describe('defineEntity with setClass (SQLite)', () => {
 
     await testOrm.close(true);
   });
+
+  test('collection operator query works when schema name differs from class name (GH #8933)', async () => {
+    // Regression: the collection-operator subquery scheduled its filter check under the schema
+    // name (`author.books`), while joins are keyed by class name (`Author.books`), so
+    // `getJoinForPath` returned undefined and `applyJoinedFilters` threw reading `.type`.
+    const LowerAuthorSchema = defineEntity({
+      name: 'author',
+      properties: {
+        id: p.integer().primary(),
+        books: () => p.oneToMany(LowerBook).mappedBy('author'),
+      },
+    });
+
+    class LowerAuthor extends LowerAuthorSchema.class {}
+    LowerAuthorSchema.setClass(LowerAuthor);
+
+    const LowerBookSchema = defineEntity({
+      name: 'book',
+      properties: {
+        id: p.integer().primary(),
+        author: () => p.manyToOne(LowerAuthor),
+      },
+    });
+
+    class LowerBook extends LowerBookSchema.class {}
+    LowerBookSchema.setClass(LowerBook);
+
+    const testOrm = await MikroORM.init({
+      entities: [LowerAuthor, LowerBook],
+      dbName: ':memory:',
+    });
+
+    await testOrm.schema.create();
+    const em = testOrm.em.fork();
+    em.create(LowerAuthor, { id: 1 });
+    em.create(LowerBook, { id: 1, author: 1 });
+    await em.flush();
+    em.clear();
+
+    const authors = await em.find(LowerAuthor, { books: { $some: {} } });
+    expect(authors).toHaveLength(1);
+    expect(authors[0].id).toBe(1);
+
+    await testOrm.close(true);
+  });
 });
