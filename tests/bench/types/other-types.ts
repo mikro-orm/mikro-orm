@@ -70,7 +70,7 @@ function useFilter<T>(_filter: FilterQuery<T>): void {}
 
 bench('FilterQuery<Author> - simple', () => {
   useFilter<Author>({ name: 'test' });
-}).types([561, 'instantiations']);
+}).types([460, 'instantiations']);
 
 bench('FilterQuery<Author> - with relation', () => {
   useFilter<Author>({ books: { title: 'test' } });
@@ -78,7 +78,7 @@ bench('FilterQuery<Author> - with relation', () => {
 
 bench('FilterQuery<Author> - with operators', () => {
   useFilter<Author>({ age: { $gt: 18 }, name: { $like: '%test%' } });
-}).types([728, 'instantiations']);
+}).types([606, 'instantiations']);
 
 bench('FilterQuery<Book> - nested relations', () => {
   useFilter<Book>({ author: { books: { publisher: { name: 'test' } } } });

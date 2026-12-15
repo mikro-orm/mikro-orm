@@ -86,13 +86,13 @@ bench('FilterObject<Author>', () => {
   type R = FilterObject<Author>;
   const x = {} as R;
   void x;
-}).types([341, 'instantiations']);
+}).types([302, 'instantiations']);
 
 bench('FilterObject<Book>', () => {
   type R = FilterObject<Book>;
   const x = {} as R;
   void x;
-}).types([312, 'instantiations']);
+}).types([273, 'instantiations']);
 
 // ============================================
 // FilterQuery benchmarks (already in api-methods but more detailed here)

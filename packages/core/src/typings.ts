@@ -469,11 +469,16 @@ export type FilterItemValue<T> = T | ExpandScalar<T> | Primary<T> | Raw;
 /** A complete filter value: an operator map, a single value, an array of values, or null. */
 export type FilterValue<T> = OperatorMap<FilterItemValue<T>> | FilterItemValue<T> | FilterItemValue<T>[] | null;
 
-type FilterObjectProp<T, K extends PropertyKey> = K extends keyof MergeUnion<T>
-  ? MergeUnion<T>[K]
-  : K extends keyof T
-    ? T[K]
-    : never;
+// Both helpers are deferred until the property type is known. Keep the outer `FilterValue` union inlined in the maps below,
+// so the operators stay visible for contextual typing and TS errors don't print an internal alias.
+type FilterProp<Prop> = [Prop] extends [infer Value] ? ExpandProperty<Value> : never;
+
+// Only object constituents can add nested filters.
+type NestedFilter<Prop> = [Prop] extends [infer Value]
+  ? [Extract<Value, object>] extends [never]
+    ? never
+    : ExpandQuery<ExpandProperty<Value>> | ExpandQueryMerged<ExpandProperty<Value>> | ArrayFilter<Value>
+  : never;
 
 // Non-distributing ExpandQuery that merges union types - used alongside regular ExpandQuery to accept both forms
 type ExpandQueryMerged<T> = [T] extends [object]
@@ -501,12 +506,7 @@ type ArrayFilter<T> = T extends readonly (infer E)[]
 
 /** Object form of a filter query, mapping entity keys to their filter conditions. */
 export type FilterObject<T> = {
-  -readonly [K in EntityKey<T>]?:
-    | ExpandQuery<ExpandProperty<FilterObjectProp<T, K>>>
-    | ExpandQueryMerged<ExpandProperty<FilterObjectProp<T, K>>>
-    | FilterValue<ExpandProperty<FilterObjectProp<T, K>>>
-    | ArrayFilter<FilterObjectProp<T, K>>
-    | null;
+  -readonly [K in EntityKey<T>]?: FilterValue<FilterProp<T[K]>> | NestedFilter<T[K]>;
 };
 
 /** Recursively expands a type into its `FilterQuery` form for nested object filtering. */
@@ -539,11 +539,8 @@ export type IndexFilterQuery<T, Using extends string> = [Using] extends [never]
     ? FilterQuery<T>
     : | (OperatorMap<T> & {
           -readonly [K in Extract<EntityKey<T>, IndexColumns<T, Using>>]?:
-            | ExpandQuery<ExpandProperty<FilterObjectProp<T, K>>>
-            | ExpandQueryMerged<ExpandProperty<FilterObjectProp<T, K>>>
-            | FilterValue<ExpandProperty<FilterObjectProp<T, K>>>
-            | ArrayFilter<FilterObjectProp<T, K>>
-            | null;
+            | FilterValue<FilterProp<T[K]>>
+            | NestedFilter<T[K]>;
         })
       | NonNullable<ExpandScalar<Primary<T>>>
       | IndexFilterQuery<T, Using>[];
