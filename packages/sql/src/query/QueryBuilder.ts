@@ -4059,7 +4059,7 @@ export class QueryBuilder<
           JoinType.leftJoin,
         );
         this.#state.joins[aliasedName].path =
-          `${Object.values(this.#state.joins).find(j => j.alias === fromAlias)?.path ?? meta.className}.${prop.name}`;
+          `${Object.values(this.#state.joins).find(j => j.alias === fromAlias)?.path ?? Utils.className(meta.class)}.${prop.name}`;
         this.#state.populateMap[aliasedName] = this.#state.joins[aliasedName].alias;
         this.createAlias(prop.targetMeta!.class, alias);
       }
@@ -4519,7 +4519,11 @@ export class QueryBuilder<
   }
 
   protected normalizeJoinPath(join: JoinOptions, meta: EntityMetadata): string {
-    return join.path?.replace(/\[populate]|\[pivot]|:ref/g, '').replace(new RegExp(`^${meta.className}.`), '') ?? '';
+    return (
+      join.path
+        ?.replace(/\[populate]|\[pivot]|:ref/g, '')
+        .replace(new RegExp(`^${Utils.className(meta.class)}.`), '') ?? ''
+    );
   }
 
   /**
@@ -4684,6 +4688,12 @@ export class QueryBuilder<
     subQuery?: NativeQueryBuilder | RawQueryFragment,
   ): Alias<U> {
     const meta = this.metadata.find(entityName)!;
+
+    // join paths are rooted at the class name, which can differ from the `EntitySchema` name
+    if (meta && this.metadata.has(meta.class)) {
+      entityName = meta.class;
+    }
+
     const alias = { aliasName, entityName, meta, subQuery } satisfies Alias<U>;
     this.#state.aliases[aliasName] = alias;
     return alias;
@@ -4728,7 +4738,7 @@ export class QueryBuilder<
 
     this.#state.mainAlias = {
       aliasName,
-      entityName: (cteMeta?.className ?? tableName) as unknown as EntityName<Entity>,
+      entityName: (cteMeta?.class ?? tableName) as unknown as EntityName<Entity>,
       meta,
       rawTableName: tableName,
     };
