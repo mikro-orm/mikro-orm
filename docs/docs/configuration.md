@@ -262,7 +262,9 @@ Following table shows default client connection strings:
 | `mariadb`    | `mysql://root@127.0.0.1:3306`          |
 | `postgresql` | `postgresql://postgres@127.0.0.1:5432` |
 
-The `clientUrl` is split into the separate connection options rather than passed to the database client as is, so only some of its query parameters are used: `schema`, the TLS parameters supported by `pg` (e.g. `sslmode`) in PostgreSQL, and `ssl` in MySQL and MariaDB (`sslmode` is not supported there and throws). Use `driverOptions` for anything else.
+The `clientUrl` is split into the separate connection options rather than passed to the database client as is, so only some of its query parameters are used: `schema`, the TLS parameters supported by `pg` (e.g. `sslmode`) in PostgreSQL, `ssl` in MySQL and MariaDB (`sslmode` is not supported there and throws), and `encrypt` and `trustServerCertificate` in MSSQL. Use `driverOptions` for anything else.
+
+The MSSQL driver connects with `encrypt: false` unless told otherwise (`tedious` itself defaults to `true`). To encrypt the connection, use the `encrypt` parameter in `clientUrl`, or `driverOptions: { options: { encrypt: true } }`.
 
 ### Read Replicas
 

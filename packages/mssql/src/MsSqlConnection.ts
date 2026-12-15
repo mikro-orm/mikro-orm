@@ -13,7 +13,7 @@ import {
   MssqlDialect,
   type MssqlDialectConfig,
 } from 'kysely';
-import { type Dictionary, type Routine, type Transaction } from '@mikro-orm/core';
+import { type Dictionary, type Routine, type Transaction, ValidationError } from '@mikro-orm/core';
 import type { ConnectionConfiguration } from 'tedious';
 import * as Tedious from 'tedious';
 import * as Tarn from 'tarn';
@@ -136,6 +136,28 @@ export class MsSqlConnection extends AbstractSqlConnection {
       ret.server = host;
       ret.options!.instanceName = name.join('\\');
       delete ret.options!.port;
+    }
+
+    // `clientUrl` is split into separate options, so the TLS params from its query string need to be mapped too
+    const params = new URL(this.options.clientUrl ?? this.config.get('clientUrl')!).searchParams;
+
+    for (const [key, value] of params) {
+      const option = (['encrypt', 'trustServerCertificate'] as const).find(o => o.toLowerCase() === key.toLowerCase());
+
+      if (!option) {
+        continue;
+      }
+
+      const allowed = option === 'encrypt' ? ['true', 'false', 'strict'] : ['true', 'false'];
+      const normalized = value.toLowerCase();
+
+      if (!allowed.includes(normalized)) {
+        throw new ValidationError(
+          `Invalid value '${value}' for the \`${option}\` parameter in \`clientUrl\`, use one of ${allowed.join(', ')}.`,
+        );
+      }
+
+      (ret.options as Dictionary)[option] = normalized === 'strict' ? normalized : normalized === 'true';
     }
 
     return Utils.mergeConfig(ret, overrides);
