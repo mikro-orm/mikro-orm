@@ -34,7 +34,7 @@ describe.each([
   ['mariadb', () => MariaDbORM.init({ entities, dbName, port: 3309 })],
   ['postgresql', () => PostgresORM.init({ entities, dbName })],
   ['mssql', () => MsSqlORM.init({ entities, dbName, password: 'Root.Root' })],
-] as const)('paginating a distinct query with to-many joins (%s)', (_, init) => {
+] as const)('paginating a distinct query with to-many joins (%s)', (dialect, init) => {
   let orm: MikroORM<AbstractSqlDriver>;
 
   beforeAll(async () => {
@@ -95,5 +95,31 @@ describe.each([
     // only the outer query is distinct, the rows of the sub-query are already unique thanks to its `group by`
     expect(mock.mock.calls).toHaveLength(1);
     expect(mock.mock.calls[0][0].match(/select distinct/g)).toHaveLength(1);
+  });
+
+  test('qb.distinct() without joins', async () => {
+    const authors = await orm.em
+      .fork()
+      .createQueryBuilder(Author, 'a')
+      .select('a.*')
+      .distinct()
+      .orderBy({ 'a.name': 'asc' })
+      .limit(2)
+      .getResultList();
+    expect(authors.map(a => a.id)).toEqual([4, 3]);
+  });
+
+  test.runIf(dialect === 'postgresql')('qb.distinctOn()', async () => {
+    const authors = await orm.em
+      .fork()
+      .createQueryBuilder(Author, 'a')
+      .select('a.*')
+      .distinctOn('a.name')
+      .leftJoin('a.books', 'b')
+      .where({ 'b.title': { $like: 'match%' } })
+      .orderBy({ 'a.name': 'asc' })
+      .limit(2)
+      .getResultList();
+    expect(authors.map(a => a.id)).toEqual([3, 2]);
   });
 });
