@@ -107,6 +107,12 @@ export function clone<T>(parent: T, respectCustomCloneMethod = true): T {
       child = new (parent as any).constructor(parent.message);
     } else {
       proto = Object.getPrototypeOf(parent);
+
+      // a tagged object without own keys (e.g. `Temporal`) holds its state in internal slots, which cannot be copied
+      if (Symbol.toStringTag in parent && Reflect.ownKeys(parent).length === 0) {
+        return parent;
+      }
+
       child = Object.create(proto);
     }
 
