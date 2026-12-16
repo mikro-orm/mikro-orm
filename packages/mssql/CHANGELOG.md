@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [7.2.15](https://github.com/mikro-orm/mikro-orm/compare/v7.2.14...v7.2.15) (2026-12-16)
+
+### Bug Fixes
+
+* **mssql:** respect `encrypt` and `trustServerCertificate` parameters in `clientUrl` ([#8930](https://github.com/mikro-orm/mikro-orm/issues/8930)) ([1908669](https://github.com/mikro-orm/mikro-orm/commit/1908669ee54ba246e51e8304a5d085ca3755cd43)), closes [#8836](https://github.com/mikro-orm/mikro-orm/issues/8836)
+
+
 ## [7.2.14](https://github.com/mikro-orm/mikro-orm/compare/v7.2.13...v7.2.14) (2026-12-12)
 
 **Note:** Version bump only for package @mikro-orm/mssql
