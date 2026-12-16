@@ -7,16 +7,15 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **core:** keep objects with internal slots by reference when cloning ([#8939](https://github.com/mikro-orm/mikro-orm/issues/8939)) ([837f08d](https://github.com/mikro-orm/mikro-orm/commit/837f08df4f7b767e294449393a17453d137e45d6)), closes [#8920](https://github.com/mikro-orm/mikro-orm/issues/8920)
-* **mongo:** validate top-level keys of upsert data ([#8932](https://github.com/mikro-orm/mikro-orm/issues/8932)) ([8eb656d](https://github.com/mikro-orm/mikro-orm/commit/8eb656dea56176d9f5896ce3595936f40814f79b))
+- **core:** keep objects with internal slots by reference when cloning ([#8939](https://github.com/mikro-orm/mikro-orm/issues/8939)) ([837f08d](https://github.com/mikro-orm/mikro-orm/commit/837f08df4f7b767e294449393a17453d137e45d6)), closes [#8920](https://github.com/mikro-orm/mikro-orm/issues/8920)
+- **mongo:** validate top-level keys of upsert data ([#8932](https://github.com/mikro-orm/mikro-orm/issues/8932)) ([8eb656d](https://github.com/mikro-orm/mikro-orm/commit/8eb656dea56176d9f5896ce3595936f40814f79b))
 
 ### Performance Improvements
 
-* **core:** compute loaded keys once per populate hint ([#8927](https://github.com/mikro-orm/mikro-orm/issues/8927)) ([a882f5c](https://github.com/mikro-orm/mikro-orm/commit/a882f5c883c9658228ad8cdcc88d20242da67a07))
-* **core:** defer nested filter expansion until the property type is known ([#8925](https://github.com/mikro-orm/mikro-orm/issues/8925)) ([c0cf939](https://github.com/mikro-orm/mikro-orm/commit/c0cf939be5e1dbed9eefbe228be149b16bdec6e4))
-* **core:** defer property expansion in `EntityData` and `RequiredEntityData` ([#8928](https://github.com/mikro-orm/mikro-orm/issues/8928)) ([6693288](https://github.com/mikro-orm/mikro-orm/commit/6693288ed98c35a4a727d709ac1970f79a1ca3be))
-* **core:** reuse validated keys in `AutoPath` ([#8926](https://github.com/mikro-orm/mikro-orm/issues/8926)) ([e99abf8](https://github.com/mikro-orm/mikro-orm/commit/e99abf8fb16f5444c40dac83cabe7335ae767fe7))
-
+- **core:** compute loaded keys once per populate hint ([#8927](https://github.com/mikro-orm/mikro-orm/issues/8927)) ([a882f5c](https://github.com/mikro-orm/mikro-orm/commit/a882f5c883c9658228ad8cdcc88d20242da67a07))
+- **core:** defer nested filter expansion until the property type is known ([#8925](https://github.com/mikro-orm/mikro-orm/issues/8925)) ([c0cf939](https://github.com/mikro-orm/mikro-orm/commit/c0cf939be5e1dbed9eefbe228be149b16bdec6e4))
+- **core:** defer property expansion in `EntityData` and `RequiredEntityData` ([#8928](https://github.com/mikro-orm/mikro-orm/issues/8928)) ([6693288](https://github.com/mikro-orm/mikro-orm/commit/6693288ed98c35a4a727d709ac1970f79a1ca3be))
+- **core:** reuse validated keys in `AutoPath` ([#8926](https://github.com/mikro-orm/mikro-orm/issues/8926)) ([e99abf8](https://github.com/mikro-orm/mikro-orm/commit/e99abf8fb16f5444c40dac83cabe7335ae767fe7))
 
 ## [7.2.14](https://github.com/mikro-orm/mikro-orm/compare/v7.2.13...v7.2.14) (2026-12-12)
 

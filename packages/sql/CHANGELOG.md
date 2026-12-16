@@ -7,10 +7,9 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **postgres:** alter identity columns in place instead of recreating them ([#8918](https://github.com/mikro-orm/mikro-orm/issues/8918)) ([2320652](https://github.com/mikro-orm/mikro-orm/commit/2320652b39479e50a9dda65ac906a8a6df069283)), closes [#8916](https://github.com/mikro-orm/mikro-orm/issues/8916)
-* **schema:** run SQLite table rebuilds in a transaction ([#8917](https://github.com/mikro-orm/mikro-orm/issues/8917)) ([b6cc39f](https://github.com/mikro-orm/mikro-orm/commit/b6cc39fbf0d1752ba27fed13ea000dbff2160c30)), closes [#8915](https://github.com/mikro-orm/mikro-orm/issues/8915)
-* **sql:** fix collection operators and joined filters with custom entity names ([#8935](https://github.com/mikro-orm/mikro-orm/issues/8935)) ([39af02b](https://github.com/mikro-orm/mikro-orm/commit/39af02b1ca18e546a4ea16c8dc8ecb8f8cd5ad47)), closes [#8934](https://github.com/mikro-orm/mikro-orm/issues/8934) [#8933](https://github.com/mikro-orm/mikro-orm/issues/8933)
-
+- **postgres:** alter identity columns in place instead of recreating them ([#8918](https://github.com/mikro-orm/mikro-orm/issues/8918)) ([2320652](https://github.com/mikro-orm/mikro-orm/commit/2320652b39479e50a9dda65ac906a8a6df069283)), closes [#8916](https://github.com/mikro-orm/mikro-orm/issues/8916)
+- **schema:** run SQLite table rebuilds in a transaction ([#8917](https://github.com/mikro-orm/mikro-orm/issues/8917)) ([b6cc39f](https://github.com/mikro-orm/mikro-orm/commit/b6cc39fbf0d1752ba27fed13ea000dbff2160c30)), closes [#8915](https://github.com/mikro-orm/mikro-orm/issues/8915)
+- **sql:** fix collection operators and joined filters with custom entity names ([#8935](https://github.com/mikro-orm/mikro-orm/issues/8935)) ([39af02b](https://github.com/mikro-orm/mikro-orm/commit/39af02b1ca18e546a4ea16c8dc8ecb8f8cd5ad47)), closes [#8934](https://github.com/mikro-orm/mikro-orm/issues/8934) [#8933](https://github.com/mikro-orm/mikro-orm/issues/8933)
 
 ## [7.2.14](https://github.com/mikro-orm/mikro-orm/compare/v7.2.13...v7.2.14) (2026-12-12)
 
