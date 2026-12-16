@@ -2503,7 +2503,7 @@ export class QueryBuilder<
    * @internal
    */
   getAliasForJoinPath(path?: string | JoinOptions, options?: ICriteriaNodeProcessOptions): string | undefined {
-    if (!path || path === Utils.className(this.mainAlias.entityName)) {
+    if (!path || path === this.mainAlias.meta.className) {
       return this.mainAlias.aliasName;
     }
 
@@ -3306,7 +3306,7 @@ export class QueryBuilder<
     const criteriaNode = CriteriaNodeFactory.createNode<Entity>(this.metadata, prop.targetMeta!.class, cond);
     cond = criteriaNode.process(this as IQueryBuilder<Entity>, { ignoreBranching: true, alias });
     let aliasedName = `${fromAlias}.${prop.name}#${alias}`;
-    path ??= `${Object.values(this.#state.joins).find(j => j.alias === fromAlias)?.path ?? Utils.className(entityName)}.${prop.name}`;
+    path ??= `${Object.values(this.#state.joins).find(j => j.alias === fromAlias)?.path ?? meta.className}.${prop.name}`;
 
     if (prop.kind === ReferenceKind.ONE_TO_MANY) {
       this.#state.joins[aliasedName] = this.helper.joinOneToReference(prop, fromAlias, alias, type, cond, schema);
@@ -4519,7 +4519,7 @@ export class QueryBuilder<
   }
 
   protected normalizeJoinPath(join: JoinOptions, meta: EntityMetadata): string {
-    return join.path?.replace(/\[populate]|\[pivot]|:ref/g, '').replace(new RegExp(`^${meta.className}.`), '') ?? '';
+    return join.path?.replace(/\[populate]|\[pivot]|:ref/g, '').replace(`${meta.className}.`, '') ?? '';
   }
 
   /**
@@ -4728,7 +4728,7 @@ export class QueryBuilder<
 
     this.#state.mainAlias = {
       aliasName,
-      entityName: (cteMeta?.className ?? tableName) as unknown as EntityName<Entity>,
+      entityName: (cteMeta?.class ?? tableName) as unknown as EntityName<Entity>,
       meta,
       rawTableName: tableName,
     };
