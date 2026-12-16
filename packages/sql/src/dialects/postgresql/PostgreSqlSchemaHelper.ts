@@ -1707,11 +1707,29 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       );
     }
 
-    for (const { column } of Object.values(tableDiff.changedColumns).filter(diff =>
+    for (const { column, fromColumn } of Object.values(tableDiff.changedColumns).filter(diff =>
       diff.changedProperties.has('autoincrement'),
     )) {
-      if (!column.autoincrement && column.default == null) {
+      if (!column.autoincrement && column.default == null && !this.isIdentity(fromColumn)) {
         ret.push(`alter table ${quotedName} alter column ${this.quote(column.name)} drop default`);
+      }
+    }
+
+    // an identity change swaps the value generator in place, the new one is added in `getPostAlterTable`
+    for (const { column, fromColumn } of Object.values(tableDiff.changedColumns).filter(diff =>
+      this.isIdentityChange(diff),
+    )) {
+      if (this.isIdentity(fromColumn)) {
+        ret.push(`alter table ${quotedName} alter column ${this.quote(column.name)} drop identity`);
+      } else if (fromColumn.autoincrement) {
+        const seqName = this.platform.getIndexName(tableName, [column.name], 'sequence');
+        ret.push(`alter table ${quotedName} alter column ${this.quote(column.name)} drop default`);
+        const byName = `drop sequence if exists ${this.quote(name.slice(0, -tableName.length) + seqName)}`;
+        const owned = `pg_get_serial_sequence(${this.platform.quoteValue(quotedName)}, ${this.platform.quoteValue(column.name)})`;
+        // the owned sequence keeps its original name when the table gets renamed
+        ret.push(
+          `do $$ begin execute coalesce('drop sequence ' || ${owned}, ${this.platform.quoteValue(byName)}); end $$`,
+        );
       }
     }
 
@@ -1759,13 +1777,31 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       }
     }
 
-    for (const { column } of Object.values(tableDiff.changedColumns).filter(diff =>
-      diff.changedProperties.has('autoincrement'),
-    )) {
-      ret.push(...this.getAlterColumnAutoincrement(tableName, column, schemaName));
+    for (const diff of Object.values(tableDiff.changedColumns)) {
+      const column = diff.column;
+      const col = this.quote(column.name);
+
+      if (this.isIdentityChange(diff) && this.isIdentity(column)) {
+        const generated = (column.generated!.startsWith('by default') ? '' : 'always as ') + column.generated;
+        const seq = `pg_get_serial_sequence(${this.platform.quoteValue(quotedName)}, ${this.platform.quoteValue(column.name)})`;
+        ret.push(`alter table ${quotedName} alter column ${col} add generated ${generated}`);
+        ret.push(`select setval(${seq}, (select max(${col}) from ${quotedName}))`);
+      } else if (this.isIdentityChange(diff) || diff.changedProperties.has('autoincrement')) {
+        ret.push(...this.getAlterColumnAutoincrement(tableName, column, schemaName));
+      }
     }
 
     return ret;
+  }
+
+  private isIdentity(column: Column): boolean {
+    return /^(by default as )?identity\b/i.test(column.generated ?? '');
+  }
+
+  private isIdentityChange(diff: TableDifference['changedColumns'][string]): boolean {
+    return (
+      diff.changedProperties.has('generated') && (this.isIdentity(diff.fromColumn) || this.isIdentity(diff.column))
+    );
   }
 
   private getAlterColumnAutoincrement(tableName: string, column: Column, schemaName?: string): string[] {
