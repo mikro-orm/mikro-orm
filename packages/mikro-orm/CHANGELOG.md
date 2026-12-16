@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.6.21](https://github.com/mikro-orm/mikro-orm/compare/v6.6.20...v6.6.21) (2026-12-16)
+
+**Note:** Version bump only for package mikro-orm
+
+
+
+
+
 ## [6.6.20](https://github.com/mikro-orm/mikro-orm/compare/v6.6.19...v6.6.20) (2026-11-27)
 
 **Note:** Version bump only for package mikro-orm

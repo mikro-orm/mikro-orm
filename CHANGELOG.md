@@ -3,6 +3,17 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.6.21](https://github.com/mikro-orm/mikro-orm/compare/v6.6.20...v6.6.21) (2026-12-16)
+
+
+### Bug Fixes
+
+* **mssql:** respect `encrypt` and `trustServerCertificate` parameters in `clientUrl` ([#8931](https://github.com/mikro-orm/mikro-orm/issues/8931)) ([32621b0](https://github.com/mikro-orm/mikro-orm/commit/32621b086947a9d45f3a4d09d3c4a3170ad74489))
+
+
+
+
+
 ## [6.6.20](https://github.com/mikro-orm/mikro-orm/compare/v6.6.19...v6.6.20) (2026-11-27)
 
 
