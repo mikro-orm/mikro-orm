@@ -914,6 +914,23 @@ const before = em.map(User, beforeRow, { disableIdentityMap: true });
 const after = em.map(User, afterRow);
 ```
 
+With `disableIdentityMap`, every `em.map()` call maps the result into its own forked context, which the returned entity keeps, so it can still lazy load its relations.
+
+When mapping large batches of rows, it is cheaper to map each batch into one fork instead. The fork's identity map shares relation targets between the rows of the batch, and dropping the fork releases the whole batch. To keep a before-image and an after-image of the same row apart, map them into two separate forks:
+
+```ts
+for (const batch of batches) {
+  const beforeEm = em.fork();
+  const afterEm = em.fork();
+
+  for (const change of batch) {
+    const before = change.before ? beforeEm.map(User, change.before) : null;
+    const after = change.after ? afterEm.map(User, change.after) : null;
+    // ...
+  }
+}
+```
+
 > Keep in mind that this can also have [negative effect on the performance](https://stackoverflow.com/questions/9259480/entity-framework-mergeoption-notracking-bad-performance).
 
 ## Entity Repositories
