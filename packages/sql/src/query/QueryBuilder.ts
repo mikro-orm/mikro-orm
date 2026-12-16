@@ -4420,7 +4420,8 @@ export class QueryBuilder<
     }
 
     subQuery.#state.finalized = true;
-    const innerQuery = subQuery.as(this.mainAlias.aliasName).clear('select').select(pks);
+    // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by `min()`
+    const innerQuery = subQuery.as(this.mainAlias.aliasName).clear('select').clear('distinct').select(pks);
 
     // multiple sub-queries are needed to get around mysql limitations with order by + limit + where in + group by (o.O)
     // https://stackoverflow.com/questions/17892762/mysql-this-version-of-mysql-doesnt-yet-support-limit-in-all-any-some-subqu
