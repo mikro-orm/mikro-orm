@@ -757,16 +757,25 @@ export class MySqlSchemaHelper extends SchemaHelper {
     return [`alter table ${table.getQuotedName()} modify ${col}`];
   }
 
-  // MySQL MODIFY/CHANGE resets omitted column attributes to the table default, so collation must
-  // be re-emitted on rename and comment-only paths to preserve a non-default column collation.
+  // MySQL MODIFY/CHANGE resets omitted column attributes, so everything the column declares (collation,
+  // generation expression, `extra` like `on update current_timestamp`) must be re-emitted on rename and
+  // comment-only paths, the same way `createTableColumn()` emits it.
   private getColumnDeclarationSQL(col: Column): string {
     let ret = col.type;
     ret += col.unsigned ? ' unsigned' : '';
     ret += col.autoincrement ? ' auto_increment' : '';
     ret += col.collation ? ` ${this.getCollateSQL(col.collation)}` : '';
-    ret += ' ';
-    ret += col.nullable ? 'null' : 'not null';
-    ret += col.default ? ' default ' + col.default : '';
+
+    if (col.generated) {
+      // no default allowed, and no nullability clause, as `createTableColumn()` never emits `not null` for
+      // generated columns and MariaDB rejects `null` after the generation expression
+      ret += ` generated always as ${col.generated}`;
+    } else {
+      ret += col.nullable ? ' null' : ' not null';
+      ret += col.default ? ` default ${this.getDefaultValueSQL(col)}` : '';
+    }
+
+    ret += col.extra ? ` ${col.extra}` : '';
     ret += col.comment ? ` comment ${this.platform.quoteValue(col.comment)}` : '';
 
     return ret;

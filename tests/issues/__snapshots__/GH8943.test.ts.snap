@@ -1,0 +1,67 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`GH #8943 [mariadb] > column rename keeps the comment as well 1`] = `
+"alter table \`item\` change \`stock\` \`in_stock\` int unsigned not null default 5 comment 'changed';
+alter table \`item\` change \`total_stored\` \`sum_stored\` int generated always as (qty * price) stored comment 'changed';
+alter table \`item\` change \`total_virtual\` \`sum_virtual\` int generated always as (qty * price) virtual comment 'changed';
+alter table \`item\` change \`updated_at\` \`modified_at\` datetime not null default current_timestamp on update current_timestamp() comment 'changed';
+alter table \`item\` change \`updated_at_ms\` \`modified_at_ms\` datetime(3) not null default current_timestamp(3) on update current_timestamp(3) comment 'changed';
+alter table \`item\` change \`body\` \`content\` text not null default ('abc') comment 'changed';
+alter table \`item\` change \`note\` \`remark\` text null comment 'changed';
+"
+`;
+
+exports[`GH #8943 [mariadb] > column rename keeps the generated expression, extra, unsigned and defaults 1`] = `
+"alter table \`item\` change \`stock\` \`in_stock\` int unsigned not null default 5;
+alter table \`item\` change \`total_stored\` \`sum_stored\` int generated always as (qty * price) stored;
+alter table \`item\` change \`total_virtual\` \`sum_virtual\` int generated always as (qty * price) virtual;
+alter table \`item\` change \`updated_at\` \`modified_at\` datetime not null default current_timestamp on update current_timestamp();
+alter table \`item\` change \`updated_at_ms\` \`modified_at_ms\` datetime(3) not null default current_timestamp(3) on update current_timestamp(3);
+alter table \`item\` change \`body\` \`content\` text not null default ('abc');
+alter table \`item\` change \`note\` \`remark\` text null;
+"
+`;
+
+exports[`GH #8943 [mariadb] > comment-only change keeps the generated expression, extra, unsigned and defaults 1`] = `
+"alter table \`item\` modify \`stock\` int unsigned not null default 5 comment 'changed';
+alter table \`item\` modify \`total_stored\` int generated always as (qty * price) stored comment 'changed';
+alter table \`item\` modify \`total_virtual\` int generated always as (qty * price) virtual comment 'changed';
+alter table \`item\` modify \`updated_at\` datetime not null default current_timestamp on update current_timestamp() comment 'changed';
+alter table \`item\` modify \`updated_at_ms\` datetime(3) not null default current_timestamp(3) on update current_timestamp(3) comment 'changed';
+alter table \`item\` modify \`body\` text not null default ('abc') comment 'changed';
+alter table \`item\` modify \`note\` text null comment 'changed';
+"
+`;
+
+exports[`GH #8943 [mysql] > column rename keeps the comment as well 1`] = `
+"alter table \`item\` change \`stock\` \`in_stock\` int unsigned not null default 5 comment 'changed';
+alter table \`item\` change \`total_stored\` \`sum_stored\` int generated always as (qty * price) stored comment 'changed';
+alter table \`item\` change \`total_virtual\` \`sum_virtual\` int generated always as (qty * price) virtual comment 'changed';
+alter table \`item\` change \`updated_at\` \`modified_at\` datetime not null default current_timestamp on update current_timestamp comment 'changed';
+alter table \`item\` change \`updated_at_ms\` \`modified_at_ms\` datetime(3) not null default current_timestamp(3) on update current_timestamp(3) comment 'changed';
+alter table \`item\` change \`body\` \`content\` text not null default ('abc') comment 'changed';
+alter table \`item\` change \`note\` \`remark\` text null comment 'changed';
+"
+`;
+
+exports[`GH #8943 [mysql] > column rename keeps the generated expression, extra, unsigned and defaults 1`] = `
+"alter table \`item\` change \`stock\` \`in_stock\` int unsigned not null default 5;
+alter table \`item\` change \`total_stored\` \`sum_stored\` int generated always as (qty * price) stored;
+alter table \`item\` change \`total_virtual\` \`sum_virtual\` int generated always as (qty * price) virtual;
+alter table \`item\` change \`updated_at\` \`modified_at\` datetime not null default current_timestamp on update current_timestamp;
+alter table \`item\` change \`updated_at_ms\` \`modified_at_ms\` datetime(3) not null default current_timestamp(3) on update current_timestamp(3);
+alter table \`item\` change \`body\` \`content\` text not null default ('abc');
+alter table \`item\` change \`note\` \`remark\` text null;
+"
+`;
+
+exports[`GH #8943 [mysql] > comment-only change keeps the generated expression, extra, unsigned and defaults 1`] = `
+"alter table \`item\` modify \`stock\` int unsigned not null default 5 comment 'changed';
+alter table \`item\` modify \`total_stored\` int generated always as (qty * price) stored comment 'changed';
+alter table \`item\` modify \`total_virtual\` int generated always as (qty * price) virtual comment 'changed';
+alter table \`item\` modify \`updated_at\` datetime not null default current_timestamp on update current_timestamp comment 'changed';
+alter table \`item\` modify \`updated_at_ms\` datetime(3) not null default current_timestamp(3) on update current_timestamp(3) comment 'changed';
+alter table \`item\` modify \`body\` text not null default ('abc') comment 'changed';
+alter table \`item\` modify \`note\` text null comment 'changed';
+"
+`;

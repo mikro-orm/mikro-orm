@@ -787,6 +787,27 @@ export abstract class SchemaHelper {
     return sql;
   }
 
+  /** Returns the column default for column DDL, wrapped in parentheses for types that only accept expression defaults. */
+  protected getDefaultValueSQL(column: Column): string {
+    // https://dev.mysql.com/doc/refman/9.0/en/data-type-defaults.html
+    // `tinytext`, `mediumtext`, `longblob` etc. follow the same rule as `text` and `blob`
+    const baseType = column.type.toLowerCase().replace(/^(tiny|medium|long)/, '');
+    const needsExpression = [
+      'blob',
+      'text',
+      'json',
+      'point',
+      'linestring',
+      'polygon',
+      'multipoint',
+      'multilinestring',
+      'multipolygon',
+      'geometrycollection',
+    ].some(type => baseType.startsWith(type));
+
+    return needsExpression && !column.default!.startsWith('(') ? `(${column.default})` : column.default!;
+  }
+
   /** Returns the bare `collate <name>` clause for column DDL. Overridden by PostgreSQL to quote the identifier. */
   protected getCollateSQL(collation: string): string {
     this.platform.validateCollationName(collation);
@@ -817,24 +838,7 @@ export abstract class SchemaHelper {
     }
 
     if (useDefault) {
-      // https://dev.mysql.com/doc/refman/9.0/en/data-type-defaults.html
-      // `tinytext`, `mediumtext`, `longblob` etc. follow the same rule as `text` and `blob`
-      const baseType = column.type.toLowerCase().replace(/^(tiny|medium|long)/, '');
-      const needsExpression = [
-        'blob',
-        'text',
-        'json',
-        'point',
-        'linestring',
-        'polygon',
-        'multipoint',
-        'multilinestring',
-        'multipolygon',
-        'geometrycollection',
-      ].some(type => baseType.startsWith(type));
-      const defaultSql = needsExpression && !column.default!.startsWith('(') ? `(${column.default})` : column.default;
-
-      col.push(`default ${defaultSql}`);
+      col.push(`default ${this.getDefaultValueSQL(column)}`);
     }
 
     Utils.runIfNotEmpty(() => col.push(column.extra!), column.extra);
