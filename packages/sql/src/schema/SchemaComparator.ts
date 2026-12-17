@@ -563,7 +563,7 @@ export class SchemaComparator {
         c => !c.generated || /^(by default as )?identity\b/i.test(c.generated),
       );
 
-      if (changedProperties.size === 1 && changedProperties.has('generated') && !identityOnly) {
+      if (changedProperties.has('generated') && !identityOnly) {
         tableDifferences.addedColumns[column.name] = toTable.getColumn(column.name)!;
         tableDifferences.removedColumns[column.name] = column;
         changes++;
