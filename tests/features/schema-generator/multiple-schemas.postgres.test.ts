@@ -1,4 +1,4 @@
-import { MikroORM } from '@mikro-orm/postgresql';
+import { DeferMode, MikroORM } from '@mikro-orm/postgresql';
 import {
   Entity,
   ManyToOne,
@@ -6,6 +6,7 @@ import {
   PrimaryKey,
   Property,
   ReflectMetadataProvider,
+  Unique,
 } from '@mikro-orm/decorators/legacy';
 
 @Entity({ tableName: 'author', schema: 'n1' })
@@ -44,6 +45,26 @@ class Book1 {
   basedOn!: Book1;
 }
 
+@Entity({ tableName: 'item', schema: 'n1' })
+@Unique({ name: 'item_code_unique', properties: ['code'], deferMode: DeferMode.INITIALLY_DEFERRED })
+class Item1 {
+  @PrimaryKey()
+  id!: number;
+
+  @Property({ comment: 'code in n1' })
+  code!: string;
+}
+
+@Entity({ tableName: 'item', schema: 'n2' })
+@Unique({ name: 'item_code_unique', properties: ['code'] })
+class Item2 {
+  @PrimaryKey()
+  id!: number;
+
+  @Property({ comment: 'code in n2' })
+  code!: string;
+}
+
 describe('multiple connected schemas in postgres', () => {
   let orm: MikroORM;
 
@@ -75,4 +96,17 @@ describe('multiple connected schemas in postgres', () => {
     const diff2 = await orm.schema.getUpdateSchemaSQL({ wrap: false });
     expect(diff2).toBe('');
   });
+});
+
+test('same table and constraint names in two schemas do not produce a diff', async () => {
+  const orm = await MikroORM.init({
+    metadataProvider: ReflectMetadataProvider,
+    entities: [Item1, Item2],
+    dbName: `mikro_orm_test_schemas_same_names`,
+  });
+  await orm.schema.refresh();
+  const diff = await orm.schema.getUpdateSchemaSQL({ wrap: false });
+  await orm.schema.dropDatabase();
+  await orm.close(true);
+  expect(diff).toBe('');
 });
