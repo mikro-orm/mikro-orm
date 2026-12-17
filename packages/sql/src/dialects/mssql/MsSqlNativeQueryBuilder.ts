@@ -187,13 +187,17 @@ export class MsSqlNativeQueryBuilder extends NativeQueryBuilder {
     this.parts.push('select');
 
     // skip top(?) inside the count subquery — it would limit the distinct rows before counting
-    if (this.options.limit != null && this.options.offset == null && !wrapCountSubquery) {
-      this.parts.push(`top (?)`);
+    const useTop = this.options.limit != null && this.options.offset == null && !wrapCountSubquery;
+
+    if (useTop) {
       this.params.push(this.options.limit);
     }
 
     this.addHintComment();
-    this.parts.push(`${this.getFields(wrapCountSubquery)} from ${this.getTableName()}`);
+    const fields = this.getFields(wrapCountSubquery);
+    // `distinct` has to precede `top`
+    this.parts.push(useTop ? fields.replace(/^(distinct )?/, '$1top (?) ') : fields);
+    this.parts.push(`from ${this.getTableName()}`);
     this.addLockClause();
 
     if (this.options.joins) {
