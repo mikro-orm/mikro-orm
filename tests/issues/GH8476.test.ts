@@ -38,9 +38,7 @@ async function insertDuplicateAndCatch(em: EntityManager) {
 test('transactional() rejects when PostgreSQL answers COMMIT with ROLLBACK', async () => {
   const pool = await orm.em.getConnection().getNativeClient();
 
-  await expect(orm.em.fork().transactional(insertDuplicateAndCatch)).rejects.toThrow(
-    'Transaction was rolled back instead of committed',
-  );
+  await expect(orm.em.fork().transactional(insertDuplicateAndCatch)).rejects.toThrow('Transaction was aborted');
 
   expect(await orm.em.fork().count(User)).toBe(1);
   expect(pool.idleCount).toBe(pool.totalCount);
@@ -52,7 +50,7 @@ test('commit() rejects when PostgreSQL answers COMMIT with ROLLBACK', async () =
   await em.begin();
   await insertDuplicateAndCatch(em);
 
-  await expect(em.commit()).rejects.toThrow('Transaction was rolled back instead of committed');
+  await expect(em.commit()).rejects.toThrow('Transaction was aborted');
   await em.rollback();
 
   expect(await orm.em.fork().count(User)).toBe(1);

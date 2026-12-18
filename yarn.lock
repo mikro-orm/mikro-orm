@@ -3911,17 +3911,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bson@npm:7.4.0":
+"bson@npm:7.4.0, bson@npm:^7.3.4":
   version: 7.4.0
   resolution: "bson@npm:7.4.0"
   checksum: 10/540f68479cb835e9fc4aaf2270c0a95a3869446b92294e02834f94092d78d5767201e1676015a6cc5d9fc0a5429ecc0ca79ff8422a2b47539a842c84453fe31c
-  languageName: node
-  linkType: hard
-
-"bson@npm:^7.3.4":
-  version: 7.3.4
-  resolution: "bson@npm:7.3.4"
-  checksum: 10/f0df76350601fa45ac65845fa93cf2803287de69aaa66ec124c10e53b58a9c7a288ceeef2df3d5c25d64ea2780603ddfb10e65500e462da6cc2061d5727c568c
   languageName: node
   linkType: hard
 
@@ -6351,7 +6344,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mongodb@npm:7.10.1":
+"mongodb@npm:7.10.1, mongodb@npm:^7.9.0":
   version: 7.10.1
   resolution: "mongodb@npm:7.10.1"
   dependencies:
@@ -6382,40 +6375,6 @@ __metadata:
     socks:
       optional: true
   checksum: 10/e1ecb2cbe9391183c187fae6e3a48bbeade583406846f9defb0e97b915e842ccb794eb93ed80e0e869c1c64b9bf220d4360ac70537b7e98fb505d2e4ef336853
-  languageName: node
-  linkType: hard
-
-"mongodb@npm:^7.9.0":
-  version: 7.10.0
-  resolution: "mongodb@npm:7.10.0"
-  dependencies:
-    "@mongodb-js/saslprep": "npm:^1.5.0"
-    bson: "npm:^7.3.4"
-    mongodb-connection-string-url: "npm:^7.0.2"
-  peerDependencies:
-    "@aws-sdk/credential-providers": ^3.806.0
-    "@mongodb-js/zstd": ^7.0.0
-    gcp-metadata: ^7.0.1
-    kerberos: ^7.0.0
-    mongodb-client-encryption: ^7.2.0
-    snappy: ^7.3.2
-    socks: ^2.8.6
-  peerDependenciesMeta:
-    "@aws-sdk/credential-providers":
-      optional: true
-    "@mongodb-js/zstd":
-      optional: true
-    gcp-metadata:
-      optional: true
-    kerberos:
-      optional: true
-    mongodb-client-encryption:
-      optional: true
-    snappy:
-      optional: true
-    socks:
-      optional: true
-  checksum: 10/8ee7908007e9fc0b939ebde1a05d981967696c05ef6c5cd624b77c25e7dbe17eeff8aca866cfb262cb7d7164de0105ac2ffba2bc41492c872f91fb1b871c9d24
   languageName: node
   linkType: hard
 
