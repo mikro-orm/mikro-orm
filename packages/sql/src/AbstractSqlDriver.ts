@@ -234,6 +234,7 @@ export abstract class AbstractSqlDriver<
       meta,
       options.populate as unknown as PopulateOptions<T>[],
       options.fields,
+      options,
     );
     const joinedProps = this.joinedProps(meta, populate, options);
     const schema = this.getSchemaName(meta, options);
@@ -337,7 +338,12 @@ export abstract class AbstractSqlDriver<
   ): Promise<EntityData<T> | null> {
     const opts = { populate: [], ...options } as FindOptions<T>;
     const meta = this.metadata.find(entityName)!;
-    const populate = this.autoJoinOneToOneOwner(meta, opts.populate as unknown as PopulateOptions<T>[], opts.fields);
+    const populate = this.autoJoinOneToOneOwner(
+      meta,
+      opts.populate as unknown as PopulateOptions<T>[],
+      opts.fields,
+      opts,
+    );
     const joinedProps = this.joinedProps(meta, populate, options);
     const hasToManyJoins = joinedProps.some(hint => this.hasToManyJoins(hint, meta));
 
@@ -2061,6 +2067,7 @@ export abstract class AbstractSqlDriver<
       prop.targetMeta!,
       (options?.populate as PopulateOptions<T>[]) ?? [],
       options?.fields,
+      options,
     );
     const childFields = !Utils.isEmpty(options?.fields) ? options!.fields!.map(f => `${pivotProp1.name}.${f}`) : [];
     const childExclude = !Utils.isEmpty(options?.exclude) ? options!.exclude!.map(f => `${pivotProp1.name}.${f}`) : [];
@@ -2170,6 +2177,7 @@ export abstract class AbstractSqlDriver<
       targetMeta,
       (options?.populate as PopulateOptions<T>[]) ?? [],
       options?.fields,
+      options,
     );
     const childFields = !Utils.isEmpty(options?.fields) ? options!.fields!.map(f => `${inverseProp!.name}.${f}`) : [];
     const childExclude = !Utils.isEmpty(options?.exclude)
@@ -2247,6 +2255,7 @@ export abstract class AbstractSqlDriver<
       targetMeta,
       (options?.populate as PopulateOptions<T>[]) ?? [],
       options?.fields,
+      options,
     );
     const childFields = !Utils.isEmpty(options?.fields) ? options!.fields!.map(f => `${ownerRelationName}.${f}`) : [];
     const childExclude = !Utils.isEmpty(options?.exclude)
@@ -2532,16 +2541,41 @@ export abstract class AbstractSqlDriver<
   }
 
   /**
-   * 1:1 owner side needs to be marked for population so QB auto-joins the owner id
+   * 1:1 owner side needs to be marked for population so QB auto-joins the owner id.
+   * Entities loaded via a join get the same treatment through the children of their hint.
    */
   protected autoJoinOneToOneOwner<T extends object>(
     meta: EntityMetadata<T>,
     populate: PopulateOptions<T>[],
     fields: readonly EntityField<T, any>[] = [],
+    options?: { strategy?: Options['loadStrategy'] },
   ): PopulateOptions<T>[] {
     if (!this.config.get('autoJoinOneToOneOwner')) {
       return populate;
     }
+
+    const joinedProps = new Set(this.joinedProps(meta, populate, options));
+    const hints = populate.map(hint => {
+      const [propName, ref] = hint.field.split(':', 2);
+      const prop = meta.properties[propName as EntityKey<T>];
+
+      if (ref || !joinedProps.has(hint) || !prop?.targetMeta || prop.polymorphic || (prop.mapToPk && !hint.dataOnly)) {
+        return hint;
+      }
+
+      const childFields = fields
+        .filter(f => typeof f === 'string' && f.startsWith(`${propName}.`))
+        .map(f => (f as string).substring(propName.length + 1));
+      const children = (hint.children ?? []) as PopulateOptions<any>[];
+      const childHints = this.autoJoinOneToOneOwner(
+        prop.targetMeta,
+        children,
+        childFields.includes('*') ? [] : childFields,
+        options,
+      );
+
+      return childHints.length === children.length ? hint : { ...hint, children: childHints };
+    });
 
     const relationsToPopulate = populate.map(({ field }) => field.split(':')[0]);
     const toPopulate: PopulateOptions<T>[] = meta.relations
@@ -2555,7 +2589,7 @@ export abstract class AbstractSqlDriver<
       .filter(prop => fields.length === 0 || fields.some(f => prop.name === f || prop.name.startsWith(`${String(f)}.`)))
       .map(prop => ({ field: `${prop.name}:ref` as any, strategy: LoadStrategy.JOINED }));
 
-    return [...populate, ...toPopulate];
+    return [...hints, ...toPopulate];
   }
 
   /**
@@ -3803,9 +3837,9 @@ export abstract class AbstractSqlDriver<
         ...this.getFieldsForJoinedLoad(qb, meta, {
           explicitFields: options.fields as string[],
           exclude: options.exclude as string[],
-          populate,
           parentTableAlias: alias,
           ...options,
+          populate,
         }),
       );
     }
