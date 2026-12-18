@@ -1270,7 +1270,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
         .getHydrator(this.metadata)
         .hydrate(target, helper(target).__meta, getData(source), em.#entityFactory, 'full', false, false);
       Utils.merge(helper(target).__originalEntityData, this.#comparator.prepareEntity(source));
-      helper(target).__initialized ||= helper(source).__initialized;
+      helper(target).__initialized ||= helper(source).__initialized && !options.fields && !options.exclude;
     };
     let found = false;
 

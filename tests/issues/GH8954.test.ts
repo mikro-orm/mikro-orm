@@ -267,4 +267,82 @@ describe.each([LoadStrategy.JOINED, LoadStrategy.SELECT_IN])('GH #8954 (%s)', st
     expect(parent.name).toBe('p1');
     expect(wrap(parent).isInitialized()).toBe(true);
   });
+
+  test('partial refresh with `fields` leaves the TPT parent reference uninitialized', async () => {
+    const ids = await seed();
+    const em = orm.em.fork();
+    const child = await em.findOneOrFail(Node, ids.childOfA);
+    const parent = child.parent!;
+
+    await em.refresh(child, { populate: ['parent'], fields: ['name', 'parent.name'] });
+
+    expect(child.parent).toBe(parent);
+    expect(parent.name).toBe('n1');
+    expect(wrap(parent).isInitialized()).toBe(false);
+
+    await em.populate(child, ['parent']);
+    expect(parent).toBeInstanceOf(NodeA);
+    expect(parent).toMatchObject({ name: 'n1', label: 'a1' });
+    expect(wrap(parent).isInitialized()).toBe(true);
+  });
+
+  test('TPT parent gets its sub-type when loaded after a partial refresh', async () => {
+    const ids = await seed();
+    const em = orm.em.fork();
+    const child = await em.findOneOrFail(Node, ids.childOfA);
+    const parent = child.parent!;
+
+    await em.refresh(child, { populate: ['parent'], fields: ['name', 'parent.name'] });
+    const loaded = await em.findOneOrFail(Node, ids.nodeA);
+
+    expect(loaded).toBe(parent);
+    expect(parent).toBeInstanceOf(NodeA);
+    expect(parent).toMatchObject({ name: 'n1', label: 'a1' });
+  });
+
+  test('partial refresh with `fields` leaves the STI parent reference uninitialized', async () => {
+    const ids = await seed();
+    const em = orm.em.fork();
+    const child = await em.findOneOrFail(Item, ids.itemOfA);
+    const parent = child.parent!;
+
+    await em.refresh(child, { populate: ['parent'], fields: ['name', 'parent.name'] });
+
+    expect(parent.name).toBe('i1');
+    expect(wrap(parent).isInitialized()).toBe(false);
+
+    await em.populate(child, ['parent']);
+    expect(parent).toBeInstanceOf(ItemA);
+    expect(parent).toMatchObject({ name: 'i1', label: 'a1' });
+  });
+
+  test('partial refresh with `exclude` leaves the parent reference uninitialized', async () => {
+    const ids = await seed();
+    const em = orm.em.fork();
+    const child = await em.findOneOrFail(Node, ids.childOfA);
+    const parent = child.parent!;
+
+    await em.refresh(child, { populate: ['parent'], exclude: ['parent.name'] });
+
+    expect(wrap(parent).isInitialized()).toBe(false);
+
+    await em.populate(child, ['parent']);
+    expect(parent).toBeInstanceOf(NodeA);
+    expect(parent).toMatchObject({ name: 'n1', label: 'a1' });
+  });
+
+  test('partial refresh keeps an initialized parent initialized', async () => {
+    const ids = await seed();
+    const em = orm.em.fork();
+    const parent = await em.findOneOrFail(Node, ids.nodeA);
+    const child = await em.findOneOrFail(Node, ids.childOfA);
+    await em.nativeUpdate(Node, ids.nodeA, { name: 'changed' });
+
+    await em.refresh(child, { populate: ['parent'], fields: ['name', 'parent.name'] });
+
+    expect(child.parent).toBe(parent);
+    expect(wrap(parent).isInitialized()).toBe(true);
+    expect(parent).toBeInstanceOf(NodeA);
+    expect(parent).toMatchObject({ name: 'changed', label: 'a1' });
+  });
 });
