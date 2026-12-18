@@ -1453,6 +1453,23 @@ export class SchemaComparator {
     return /^-?\d+$/.test(value) ? BigInt(value) : null;
   }
 
+  /**
+   * The database prints a default expression back in its own form, e.g. postgres turns `upper('x')` into
+   * `upper('x'::text)`. String literals have to match exactly, the rest is compared via `diffExpression()`.
+   */
+  private hasSameDefaultExpression(from: string, to: string): boolean {
+    const literal = /('(?:[^']|'')*')/;
+    const partsFrom = this.#helper.normalizeExpression(from).split(literal);
+    const partsTo = this.#helper.normalizeExpression(to).split(literal);
+    const code = (parts: string[]) => parts.map((part, idx) => (idx % 2 ? "''" : part)).join('');
+
+    return (
+      partsFrom.length === partsTo.length &&
+      partsFrom.every((part, idx) => idx % 2 === 0 || part === partsTo[idx]) &&
+      !this.diffExpression(code(partsFrom), code(partsTo))
+    );
+  }
+
   hasSameDefaultValue(from: Column, to: Column): boolean {
     if (
       from.default == null ||
@@ -1485,7 +1502,7 @@ export class SchemaComparator {
       const defaultValueFrom = from.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
       const defaultValueTo = to.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
 
-      return defaultValueFrom === defaultValueTo;
+      return defaultValueFrom === defaultValueTo || this.hasSameDefaultExpression(defaultValueFrom, defaultValueTo);
     }
 
     // mysql pads decimal defaults to scale (`0` → `0.00`) and postgres reports them unquoted
@@ -1513,7 +1530,13 @@ export class SchemaComparator {
     }
 
     if (from.default && to.default) {
-      return from.default.toString().toLowerCase() === to.default.toString().toLowerCase();
+      const defaultValueFrom = from.default.toString();
+      const defaultValueTo = to.default.toString();
+
+      return (
+        defaultValueFrom.toLowerCase() === defaultValueTo.toLowerCase() ||
+        this.hasSameDefaultExpression(defaultValueFrom, defaultValueTo)
+      );
     }
 
     if (['', this.#helper.getDefaultEmptyString()].includes(to.default!) && from.default != null) {
