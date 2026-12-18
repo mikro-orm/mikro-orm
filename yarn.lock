@@ -1303,7 +1303,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
     libsql: "npm:0.5.29"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
@@ -1316,7 +1316,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/mysql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
   languageName: unknown
@@ -1328,7 +1328,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/mongodb": "npm:7.2.15"
-    mongodb: "npm:7.10.0"
+    mongodb: "npm:7.10.1"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
   languageName: unknown
@@ -1359,7 +1359,7 @@ __metadata:
   resolution: "@mikro-orm/mongodb@workspace:packages/mongodb"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
-    mongodb: "npm:7.10.0"
+    mongodb: "npm:7.10.1"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
   languageName: unknown
@@ -1371,9 +1371,9 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
     tarn: "npm:3.1.2"
-    tedious: "npm:20.5.0"
+    tedious: "npm:20.6.0"
     tsqlstring: "npm:1.0.1"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
@@ -1386,7 +1386,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
     mysql2: "npm:3.25.0"
     sqlstring: "npm:2.3.3"
   peerDependencies:
@@ -1400,7 +1400,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
     oracledb: "npm:26.1.0"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
@@ -1414,7 +1414,7 @@ __metadata:
     "@electric-sql/pglite": "npm:0.6.3"
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
     postgres-array: "npm:3.0.4"
     postgres-date: "npm:2.1.0"
     postgres-interval: "npm:4.1.1"
@@ -1429,7 +1429,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
     pg: "npm:8.23.1"
     pg-connection-string: "npm:2.14.1"
     pg-cursor: "npm:2.22.1"
@@ -1473,7 +1473,7 @@ __metadata:
     "@types/uuid": "npm:11.0.0"
     "@types/yargs": "npm:17.0.35"
     "@vitest/coverage-v8": "npm:5.1.2"
-    bson: "npm:7.3.4"
+    bson: "npm:7.4.0"
     conditional-type-checks: "npm:1.0.6"
     dataloader: "npm:2.2.3"
     husky: "npm:9.1.7"
@@ -1534,7 +1534,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
     sql.js: "npm:1.17.0"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
@@ -1546,7 +1546,7 @@ __metadata:
   resolution: "@mikro-orm/sql@workspace:packages/sql"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.15"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
   languageName: unknown
@@ -1559,7 +1559,7 @@ __metadata:
     "@mikro-orm/core": "npm:^7.2.15"
     "@mikro-orm/sql": "npm:7.2.15"
     better-sqlite3: "npm:13.2.0"
-    kysely: "npm:0.29.9"
+    kysely: "npm:0.29.10"
   peerDependencies:
     "@mikro-orm/core": 7.2.15
   languageName: unknown
@@ -3911,7 +3911,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bson@npm:7.3.4, bson@npm:^7.3.4":
+"bson@npm:7.4.0":
+  version: 7.4.0
+  resolution: "bson@npm:7.4.0"
+  checksum: 10/540f68479cb835e9fc4aaf2270c0a95a3869446b92294e02834f94092d78d5767201e1676015a6cc5d9fc0a5429ecc0ca79ff8422a2b47539a842c84453fe31c
+  languageName: node
+  linkType: hard
+
+"bson@npm:^7.3.4":
   version: 7.3.4
   resolution: "bson@npm:7.3.4"
   checksum: 10/f0df76350601fa45ac65845fa93cf2803287de69aaa66ec124c10e53b58a9c7a288ceeef2df3d5c25d64ea2780603ddfb10e65500e462da6cc2061d5727c568c
@@ -5682,10 +5689,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"kysely@npm:0.29.9":
-  version: 0.29.9
-  resolution: "kysely@npm:0.29.9"
-  checksum: 10/e0d7de941e5f0cb2988626881973d8d0b3243d89ace4129e5f047225cc759eb2e5b867bc79ce3a2350e01612704c29b313d2dc4d6e8979abdca456c451708715
+"kysely@npm:0.29.10":
+  version: 0.29.10
+  resolution: "kysely@npm:0.29.10"
+  checksum: 10/8342f590aa2a7ba78c7450c21aa793cca61bd1dfab2438d60e1c799e3fe80130bf21c3059cdab5c66471adb2829893c390a1a370ee56681e8cf6a5ea7621284d
   languageName: node
   linkType: hard
 
@@ -6344,7 +6351,41 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mongodb@npm:7.10.0, mongodb@npm:^7.9.0":
+"mongodb@npm:7.10.1":
+  version: 7.10.1
+  resolution: "mongodb@npm:7.10.1"
+  dependencies:
+    "@mongodb-js/saslprep": "npm:^1.5.0"
+    bson: "npm:^7.3.4"
+    mongodb-connection-string-url: "npm:^7.0.2"
+  peerDependencies:
+    "@aws-sdk/credential-providers": ^3.806.0
+    "@mongodb-js/zstd": ^7.0.0
+    gcp-metadata: ^7.0.1
+    kerberos: ^7.0.0
+    mongodb-client-encryption: ^7.2.0
+    snappy: ^7.3.2
+    socks: ^2.8.6
+  peerDependenciesMeta:
+    "@aws-sdk/credential-providers":
+      optional: true
+    "@mongodb-js/zstd":
+      optional: true
+    gcp-metadata:
+      optional: true
+    kerberos:
+      optional: true
+    mongodb-client-encryption:
+      optional: true
+    snappy:
+      optional: true
+    socks:
+      optional: true
+  checksum: 10/e1ecb2cbe9391183c187fae6e3a48bbeade583406846f9defb0e97b915e842ccb794eb93ed80e0e869c1c64b9bf220d4360ac70537b7e98fb505d2e4ef336853
+  languageName: node
+  linkType: hard
+
+"mongodb@npm:^7.9.0":
   version: 7.10.0
   resolution: "mongodb@npm:7.10.0"
   dependencies:
@@ -8340,9 +8381,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tedious@npm:20.5.0":
-  version: 20.5.0
-  resolution: "tedious@npm:20.5.0"
+"tedious@npm:20.6.0":
+  version: 20.6.0
+  resolution: "tedious@npm:20.6.0"
   dependencies:
     "@azure/core-auth": "npm:^1.10.1"
     "@azure/identity": "npm:^4.14.1"
@@ -8352,7 +8393,7 @@ __metadata:
     iconv-lite: "npm:^0.7.0"
     js-md4: "npm:^0.3.2"
     native-duplexpair: "npm:^1.0.0"
-  checksum: 10/4054d78ec759af05c1dd913fb8dc869e0d08b0d2ca75a286422a38aed653cb50635471178a7d8537bccbe98e22888cc64a2dd21f3accfcf79e912cb265660911
+  checksum: 10/c88e398380335cf197c8879652722ff773d35d0875e19f75119604d80db908683b6e74a8b067b907f870a5e963ba12061e1216ac5f31a0bfbb2307724726315f
   languageName: node
   linkType: hard
 

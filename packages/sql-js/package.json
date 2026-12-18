@@ -50,7 +50,7 @@
   },
   "dependencies": {
     "@mikro-orm/sql": "7.2.15",
-    "kysely": "0.29.9",
+    "kysely": "0.29.10",
     "sql.js": "1.17.0"
   },
   "devDependencies": {

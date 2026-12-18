@@ -164,7 +164,7 @@
     "@types/uuid": "11.0.0",
     "@types/yargs": "17.0.35",
     "@vitest/coverage-v8": "5.1.2",
-    "bson": "7.3.4",
+    "bson": "7.4.0",
     "conditional-type-checks": "1.0.6",
     "dataloader": "2.2.3",
     "husky": "9.1.7",
