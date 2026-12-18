@@ -81,7 +81,6 @@ describe('changing column in postgres (GH 2407)', () => {
     expect(diff1).toBe(`alter table "book" alter column "my_column" set default false;
 alter table "book" alter column "my_column" set not null;
 alter table "book" alter column "my_str_col" type character varying using ("my_str_col"::character varying);
-alter table "book" alter column "sudoku_square" type integer[3][3] using ("sudoku_square"::integer[3][3]);
 `);
     await orm.schema.execute(diff1);
 

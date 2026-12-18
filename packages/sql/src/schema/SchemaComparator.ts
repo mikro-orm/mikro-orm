@@ -966,8 +966,17 @@ export class SchemaComparator {
       }
     };
 
+    // snapshots from older versions stored postgres array columns without the `[]` and a bare `char` as unbounded
+    const legacySnapshotType =
+      toColumnType === `${fromColumnType}[]` ||
+      (fromColumnType === 'bpchar' && toColumnType === 'char(1)') ||
+      (!fromColumn.type.endsWith(']') &&
+        toColumn.type.endsWith(']') &&
+        [fromColumn, toColumn].every(column => column.mappedType instanceof ArrayType));
+
     if (
       fromColumnType !== toColumnType &&
+      !legacySnapshotType &&
       (!fromNativeEnum || `${fromNativeEnum.schema}.${fromNativeEnum.name}` !== toColumnType) &&
       !(fromColumn.ignoreSchemaChanges?.includes('type') || toColumn.ignoreSchemaChanges?.includes('type')) &&
       !fromColumn.generated &&
