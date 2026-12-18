@@ -38,6 +38,10 @@ const DOLLAR_QUOTE_TAG = /(\$(?:[A-Za-z_]\w*)?\$)/;
 /** pg-added `(<operand>)::type` cast in a check body, including multi word types like `double precision`. */
 const CHECK_CAST_RE = /\(([^()]*)\)::\w+(?: precision| varying| with(?:out)? time zone)?(?:\[\])?/g;
 
+/** String literal, captured so `split` keeps it, with the `::type` cast PostgreSQL prints after it. */
+const LITERAL_WITH_CAST_RE =
+  /('(?:[^']|'')*')(?:::[\w.]+(?: varying| precision)?(?:\([\d, ]+\))?(?: with(?:out)? time zone)?(?:\[\])?)?/i;
+
 /**
  * PostgreSQL prints `interval '1 minute'` back as `'00:01:00'`, so the literal is reformatted the same way.
  * Only non-negative `<n> <unit>` lists are handled, anything else has to be written the way PostgreSQL prints it.
@@ -1841,6 +1845,29 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       const literal = typed ?? cast!;
       return `'${normalizeIntervalLiteral(literal) ?? literal}'::interval`;
     });
+  }
+
+  /**
+   * PostgreSQL prints `upper('x')` back as `upper('x'::text)` and `'a' || 'b'` as `('a'::text || 'b'::text)`.
+   * String literals have to match exactly, casts on them, parentheses, case and whitespace are ignored.
+   */
+  override isSameDefaultExpression(from: string, to: string): boolean {
+    const normalize = (expr: string) =>
+      this.normalizeExpression(expr)
+        .split(LITERAL_WITH_CAST_RE)
+        // a space is left behind, so `f(x)` cannot turn into `fx`
+        .map((part, idx) =>
+          idx % 2
+            ? part
+            : part
+                .toLowerCase()
+                .replace(/[()\s]+/g, ' ')
+                .replace(/ ?(,|::) ?/g, '$1'),
+        )
+        .join('')
+        .trim();
+
+    return normalize(from) === normalize(to);
   }
 
   override normalizeDefaultValue(defaultValue: string, length: number): string | number {
