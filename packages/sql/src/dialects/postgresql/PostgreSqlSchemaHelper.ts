@@ -46,46 +46,6 @@ const LITERAL_CAST_RE =
   /^::\s*\w+(?:\.\w+)?(?:\s+(?:varying|precision))?(?:\s*\(\d+(?:,\s*\d+)?\))?(?:\s+with(?:out)?\s+time\s+zone)?(?:\[\])*/i;
 
 /**
- * Drops the parentheses PostgreSQL adds when printing an expression back: around the whole expression,
- * around a whole function argument and around a function call that is being cast (`(now())::date`).
- */
-function stripRedundantParens(expr: string): string {
-  const pairs = new Map<number, number>();
-  const stack: { start: number; list: boolean }[] = [];
-  const drop = new Set<number>();
-
-  for (let end = 0; end < expr.length; end++) {
-    if (expr[end] === '(') {
-      stack.push({ start: end, list: false });
-    } else if (expr[end] === ',' && stack.length > 0) {
-      stack.at(-1)!.list = true;
-    } else if (expr[end] === ')' && stack.length > 0) {
-      const { start, list } = stack.pop()!;
-      pairs.set(start, end);
-      const before = expr.slice(0, start).trimEnd();
-      const after = expr.slice(end + 1).trimStart();
-      const inner = expr.slice(start + 1, end);
-      const call = /^(?!not\()[\w.]+(?=\()/.exec(inner);
-      const wrapsArgument = /(?:^|[(,])$/.test(before) && /^(?:$|[),])/.test(after);
-      const wrapsCastCall =
-        after.startsWith('::') &&
-        !/[\w")\]]$/.test(before) &&
-        !!call &&
-        pairs.get(start + 1 + call[0].length) === end - 1;
-
-      if (inner.trim() && !list && (wrapsArgument || wrapsCastCall)) {
-        drop.add(start).add(end);
-      }
-    }
-  }
-
-  return expr
-    .split('')
-    .filter((_, idx) => !drop.has(idx))
-    .join('');
-}
-
-/**
  * PostgreSQL prints `interval '1 minute'` back as `'00:01:00'`, so the literal is reformatted the same way.
  * Only non-negative `<n> <unit>` lists are handled, anything else has to be written the way PostgreSQL prints it.
  */
@@ -1893,9 +1853,14 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
   /**
    * PostgreSQL prints `upper('x')` back as `upper('x'::text)` and `'a' || 'b'` as `('a'::text || 'b'::text)`.
    * String literals and quoted identifiers have to match exactly, a string literal without a cast counts as
-   * `text`, and the rest is compared as is, except for case, whitespace and the parentheses PostgreSQL adds.
+   * `text`, and the rest is compared as is, except for case, whitespace and parentheses.
    */
   override isSameDefaultExpression(from: string, to: string): boolean {
+    // dollar quoted and escape strings are not split out below, so those defaults are only compared as is
+    if (/[$\\]/.test(from + to)) {
+      return false;
+    }
+
     const canonical = (expr: string) => {
       const parts = expr.split(QUOTED_RE);
 
@@ -1921,9 +1886,10 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       const quoted = parts.filter((_, idx) => idx % 2);
 
       return [
-        stripRedundantParens(code)
-          .replace(/\s+/g, ' ')
-          .replace(/ ?([(),]) ?/g, '$1')
+        code
+          // a space is left behind, so `f(x)` cannot turn into `fx`
+          .replace(/[()\s]+/g, ' ')
+          .replace(/ ?(,|::) ?/g, '$1')
           .trim(),
         ...quoted,
       ].join('\0');

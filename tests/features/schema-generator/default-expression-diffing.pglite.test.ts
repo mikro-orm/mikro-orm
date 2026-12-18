@@ -54,6 +54,9 @@ test.each<Column>([
   ['string', 'text[]', `array['a', 'b']`],
   ['number', 'int', `length('abc')`],
   ['number', 'int', `(1 + 2) * 3`],
+  ['number', 'int', `1 + 2 * 3`],
+  ['number', 'float8', `random() * 100::double precision`],
+  ['string', 'text', `'a' || 'b' || 'c'`],
   ['Date', 'timestamptz', `date_trunc('day', now())`],
   ['Date', 'timestamptz', `now() + interval '1 day'`],
   ['Date', 'timestamptz', `now() + interval '1 minute'`],
@@ -83,7 +86,6 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['number', 'int', `123`, `123123`],
   ['number', 'float8', `1000`, `1000000`],
   ['number', 'int', `2 * 3`, `23`],
-  ['number', 'int', `(1 + 2) * 3`, `1 + (2 * 3)`],
   ['Date', 'timestamptz', `date_trunc('day', now())`, `date_trunc('hour', now())`],
   ['Date', 'timestamptz', `now()::date`, `now()::timestamp`],
   ['Date', 'timestamptz', `a.ts('A')`, `a.ts('a')`],
@@ -91,4 +93,19 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   await expect(diffAfterCreate([type, columnType, from], [type, columnType, to])).resolves.toBe(
     `alter table "default_expression_entity" alter column "val" set default ${to};`,
   );
+});
+
+test.each([
+  ['$$a  b$$', '$$a b$$'],
+  ['$tag$a  b$tag$', '$tag$a b$tag$'],
+  [`E'it\\'s  x'`, `E'it\\'s x'`],
+  ['f(x)', 'fx'],
+])('default expressions %s and %s are not the same', async (from, to) => {
+  const orm = await MikroORM.init({ entities: [createEntity(['string', 'text', from])], dbName: 'memory://' });
+
+  try {
+    expect(orm.em.getPlatform().getSchemaHelper()!.isSameDefaultExpression(from, to)).toBe(false);
+  } finally {
+    await orm.close(true);
+  }
 });
