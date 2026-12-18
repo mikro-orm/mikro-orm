@@ -1270,6 +1270,13 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     for (const e of fork.#unitOfWork.getIdentityMap()) {
       const ref = em.getReference(e.constructor, helper(e).getPrimaryKey());
+      const meta = helper(e).__meta;
+
+      // an uninitialized reference might have been created with the root class of the hierarchy
+      if (meta.root.inheritanceType && !(ref instanceof meta.class)) {
+        Object.setPrototypeOf(ref, meta.prototype as object);
+      }
+
       hydrate(ref, e);
       // index a refreshed `targetKey` value, `getByKey` ignores the old one as stale
       if (helper(ref).__meta.root.targetKeys) {
