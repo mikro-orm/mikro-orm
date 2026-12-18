@@ -47,7 +47,8 @@
     },
     "./migrations": "./src/utils/AbstractMigrator.ts",
     "./schema": "./src/utils/AbstractSchemaGenerator.ts",
-    "./dataloader": "./src/utils/DataloaderUtils.ts"
+    "./dataloader": "./src/utils/DataloaderUtils.ts",
+    "./typescript-metadata": "./src/metadata/TypeScriptMetadataProvider.ts"
   },
   "publishConfig": {
     "access": "public"
@@ -58,11 +59,18 @@
     "compile": "yarn run -T tsc -p tsconfig.build.json",
     "copy": "node ../../scripts/copy.mjs"
   },
+  "devDependencies": {
+    "typescript": "7.1.2"
+  },
   "peerDependencies": {
-    "dataloader": "2.2.3"
+    "dataloader": "2.2.3",
+    "typescript": "*"
   },
   "peerDependenciesMeta": {
     "dataloader": {
+      "optional": true
+    },
+    "typescript": {
       "optional": true
     }
   },
