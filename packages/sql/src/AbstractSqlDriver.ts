@@ -3003,20 +3003,6 @@ export abstract class AbstractSqlDriver<
   }
 
   /**
-   * Find the alias for a TPT child table in the query builder.
-   * @internal
-   */
-  protected findTPTChildAlias<T extends object>(qb: AnyQueryBuilder<T>, childMeta: EntityMetadata): string | undefined {
-    const joins = qb.state.joins as Dictionary;
-    for (const key of Object.keys(joins)) {
-      if (joins[key].table === childMeta.tableName && key.includes('[tpt]')) {
-        return joins[key].alias;
-      }
-    }
-    return undefined;
-  }
-
-  /**
    * Builds a CASE WHEN expression for TPT discriminator.
    * Determines concrete entity type based on which child table has a non-null PK.
    * @internal
@@ -3083,8 +3069,12 @@ export abstract class AbstractSqlDriver<
     const tz = this.platform.getTimezone();
     let currentMeta: EntityMetadata | undefined = concreteMeta;
 
+    // the same hierarchy can be joined more than once, only the tables joined from this alias belong to it
+    const joins = Object.entries(qb.state.joins).filter(([key]) => key.startsWith(`[tpt]${relationAlias}#`));
+
     while (currentMeta && currentMeta !== meta) {
-      const childAlias = this.findTPTChildAlias(qb, currentMeta);
+      const tableName = currentMeta.tableName;
+      const childAlias = joins.find(([, join]) => join.table === tableName)?.[1].alias;
 
       if (childAlias) {
         // Map fields using same filtering as joined loading, plus skip PKs
