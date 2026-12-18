@@ -266,6 +266,11 @@ export class BasePostgreSqlPlatform extends AbstractSqlPlatform {
       return type.toLowerCase().replace(/\s+/g, '');
     }
 
+    // postgres reports `bit varying(n)` as `varbit(n)`
+    if (['varbit', 'bit varying'].includes(simpleType)) {
+      return type.toLowerCase().replace(/^bit\s+varying/, 'varbit');
+    }
+
     // TimeType.getColumnType drops the timezone qualifier, so detect tz aliases from the original column type.
     const originalType = options.columnTypes?.[0]?.toLowerCase() ?? type;
     if (/^timetz\b/.test(originalType) || /^time\s+with\s+time\s+zone\b/.test(originalType)) {
