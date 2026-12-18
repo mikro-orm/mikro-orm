@@ -38,6 +38,49 @@ const DOLLAR_QUOTE_TAG = /(\$(?:[A-Za-z_]\w*)?\$)/;
 /** pg-added `(<operand>)::type` cast in a check body, including multi word types like `double precision`. */
 const CHECK_CAST_RE = /\(([^()]*)\)::\w+(?: precision| varying| with(?:out)? time zone)?(?:\[\])?/g;
 
+const STRING_LITERAL_RE = /('(?:[^']|'')*')/;
+
+/** `::type` cast right after a string literal, including multi word, parameterised, quoted and schema qualified types. */
+const LITERAL_CAST_RE =
+  /^::\s*(?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?(?:\s+(?:varying|precision))?(?:\s*\(\d+(?:,\s*\d+)?\))?(?:\s+with(?:out)?\s+time\s+zone)?(?:\[\])*/i;
+
+/**
+ * Drops the parentheses PostgreSQL adds when printing an expression back: around the whole expression,
+ * around a whole function argument and around a function call that is being cast (`(now())::date`).
+ */
+function stripRedundantParens(expr: string): string {
+  const pairs = new Map<number, number>();
+  const stack: { start: number; list: boolean }[] = [];
+  const drop = new Set<number>();
+
+  for (let end = 0; end < expr.length; end++) {
+    if (expr[end] === '(') {
+      stack.push({ start: end, list: false });
+    } else if (expr[end] === ',' && stack.length > 0) {
+      stack.at(-1)!.list = true;
+    } else if (expr[end] === ')' && stack.length > 0) {
+      const { start, list } = stack.pop()!;
+      pairs.set(start, end);
+      const before = expr.slice(0, start).trimEnd();
+      const after = expr.slice(end + 1).trimStart();
+      const inner = expr.slice(start + 1, end);
+      const call = /^(?!not\()[\w.]+(?=\()/.exec(inner);
+      const wrapsArgument = /(?:^|[(,])$/.test(before) && /^(?:$|[),])/.test(after);
+      const wrapsCastCall =
+        after.startsWith('::') &&
+        !/[\w")\]]$/.test(before) &&
+        !!call &&
+        pairs.get(start + 1 + call[0].length) === end - 1;
+
+      if (inner.trim() && !list && (wrapsArgument || wrapsCastCall)) {
+        drop.add(start).add(end);
+      }
+    }
+  }
+
+  return [...expr].filter((_, idx) => !drop.has(idx)).join('');
+}
+
 /**
  * PostgreSQL prints `interval '1 minute'` back as `'00:01:00'`, so the literal is reformatted the same way.
  * Only non-negative `<n> <unit>` lists are handled, anything else has to be written the way PostgreSQL prints it.
@@ -1841,6 +1884,42 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
       const literal = typed ?? cast!;
       return `'${normalizeIntervalLiteral(literal) ?? literal}'::interval`;
     });
+  }
+
+  /**
+   * PostgreSQL prints `upper('x')` back as `upper('x'::text)` and `'a' || 'b'` as `('a'::text || 'b'::text)`.
+   * String literals have to match exactly, a cast on a literal only has to match if both sides have one,
+   * and the rest is compared as is, except for case, whitespace and the parentheses PostgreSQL adds.
+   */
+  override isSameDefaultExpression(from: string, to: string): boolean {
+    const partsFrom = this.normalizeExpression(from).split(STRING_LITERAL_RE);
+    const partsTo = this.normalizeExpression(to).split(STRING_LITERAL_RE);
+
+    if (partsFrom.length !== partsTo.length) {
+      return false;
+    }
+
+    for (let idx = 1; idx < partsFrom.length; idx += 2) {
+      const castFrom = LITERAL_CAST_RE.exec(partsFrom[idx + 1])?.[0] ?? '';
+      const castTo = LITERAL_CAST_RE.exec(partsTo[idx + 1])?.[0] ?? '';
+      const type = (cast: string) => cast.replace(/\s+/g, ' ').toLowerCase();
+
+      if (partsFrom[idx] !== partsTo[idx] || (castFrom && castTo && type(castFrom) !== type(castTo))) {
+        return false;
+      }
+
+      partsFrom[idx] = partsTo[idx] = "''";
+      partsFrom[idx + 1] = partsFrom[idx + 1].slice(castFrom.length);
+      partsTo[idx + 1] = partsTo[idx + 1].slice(castTo.length);
+    }
+
+    const simplify = (parts: string[]) =>
+      stripRedundantParens(parts.join('').toLowerCase())
+        .replace(/\s+/g, ' ')
+        .replace(/ ?([(),]) ?/g, '$1')
+        .trim();
+
+    return simplify(partsFrom) === simplify(partsTo);
   }
 
   override normalizeDefaultValue(defaultValue: string, length: number): string | number {

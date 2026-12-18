@@ -951,6 +951,11 @@ export abstract class SchemaHelper {
     return expr;
   }
 
+  /** Whether two default expressions that differ as strings are the same expression printed back by the database. */
+  isSameDefaultExpression(from: string, to: string): boolean {
+    return false;
+  }
+
   /** Decodes the content of an introspected string literal, the inverse of `Platform.quoteDefaultValue()`. */
   unescapeDefault(val: string): string {
     return val.replaceAll("''", "'");
