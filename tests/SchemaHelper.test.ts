@@ -198,6 +198,16 @@ describe('SchemaHelper', () => {
       'alter table `table` change `test1` `test_123` int not null',
     );
 
+    const pk = { name: 'item_id', type: 'int', unsigned: true, autoincrement: true, primary: true } as Column;
+    expect(helper.getRenameColumnSQL('table', 'id', pk)).toBe(
+      'alter table `table` change `id` `item_id` int unsigned not null auto_increment',
+    );
+
+    const serial = { name: 'position', type: 'int', unsigned: true, autoincrement: true } as Column;
+    expect(helper.getRenameColumnSQL('table', 'seq', serial)).toBe(
+      'alter table `table` change `seq` `position` int unsigned not null auto_increment',
+    );
+
     const mock = {
       engine: vi.fn(),
       charset: vi.fn(),

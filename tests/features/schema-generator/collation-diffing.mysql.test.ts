@@ -125,8 +125,8 @@ describe('property naming the table default collation does not flap [mysql]', ()
 });
 
 // Regression: MySQL MODIFY/CHANGE resets omitted attributes; adding a comment to a collated
-// column must carry the existing collation through `getColumnDeclarationSQL` so the table
-// default doesn't silently replace it.
+// column must carry the existing collation in the redeclared column so the table default
+// doesn't silently replace it.
 @Entity({ tableName: 'book' })
 class BookBinNoComment {
   @PrimaryKey()
