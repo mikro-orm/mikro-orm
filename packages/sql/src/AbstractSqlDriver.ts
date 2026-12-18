@@ -3003,13 +3003,18 @@ export abstract class AbstractSqlDriver<
   }
 
   /**
-   * Find the alias for a TPT child table in the query builder.
+   * Find the alias for a TPT child table joined from the given owner alias in the query builder.
+   * The owner alias matters when the same hierarchy is joined more than once (e.g. a self-referencing relation).
    * @internal
    */
-  protected findTPTChildAlias<T extends object>(qb: AnyQueryBuilder<T>, childMeta: EntityMetadata): string | undefined {
+  protected findTPTChildAlias<T extends object>(
+    qb: AnyQueryBuilder<T>,
+    childMeta: EntityMetadata,
+    ownerAlias: string,
+  ): string | undefined {
     const joins = qb.state.joins as Dictionary;
     for (const key of Object.keys(joins)) {
-      if (joins[key].table === childMeta.tableName && key.includes('[tpt]')) {
+      if (joins[key].table === childMeta.tableName && key.startsWith(`[tpt]${ownerAlias}#`)) {
         return joins[key].alias;
       }
     }
@@ -3084,7 +3089,7 @@ export abstract class AbstractSqlDriver<
     let currentMeta: EntityMetadata | undefined = concreteMeta;
 
     while (currentMeta && currentMeta !== meta) {
-      const childAlias = this.findTPTChildAlias(qb, currentMeta);
+      const childAlias = this.findTPTChildAlias(qb, currentMeta, relationAlias);
 
       if (childAlias) {
         // Map fields using same filtering as joined loading, plus skip PKs
