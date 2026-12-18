@@ -581,10 +581,16 @@ export class SchemaComparator {
     }
 
     this.detectColumnRenamings(tableDifferences, inverseTableDiff);
-    // dropping a recreated column drops its indexes and checks too
+    // dropping a recreated column drops the indexes and checks referencing it too
     const recreatedColumns = Object.keys(tableDifferences.removedColumns).filter(
       col => col in tableDifferences.addedColumns,
     );
+    const usesRecreatedColumn = (...expressions: (string | undefined)[]) => {
+      return recreatedColumns.some(col => {
+        const re = new RegExp(`\\b${col.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`);
+        return expressions.some(expression => expression && re.test(expression));
+      });
+    };
     const fromTableIndexes = fromTable.getIndexes();
     const toTableIndexes = toTable.getIndexes();
 
@@ -612,7 +618,10 @@ export class SchemaComparator {
       // See if index has changed in "to" table.
       const toTableIndex = index.primary ? toTable.getPrimaryKey()! : toTable.getIndex(index.keyName)!;
 
-      const recreated = !index.primary && index.columnNames.some(col => recreatedColumns.includes(col));
+      const recreated =
+        !index.primary &&
+        (index.columnNames.some(col => recreatedColumns.includes(col)) ||
+          usesRecreatedColumn(index.where, index.expression, toTableIndex.where, toTableIndex.expression));
 
       if (!this.diffIndex(index, toTableIndex) && !recreated) {
         continue;
@@ -670,7 +679,7 @@ export class SchemaComparator {
       const toColumn = toTable.getColumn(check.columnName!);
       const fromColumn = fromTable.getColumn(check.columnName!);
 
-      if (recreatedColumns.some(col => check.columnName === col || (check.expression as string).includes(col))) {
+      if (recreatedColumns.includes(check.columnName!) || usesRecreatedColumn(check.expression as string)) {
         tableDifferences.changedChecks[check.name] = toTableCheck;
         changes++;
         continue;

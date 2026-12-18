@@ -1,18 +1,23 @@
-import { EntitySchema, type MikroORM } from '@mikro-orm/core';
+import { EntitySchema, type EntitySchemaMetadata, type MikroORM } from '@mikro-orm/core';
 import { MikroORM as MariaDbORM } from '@mikro-orm/mariadb';
 import { MikroORM as MySqlORM } from '@mikro-orm/mysql';
 import { MikroORM as PostgreSqlORM } from '@mikro-orm/postgresql';
 
-const item = (generated: string, comment: string) =>
+const item = (generated: string, comment: string, indexes: EntitySchemaMetadata<any>['indexes'] = []) =>
   new EntitySchema({
     name: 'Item',
     tableName: 'item',
     properties: {
       id: { type: 'integer', primary: true },
       qty: { type: 'integer', default: 1 },
+      subtotal: { type: 'integer', default: 1 },
       total: { type: 'integer', generated, comment, index: 'item_total_idx' },
     },
-    checks: [{ name: 'item_total_check', expression: 'total >= 0' }],
+    indexes,
+    checks: [
+      { name: 'item_total_check', expression: 'total >= 0' },
+      { name: 'item_subtotal_check', expression: 'subtotal >= 0' },
+    ],
   });
 
 const dbName = 'mikro_orm_test_gh8944';
@@ -56,6 +61,19 @@ describe.each(Object.keys(drivers))('GH #8944 [%s]', type => {
     expect(sql).toMatch(
       /drop constraint .item_total_check.[^]*drop column .total.[^]*add constraint .item_total_check./,
     );
+    expect(sql).not.toMatch(/item_subtotal_check/);
+    expect(total).toBe(50);
+  });
+
+  test.skipIf(type !== 'postgresql')('partial index referencing a recreated generated column', async () => {
+    const indexes = [{ name: 'item_qty_idx', properties: ['qty'], where: 'total > 0' }];
+    const { total } = await update(item('(qty * 2) stored', 'v1', indexes), item('(qty * 10) stored', 'v1', indexes));
+    expect(total).toBe(50);
+  });
+
+  test.skipIf(type === 'mariadb')('expression index referencing a recreated generated column', async () => {
+    const indexes = [{ name: 'item_expr_idx', expression: 'create index item_expr_idx on item ((total + 1))' }];
+    const { total } = await update(item('(qty * 2) stored', 'v1', indexes), item('(qty * 10) stored', 'v1', indexes));
     expect(total).toBe(50);
   });
 
