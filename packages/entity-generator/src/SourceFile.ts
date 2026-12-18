@@ -1139,7 +1139,10 @@ export class SourceFile {
 
       if (
         this.platform.normalizeColumnType(prop.columnTypes[0], prop) !==
-        this.platform.normalizeColumnType(columnTypeFromMappedColumnType, prop)
+        this.platform.normalizeColumnType(columnTypeFromMappedColumnType, {
+          ...prop,
+          columnTypes: [columnTypeFromMappedColumnType],
+        } as EntityProperty)
       ) {
         return prop.columnTypes[0] !== columnTypeFromMappedColumnType;
       }

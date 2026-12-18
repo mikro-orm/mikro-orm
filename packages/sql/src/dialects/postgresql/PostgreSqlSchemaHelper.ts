@@ -677,7 +677,10 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
         type = `${col.udt_schema}.${type}`;
       }
 
-      type = type.replace(/^bpchar\b/, 'char');
+      // keep a bare `bpchar`, it is unbounded while a bare `char` means `char(1)`
+      if (col.length != null || arrayModifier) {
+        type = type.replace(/^bpchar\b/, 'char');
+      }
 
       // postgis stores the geometry/geography typmod (`geometry(point,4326)`) in atttypmod, which
       // information_schema does not expose — recover the full type via format_type so it round-trips
@@ -2035,9 +2038,10 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
         case 'character varying':
         case 'varchar':
         case 'bpchar':
+          return -1;
         case 'char':
         case 'character':
-          return -1;
+          return 1;
         case 'interval':
         case 'time':
         case 'timestamp':

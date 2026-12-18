@@ -212,9 +212,30 @@ export class BasePostgreSqlPlatform extends AbstractSqlPlatform {
       scale?: number;
       autoincrement?: boolean;
       columnTypes?: string[];
+      nativeEnumName?: string;
     },
   ): string {
-    const simpleType = this.extractSimpleType(type);
+    const originalType = options.columnTypes?.[0]?.toLowerCase() ?? type;
+    const elementType = originalType.replace(/(\[\d*\])+$/, '');
+    const modifiers = /\((\d+),\s*(\d+)\)/.exec(originalType);
+
+    if (modifiers) {
+      options = { ...options, precision: +modifiers[1], scale: +modifiers[2] };
+    }
+
+    // mapped types of array columns are either the generic array or the bare element type, compare the declared element type
+    if (elementType !== originalType && !options.nativeEnumName) {
+      const mappedType = this.getMappedType(elementType);
+      const length =
+        this.getSchemaHelper()!.inferLengthFromColumnType(elementType) ?? mappedType.getDefaultLength?.(this);
+      const prop = { ...options, columnTypes: [elementType], length } as EntityProperty;
+
+      return this.normalizeColumnType(mappedType.getColumnType(prop, this).toLowerCase(), prop) + '[]';
+    }
+
+    const declaredType = type.toLowerCase().replace(/^(national\s+|n)(?=char)/, '');
+    const simpleType = this.extractSimpleType(declaredType);
+    const originalSimpleType = this.extractSimpleType(originalType);
 
     if (['int', 'int4', 'integer', 'serial'].includes(simpleType)) {
       return this.getIntegerTypeDeclarationSQL({});
@@ -232,7 +253,12 @@ export class BasePostgreSqlPlatform extends AbstractSqlPlatform {
       return this.getBooleanTypeDeclarationSQL();
     }
 
-    if (['double', 'double precision', 'float8'].includes(simpleType)) {
+    // FloatType.getColumnType maps every `float(p)` to `real`, but postgres stores `float` and `float(25..53)` as `double precision`
+    if (originalSimpleType === 'float') {
+      return (options.length ?? 53) > 24 ? this.getDoubleDeclarationSQL() : this.getFloatDeclarationSQL();
+    }
+
+    if ([simpleType, originalSimpleType].some(t => ['double', 'double precision', 'float8'].includes(t))) {
       return this.getDoubleDeclarationSQL();
     }
 
@@ -245,15 +271,24 @@ export class BasePostgreSqlPlatform extends AbstractSqlPlatform {
     }
 
     if (['varchar', 'character varying'].includes(simpleType)) {
-      return this.getVarcharTypeDeclarationSQL(options);
+      const length = options.length ?? this.getSchemaHelper()!.inferLengthFromColumnType(declaredType);
+      return this.getVarcharTypeDeclarationSQL({ length });
     }
 
-    if (['char', 'bpchar'].includes(simpleType)) {
-      return this.getCharTypeDeclarationSQL(options);
+    if (['char', 'bpchar', 'character'].includes(simpleType)) {
+      return options.length === -1 ? 'bpchar' : this.getCharTypeDeclarationSQL(options);
     }
 
-    if (['decimal', 'numeric'].includes(simpleType)) {
+    if (['decimal', 'numeric', 'dec'].includes(simpleType)) {
       return this.getDecimalTypeDeclarationSQL(options);
+    }
+
+    if (['varbit', 'bit varying'].includes(simpleType)) {
+      return 'varbit' + (options.length != null ? `(${options.length})` : '');
+    }
+
+    if (simpleType === 'bit') {
+      return `bit(${options.length ?? 1})`;
     }
 
     if (['interval'].includes(simpleType)) {
@@ -267,8 +302,7 @@ export class BasePostgreSqlPlatform extends AbstractSqlPlatform {
     }
 
     // TimeType.getColumnType drops the timezone qualifier, so detect tz aliases from the original column type.
-    const originalType = options.columnTypes?.[0]?.toLowerCase() ?? type;
-    if (/^timetz\b/.test(originalType) || /^time\s+with\s+time\s+zone\b/.test(originalType)) {
+    if (/^timetz\b/.test(originalType) || /^time(\s*\(\d+\))?\s+with\s+time\s+zone\b/.test(originalType)) {
       const length = options.length ?? this.getDefaultDateTimeLength();
       return `timetz(${length})`;
     }
