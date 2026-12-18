@@ -195,7 +195,7 @@ describe('SchemaHelper', () => {
     const from = 'test1';
     const to = { name: 'test_123', nullable: false, type: 'int' } as Column;
     expect(helper.getRenameColumnSQL('table', from, to)).toBe(
-      'alter table `table` change `test1` `test_123` int not null',
+      'alter table `table` rename column `test1` to `test_123`',
     );
 
     const mock = {

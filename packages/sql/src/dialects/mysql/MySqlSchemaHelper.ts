@@ -719,10 +719,7 @@ export class MySqlSchemaHelper extends SchemaHelper {
       .filter(col => tableDiff.fromTable.hasColumn(col))
       .map(col => tableDiff.fromTable.getColumn(col)!)
       .filter(col => col.autoincrement)
-      .map(
-        col =>
-          `alter table \`${tableDiff.name}\` modify \`${col.name}\` ${this.getColumnDeclarationSQL({ ...col, autoincrement: false })}`,
-      );
+      .flatMap(col => this.alterTableColumn({ ...col, autoincrement: false }, tableDiff.fromTable, new Set()));
   }
 
   override getRenameColumnSQL(tableName: string, oldColumnName: string, to: Column): string {
@@ -730,7 +727,7 @@ export class MySqlSchemaHelper extends SchemaHelper {
     oldColumnName = this.quote(oldColumnName);
     const columnName = this.quote(to.name);
 
-    return `alter table ${tableName} change ${oldColumnName} ${columnName} ${this.getColumnDeclarationSQL(to)}`;
+    return `alter table ${tableName} rename column ${oldColumnName} to ${columnName}`;
   }
 
   override getRenameIndexSQL(tableName: string, index: IndexDef, oldIndexName: string): string[] {
@@ -745,31 +742,9 @@ export class MySqlSchemaHelper extends SchemaHelper {
     return true;
   }
 
-  override getChangeColumnCommentSQL(tableName: string, to: Column, schemaName?: string): string {
-    tableName = this.quote(tableName);
-    const columnName = this.quote(to.name);
-
-    return `alter table ${tableName} modify ${columnName} ${this.getColumnDeclarationSQL(to)}`;
-  }
-
   override alterTableColumn(column: Column, table: DatabaseTable, changedProperties: Set<string>): string[] {
     const col = this.createTableColumn(column, table, changedProperties);
     return [`alter table ${table.getQuotedName()} modify ${col}`];
-  }
-
-  // MySQL MODIFY/CHANGE resets omitted column attributes to the table default, so collation must
-  // be re-emitted on rename and comment-only paths to preserve a non-default column collation.
-  private getColumnDeclarationSQL(col: Column): string {
-    let ret = col.type;
-    ret += col.unsigned ? ' unsigned' : '';
-    ret += col.autoincrement ? ' auto_increment' : '';
-    ret += col.collation ? ` ${this.getCollateSQL(col.collation)}` : '';
-    ret += ' ';
-    ret += col.nullable ? 'null' : 'not null';
-    ret += col.default ? ' default ' + col.default : '';
-    ret += col.comment ? ` comment ${this.platform.quoteValue(col.comment)}` : '';
-
-    return ret;
   }
 
   async getAllEnumDefinitions(
