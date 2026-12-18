@@ -38,12 +38,9 @@ const DOLLAR_QUOTE_TAG = /(\$(?:[A-Za-z_]\w*)?\$)/;
 /** pg-added `(<operand>)::type` cast in a check body, including multi word types like `double precision`. */
 const CHECK_CAST_RE = /\(([^()]*)\)::\w+(?: precision| varying| with(?:out)? time zone)?(?:\[\])?/g;
 
-/** String literal or quoted identifier, captured so `split` keeps it. */
-const QUOTED_RE = /('(?:[^']|'')*'|"(?:[^"]|"")*")/;
-
-/** `::type` cast right after a string literal, including multi word, parameterised and schema qualified types. */
-const LITERAL_CAST_RE =
-  /^::\s*\w+(?:\.\w+)?(?:\s+(?:varying|precision))?(?:\s*\(\d+(?:,\s*\d+)?\))?(?:\s+with(?:out)?\s+time\s+zone)?(?:\[\])*/i;
+/** String literal, captured so `split` keeps it, with the `::type` cast PostgreSQL prints after it. */
+const LITERAL_WITH_CAST_RE =
+  /('(?:[^']|'')*')(?:::[\w.]+(?: varying| precision)?(?:\([\d, ]+\))?(?: with(?:out)? time zone)?(?:\[\])?)?/i;
 
 /**
  * PostgreSQL prints `interval '1 minute'` back as `'00:01:00'`, so the literal is reformatted the same way.
@@ -1852,50 +1849,25 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
 
   /**
    * PostgreSQL prints `upper('x')` back as `upper('x'::text)` and `'a' || 'b'` as `('a'::text || 'b'::text)`.
-   * String literals and quoted identifiers have to match exactly, a string literal without a cast counts as
-   * `text`, and the rest is compared as is, except for case, whitespace and parentheses.
+   * String literals have to match exactly, casts on them, parentheses, case and whitespace are ignored.
    */
   override isSameDefaultExpression(from: string, to: string): boolean {
-    // dollar quoted and escape strings are not split out below, so those defaults are only compared as is
-    if (/[$\\]/.test(from + to)) {
-      return false;
-    }
+    const normalize = (expr: string) =>
+      this.normalizeExpression(expr)
+        .split(LITERAL_WITH_CAST_RE)
+        // a space is left behind, so `f(x)` cannot turn into `fx`
+        .map((part, idx) =>
+          idx % 2
+            ? part
+            : part
+                .toLowerCase()
+                .replace(/[()\s]+/g, ' ')
+                .replace(/ ?(,|::) ?/g, '$1'),
+        )
+        .join('')
+        .trim();
 
-    const canonical = (expr: string) => {
-      const parts = expr.split(QUOTED_RE);
-
-      for (let idx = 1; idx < parts.length; idx += 2) {
-        if (parts[idx].startsWith('"')) {
-          continue;
-        }
-
-        // `interval 'x'` and `'x'::interval` are the same literal and PostgreSQL always prints the cast form
-        if (/\binterval\s*$/i.test(parts[idx - 1])) {
-          parts[idx - 1] = parts[idx - 1].replace(/\binterval\s*$/i, '');
-          parts[idx + 1] = '::interval' + parts[idx + 1];
-        }
-
-        const cast = LITERAL_CAST_RE.exec(parts[idx + 1])?.[0];
-        const type = cast?.replace(/\s+/g, ' ').replace(':: ', '::').toLowerCase() ?? '::text';
-        const interval = type === '::interval' && normalizeIntervalLiteral(parts[idx].slice(1, -1));
-        parts[idx] = (interval ? `'${interval}'` : parts[idx]) + type;
-        parts[idx + 1] = parts[idx + 1].slice(cast?.length ?? 0);
-      }
-
-      const code = parts.map((part, idx) => (idx % 2 ? part[0].repeat(2) : part.toLowerCase())).join('');
-      const quoted = parts.filter((_, idx) => idx % 2);
-
-      return [
-        code
-          // a space is left behind, so `f(x)` cannot turn into `fx`
-          .replace(/[()\s]+/g, ' ')
-          .replace(/ ?(,|::) ?/g, '$1')
-          .trim(),
-        ...quoted,
-      ].join('\0');
-    };
-
-    return canonical(from) === canonical(to);
+    return normalize(from) === normalize(to);
   }
 
   override normalizeDefaultValue(defaultValue: string, length: number): string | number {
