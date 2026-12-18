@@ -1,4 +1,4 @@
-import { EntitySchema, IDatabaseDriver, MikroORM } from '@mikro-orm/core';
+import { EntitySchema, type IDatabaseDriver, MikroORM } from '@mikro-orm/core';
 import { MySqlDriver } from '@mikro-orm/mysql';
 import { MariaDbDriver } from '@mikro-orm/mariadb';
 
