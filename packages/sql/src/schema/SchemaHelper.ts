@@ -798,7 +798,10 @@ export abstract class SchemaHelper {
     Utils.runIfNotEmpty(() => col.push('null'), column.nullable);
     Utils.runIfNotEmpty(() => col.push('not null'), !column.nullable && !column.generated);
     Utils.runIfNotEmpty(() => col.push('auto_increment'), column.autoincrement);
-    Utils.runIfNotEmpty(() => col.push('unique'), column.autoincrement && !column.primary);
+    Utils.runIfNotEmpty(
+      () => col.push('unique'),
+      column.autoincrement && !column.primary && (!changedProperties || changedProperties.has('autoincrement')),
+    );
 
     if (
       column.autoincrement &&
