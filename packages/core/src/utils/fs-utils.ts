@@ -210,7 +210,13 @@ export const fs: FsUtils = {
       parts = parts.slice(start);
     }
 
-    let path = parts.join('/').replace(/\\/g, '/').replace(/\/$/, '');
+    let path = parts.join('/').replace(/\\/g, '/');
+
+    // strip the trailing separator, but keep it for root paths like `/` or `C:/`
+    if (path.length > 1 && !/^[a-zA-Z]:\/$/.test(path)) {
+      path = path.replace(/\/$/, '');
+    }
+
     path = normalize(path).replace(/\\/g, '/');
 
     return /^[/.]|[a-zA-Z]:/.exec(path) || path.startsWith('!') ? path : './' + path;

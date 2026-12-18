@@ -331,6 +331,7 @@ describe('Utils', () => {
     expect(fs.normalizePath('test/')).toBe('./test');
     expect(fs.normalizePath('/test')).toBe('/test');
     expect(fs.normalizePath('./foo', '/test')).toBe('/test');
+    expect(fs.normalizePath('/')).toBe('/');
   });
 
   test.skipIf(platform() === 'win32')('normalizePath [posix]', () => {
@@ -342,6 +343,7 @@ describe('Utils', () => {
     const expected = platform() === 'win32' ? 'C:/test' : '/C:/test';
     expect(fs.normalizePath('file:///C:/test')).toBe(expected);
     expect(fs.normalizePath('./foo', 'file:///C:/test')).toBe(expected);
+    expect(fs.normalizePath('C:/')).toBe('C:/');
   });
 
   test('relativePath', () => {
