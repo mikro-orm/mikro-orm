@@ -1,11 +1,7 @@
 import { ModuleKind, Project, type PropertyDeclaration, type SourceFile } from 'ts-morph';
-import {
-  type EntityMetadata,
-  type EntityProperty,
-  type ReflectedPropertyType,
-  TypeScriptMetadataProvider,
-} from '@mikro-orm/core';
+import type { EntityMetadata, EntityProperty } from '@mikro-orm/core';
 import { fs } from '@mikro-orm/core/fs-utils';
+import { type ReflectedPropertyType, TypeScriptMetadataProvider } from '@mikro-orm/core/typescript-metadata';
 
 /** Metadata provider that uses ts-morph to infer property types from TypeScript source files or declaration files. */
 export class TsMorphMetadataProvider extends TypeScriptMetadataProvider {

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import type * as Ast from 'typescript/ast';
 import type { ClassDeclaration, Node } from 'typescript/ast';
 import type * as Sync from 'typescript/sync';
@@ -6,7 +8,7 @@ import { ReferenceKind } from '../enums.js';
 import { MetadataError } from '../errors.js';
 import type { EntityClass, EntityMetadata, EntityProperty } from '../typings.js';
 import { Type } from '../types/Type.js';
-import { absolutePath, normalizePath, relativePath } from '../utils/path-utils.js';
+import { fs } from '../utils/fs-utils.js';
 import { RawQueryFragment } from '../utils/RawQueryFragment.js';
 import { Utils } from '../utils/Utils.js';
 import { EntitySchema } from './EntitySchema.js';
@@ -60,13 +62,13 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
   /** Absolute path to the tsconfig file set via `discovery.tsConfigPath`. */
   protected getTsConfigPath(): string {
     /* v8 ignore next */
-    return normalizePath(process.cwd(), this.config.get('discovery').tsConfigPath ?? './tsconfig.json');
+    return fs.normalizePath(process.cwd(), this.config.get('discovery').tsConfigPath ?? './tsconfig.json');
   }
 
   /** Paths of the files to read the types from, `.js` entity paths are mapped to their `.d.ts` files. */
   protected getSourcePaths(): string[] {
     return Utils.values(MetadataStorage.getMetadata()).map(meta => {
-      const path = normalizePath(meta.path);
+      const path = fs.normalizePath(meta.path);
       /* v8 ignore next */
       return /\.[jt]s$/.exec(path) ? path.replace(/\.js$/, '.d.ts') : `${path}.d.ts`; // bundled entities have just their name as path
     });
@@ -74,7 +76,7 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
 
   protected sourceFileNotFound(path: string): MetadataError {
     return new MetadataError(
-      `Source file '${relativePath(path, this.config.get('baseDir'))}' not found. Check your 'entitiesTs' option and verify you have 'compilerOptions.declaration' enabled in your 'tsconfig.json'. If you are using webpack, see https://bit.ly/35pPDNn`,
+      `Source file '${fs.relativePath(path, this.config.get('baseDir'))}' not found. Check your 'entitiesTs' option and verify you have 'compilerOptions.declaration' enabled in your 'tsconfig.json'. If you are using webpack, see https://bit.ly/35pPDNn`,
     );
   }
 
@@ -107,7 +109,7 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
   }
 
   protected initProperties(meta: EntityMetadata): void {
-    meta.path = normalizePath(meta.path);
+    meta.path = fs.normalizePath(meta.path);
 
     // load types and column names
     for (const prop of Object.values(meta.properties)) {
@@ -286,7 +288,7 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
 
     // base entity without properties might not have path, but nothing to cache there
     if (meta.path) {
-      meta.path = relativePath(meta.path, this.config.get('baseDir'));
+      meta.path = fs.relativePath(meta.path, this.config.get('baseDir'));
       this.config.getMetadataCacheAdapter().set(this.getCacheKey(meta), copy, meta.path);
     }
   }
@@ -309,14 +311,12 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
   }
 
   private getKey(meta: EntityMetadata): string {
-    return `${normalizePath(meta.path)}#${meta.className}`;
+    return `${fs.normalizePath(meta.path)}#${meta.className}`;
   }
 
   private open(): Session {
     const { apiPackage } = this.constructor as typeof TypeScriptMetadataProvider;
-    // built-ins are loaded lazily to keep the main entry browser-safe
-    const require = globalThis.process.getBuiltinModule('node:module').createRequire(import.meta.url);
-    const { existsSync } = globalThis.process.getBuiltinModule('node:fs');
+    const require = createRequire(import.meta.url);
     let sync: typeof Sync;
     let ast: typeof Ast;
 
@@ -339,7 +339,7 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
     }
 
     const files = this.getSourcePaths()
-      .map(path => absolutePath(path))
+      .map(path => fs.absolutePath(path))
       .filter(path => existsSync(path));
     const program = api.createProgram([...new Set(files)], {
       ...options,
@@ -352,7 +352,7 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
 
   private findClass(meta: EntityMetadata, required: boolean): ClassDeclaration | undefined {
     const { program, ast } = this.#session!;
-    const path = absolutePath(meta.path);
+    const path = fs.absolutePath(meta.path);
     const source =
       program.getSourceFile(path.replace(/\.js$/, '.d.ts')) ?? program.getSourceFile(path.replace(/\.js$/, '.ts'));
     const cls = source?.statements.find(
