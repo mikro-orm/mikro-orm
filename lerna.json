@@ -2,7 +2,7 @@
   "packages": [
     "packages/*"
   ],
-  "version": "7.2.15",
+  "version": "7.2.16",
   "command": {
     "version": {
       "conventionalCommits": true,

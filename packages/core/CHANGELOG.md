@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [7.2.16](https://github.com/mikro-orm/mikro-orm/compare/v7.2.15...v7.2.16) (2026-12-18)
+
+### Bug Fixes
+
+* **core:** keep the sub-type of relations populated via `em.refresh()` ([#8961](https://github.com/mikro-orm/mikro-orm/issues/8961)) ([591f539](https://github.com/mikro-orm/mikro-orm/commit/591f53985db4fcd37c9f9b522a3a5ae631b4576b)), closes [#8954](https://github.com/mikro-orm/mikro-orm/issues/8954)
+
+
 ## [7.2.15](https://github.com/mikro-orm/mikro-orm/compare/v7.2.14...v7.2.15) (2026-12-16)
 
 ### Bug Fixes

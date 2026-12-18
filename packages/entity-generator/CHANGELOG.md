@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [7.2.16](https://github.com/mikro-orm/mikro-orm/compare/v7.2.15...v7.2.16) (2026-12-18)
+
+### Bug Fixes
+
+* **postgres:** do not alter columns declared with type aliases on every schema diff ([#8962](https://github.com/mikro-orm/mikro-orm/issues/8962)) ([2d7ef23](https://github.com/mikro-orm/mikro-orm/commit/2d7ef23b404f35b77cfdedea4ae8ea5f35679ac1)), closes [#8951](https://github.com/mikro-orm/mikro-orm/issues/8951)
+
+
 ## [7.2.15](https://github.com/mikro-orm/mikro-orm/compare/v7.2.14...v7.2.15) (2026-12-16)
 
 **Note:** Version bump only for package @mikro-orm/entity-generator

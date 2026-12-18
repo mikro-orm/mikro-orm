@@ -3,6 +3,13 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [7.2.16](https://github.com/mikro-orm/mikro-orm/compare/v7.2.15...v7.2.16) (2026-12-18)
+
+### Bug Fixes
+
+* **sql:** fix paginating `distinct` queries ([#8940](https://github.com/mikro-orm/mikro-orm/issues/8940)) ([9621457](https://github.com/mikro-orm/mikro-orm/commit/9621457df99e70c39fd3357d3fd957b25db02280))
+
+
 ## [7.2.15](https://github.com/mikro-orm/mikro-orm/compare/v7.2.14...v7.2.15) (2026-12-16)
 
 **Note:** Version bump only for package @mikro-orm/mariadb
