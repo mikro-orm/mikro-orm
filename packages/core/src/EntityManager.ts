@@ -1261,10 +1261,16 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       return data;
     };
     const hydrate = (target: object, source: object) => {
+      // a reference known only by its root class takes the class of the reloaded entity
+      if (!(target instanceof helper(source).__meta.class)) {
+        Object.setPrototypeOf(target, helper(source).__meta.prototype);
+      }
+
       em.config
         .getHydrator(this.metadata)
         .hydrate(target, helper(target).__meta, getData(source), em.#entityFactory, 'full', false, false);
       Utils.merge(helper(target).__originalEntityData, this.#comparator.prepareEntity(source));
+      helper(target).__initialized ||= helper(source).__initialized;
     };
     let found = false;
 
