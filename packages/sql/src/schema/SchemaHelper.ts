@@ -740,7 +740,11 @@ export abstract class SchemaHelper {
       fromColumn.type !== column.type;
     const recastDefault = needsArrayDefaultRecast && !defaultChanged;
 
-    if ((defaultChanged && column.default == null) || needsArrayDefaultRecast) {
+    // when the type and the default both change, the old default may not cast to the new type
+    // (`'a'::character varying` -> `int`), so drop it before ALTER TYPE, the new one is set after
+    const replaceDefault = defaultChanged && (column.default == null || fromColumn?.default != null);
+
+    if (replaceDefault || needsArrayDefaultRecast) {
       sql.push(`alter table ${table.getQuotedName()} alter column ${this.quote(column.name)} drop default`);
     }
 
