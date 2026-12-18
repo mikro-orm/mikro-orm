@@ -24,6 +24,10 @@ async function diffAfterCreate(from: Column, to?: Column) {
       create type a.mood as enum ('ok');
       create function a.label(val varchar) returns text language sql as 'select val';
       create function a.mood_label(val a.mood) returns text language sql as 'select val';
+      create function a.ts(val text) returns timestamptz language sql as 'select now()';
+      create function a."😀"(val int) returns int language sql as 'select val';
+      create function a."a b"() returns text language sql as 'select 1';
+      create function a."a  b"() returns text language sql as 'select 2';
     `);
     await orm.schema.create();
 
@@ -45,14 +49,14 @@ test.each<Column>([
   ['string', 'text', `to_char(now() at time zone 'utc', 'YYYY')`],
   ['string', 'text', `now()::date`],
   ['string', 'text', `a.gen()`],
-  ['string', 'text', `a.label('x')`],
-  ['string', 'text', `a.mood_label('ok')`],
+  ['string', 'text', `a.label('x'::character varying)`],
   ['string', 'text', `a.mood_label('ok'::a.mood)`],
   ['string', 'text[]', `array['a', 'b']`],
   ['number', 'int', `length('abc')`],
   ['number', 'int', `(1 + 2) * 3`],
   ['Date', 'timestamptz', `date_trunc('day', now())`],
   ['Date', 'timestamptz', `now() + interval '1 day'`],
+  ['Date', 'timestamptz', `now() + interval '1 minute'`],
   ['Date', 'timestamptz', `now()::date`],
   ['Date', 'timestamp', `timezone('utc', now())`],
   ['Date', 'date', `to_date('2020', 'YYYY')`],
@@ -68,6 +72,12 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['string', 'text', `concat('a', '::text')`, `concat('a', '::int')`],
   ['string', 'text', `to_char('2020-01-01'::date, 'YYYY')`, `to_char('2020-01-01'::timestamp, 'YYYY')`],
   ['string', 'text', `a.gen()`, `b.gen()`],
+  ['string', 'text', `a."a b"()`, `a."a  b"()`],
+  ['string', 'text', `concat('interval ', 'a')`, `concat('interval  ', 'a')`],
+  ['string', 'text', `jsonb_build_object('k', '{}'::jsonb)`, `jsonb_build_object('k', '{}')`],
+  ['string', 'text', `concat_ws(',', '2020-01-01'::date)`, `concat_ws(',', '2020-01-01')`],
+  ['number', 'int', `length('\\x616263'::bytea)`, `length('\\x616263')`],
+  ['number', 'int', `a."😀"(1 + 2)`, `a."😀"((3 + 2))`],
   ['string', 'text', `now()::date`, `now()::time`],
   ['number', 'int', `1000`, `1000000`],
   ['number', 'int', `123`, `123123`],
@@ -76,6 +86,7 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['number', 'int', `(1 + 2) * 3`, `1 + (2 * 3)`],
   ['Date', 'timestamptz', `date_trunc('day', now())`, `date_trunc('hour', now())`],
   ['Date', 'timestamptz', `now()::date`, `now()::timestamp`],
+  ['Date', 'timestamptz', `a.ts('A')`, `a.ts('a')`],
 ])('changing the default expression of a %s (%s) column is detected: %s -> %s', async (type, columnType, from, to) => {
   await expect(diffAfterCreate([type, columnType, from], [type, columnType, to])).resolves.toBe(
     `alter table "default_expression_entity" alter column "val" set default ${to};`,

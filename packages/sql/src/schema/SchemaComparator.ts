@@ -1485,9 +1485,7 @@ export class SchemaComparator {
       const defaultValueFrom = from.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
       const defaultValueTo = to.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
 
-      return (
-        defaultValueFrom === defaultValueTo || this.#helper.isSameDefaultExpression(defaultValueFrom, defaultValueTo)
-      );
+      return defaultValueFrom === defaultValueTo || this.#helper.isSameDefaultExpression(from.default, to.default);
     }
 
     // mysql pads decimal defaults to scale (`0` → `0.00`) and postgres reports them unquoted

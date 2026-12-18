@@ -38,11 +38,12 @@ const DOLLAR_QUOTE_TAG = /(\$(?:[A-Za-z_]\w*)?\$)/;
 /** pg-added `(<operand>)::type` cast in a check body, including multi word types like `double precision`. */
 const CHECK_CAST_RE = /\(([^()]*)\)::\w+(?: precision| varying| with(?:out)? time zone)?(?:\[\])?/g;
 
-const STRING_LITERAL_RE = /('(?:[^']|'')*')/;
+/** String literal or quoted identifier, captured so `split` keeps it. */
+const QUOTED_RE = /('(?:[^']|'')*'|"(?:[^"]|"")*")/;
 
-/** `::type` cast right after a string literal, including multi word, parameterised, quoted and schema qualified types. */
+/** `::type` cast right after a string literal, including multi word, parameterised and schema qualified types. */
 const LITERAL_CAST_RE =
-  /^::\s*(?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?(?:\s+(?:varying|precision))?(?:\s*\(\d+(?:,\s*\d+)?\))?(?:\s+with(?:out)?\s+time\s+zone)?(?:\[\])*/i;
+  /^::\s*\w+(?:\.\w+)?(?:\s+(?:varying|precision))?(?:\s*\(\d+(?:,\s*\d+)?\))?(?:\s+with(?:out)?\s+time\s+zone)?(?:\[\])*/i;
 
 /**
  * Drops the parentheses PostgreSQL adds when printing an expression back: around the whole expression,
@@ -78,7 +79,10 @@ function stripRedundantParens(expr: string): string {
     }
   }
 
-  return [...expr].filter((_, idx) => !drop.has(idx)).join('');
+  return expr
+    .split('')
+    .filter((_, idx) => !drop.has(idx))
+    .join('');
 }
 
 /**
@@ -1888,38 +1892,44 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
 
   /**
    * PostgreSQL prints `upper('x')` back as `upper('x'::text)` and `'a' || 'b'` as `('a'::text || 'b'::text)`.
-   * String literals have to match exactly, a cast on a literal only has to match if both sides have one,
-   * and the rest is compared as is, except for case, whitespace and the parentheses PostgreSQL adds.
+   * String literals and quoted identifiers have to match exactly, a string literal without a cast counts as
+   * `text`, and the rest is compared as is, except for case, whitespace and the parentheses PostgreSQL adds.
    */
   override isSameDefaultExpression(from: string, to: string): boolean {
-    const partsFrom = this.normalizeExpression(from).split(STRING_LITERAL_RE);
-    const partsTo = this.normalizeExpression(to).split(STRING_LITERAL_RE);
+    const canonical = (expr: string) => {
+      const parts = expr.split(QUOTED_RE);
 
-    if (partsFrom.length !== partsTo.length) {
-      return false;
-    }
+      for (let idx = 1; idx < parts.length; idx += 2) {
+        if (parts[idx].startsWith('"')) {
+          continue;
+        }
 
-    for (let idx = 1; idx < partsFrom.length; idx += 2) {
-      const castFrom = LITERAL_CAST_RE.exec(partsFrom[idx + 1])?.[0] ?? '';
-      const castTo = LITERAL_CAST_RE.exec(partsTo[idx + 1])?.[0] ?? '';
-      const type = (cast: string) => cast.replace(/\s+/g, ' ').toLowerCase();
+        // `interval 'x'` and `'x'::interval` are the same literal and PostgreSQL always prints the cast form
+        if (/\binterval\s*$/i.test(parts[idx - 1])) {
+          parts[idx - 1] = parts[idx - 1].replace(/\binterval\s*$/i, '');
+          parts[idx + 1] = '::interval' + parts[idx + 1];
+        }
 
-      if (partsFrom[idx] !== partsTo[idx] || (castFrom && castTo && type(castFrom) !== type(castTo))) {
-        return false;
+        const cast = LITERAL_CAST_RE.exec(parts[idx + 1])?.[0];
+        const type = cast?.replace(/\s+/g, ' ').replace(':: ', '::').toLowerCase() ?? '::text';
+        const interval = type === '::interval' && normalizeIntervalLiteral(parts[idx].slice(1, -1));
+        parts[idx] = (interval ? `'${interval}'` : parts[idx]) + type;
+        parts[idx + 1] = parts[idx + 1].slice(cast?.length ?? 0);
       }
 
-      partsFrom[idx] = partsTo[idx] = "''";
-      partsFrom[idx + 1] = partsFrom[idx + 1].slice(castFrom.length);
-      partsTo[idx + 1] = partsTo[idx + 1].slice(castTo.length);
-    }
+      const code = parts.map((part, idx) => (idx % 2 ? part[0].repeat(2) : part.toLowerCase())).join('');
+      const quoted = parts.filter((_, idx) => idx % 2);
 
-    const simplify = (parts: string[]) =>
-      stripRedundantParens(parts.join('').toLowerCase())
-        .replace(/\s+/g, ' ')
-        .replace(/ ?([(),]) ?/g, '$1')
-        .trim();
+      return [
+        stripRedundantParens(code)
+          .replace(/\s+/g, ' ')
+          .replace(/ ?([(),]) ?/g, '$1')
+          .trim(),
+        ...quoted,
+      ].join('\0');
+    };
 
-    return simplify(partsFrom) === simplify(partsTo);
+    return canonical(from) === canonical(to);
   }
 
   override normalizeDefaultValue(defaultValue: string, length: number): string | number {
