@@ -7,8 +7,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **core:** keep the sub-type of relations populated via `em.refresh()` ([#8961](https://github.com/mikro-orm/mikro-orm/issues/8961)) ([591f539](https://github.com/mikro-orm/mikro-orm/commit/591f53985db4fcd37c9f9b522a3a5ae631b4576b)), closes [#8954](https://github.com/mikro-orm/mikro-orm/issues/8954)
-
+- **core:** keep the sub-type of relations populated via `em.refresh()` ([#8961](https://github.com/mikro-orm/mikro-orm/issues/8961)) ([591f539](https://github.com/mikro-orm/mikro-orm/commit/591f53985db4fcd37c9f9b522a3a5ae631b4576b)), closes [#8954](https://github.com/mikro-orm/mikro-orm/issues/8954)
 
 ## [7.2.15](https://github.com/mikro-orm/mikro-orm/compare/v7.2.14...v7.2.15) (2026-12-16)
 

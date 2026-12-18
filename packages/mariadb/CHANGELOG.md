@@ -7,8 +7,7 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **sql:** fix paginating `distinct` queries ([#8940](https://github.com/mikro-orm/mikro-orm/issues/8940)) ([9621457](https://github.com/mikro-orm/mikro-orm/commit/9621457df99e70c39fd3357d3fd957b25db02280))
-
+- **sql:** fix paginating `distinct` queries ([#8940](https://github.com/mikro-orm/mikro-orm/issues/8940)) ([9621457](https://github.com/mikro-orm/mikro-orm/commit/9621457df99e70c39fd3357d3fd957b25db02280))
 
 ## [7.2.15](https://github.com/mikro-orm/mikro-orm/compare/v7.2.14...v7.2.15) (2026-12-16)
 

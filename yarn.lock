@@ -1242,15 +1242,15 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@mikro-orm/cli@workspace:packages/cli"
   dependencies:
-    "@mikro-orm/core": "npm:^7.2.16"
-    mikro-orm: "npm:^7.2.16"
+    "@mikro-orm/core": "npm:7.2.16"
+    mikro-orm: "npm:7.2.16"
     yargs: "npm:18.2.1"
   bin:
     mikro-orm: ./dist/cli.js
   languageName: unknown
   linkType: soft
 
-"@mikro-orm/core@npm:^7.2.16, @mikro-orm/core@workspace:*, @mikro-orm/core@workspace:packages/core":
+"@mikro-orm/core@npm:7.2.16, @mikro-orm/core@npm:^7.2.16, @mikro-orm/core@workspace:*, @mikro-orm/core@workspace:packages/core":
   version: 0.0.0-use.local
   resolution: "@mikro-orm/core@workspace:packages/core"
   peerDependencies:
@@ -1267,7 +1267,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
     reflect-metadata: ^0.1.0 || ^0.2.0
   peerDependenciesMeta:
     reflect-metadata:
@@ -1280,9 +1280,9 @@ __metadata:
   resolution: "@mikro-orm/entity-generator@workspace:packages/entity-generator"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1292,7 +1292,7 @@ __metadata:
   dependencies:
     "@mikro-orm/sql": "npm:^7.2.16"
   peerDependencies:
-    "@mikro-orm/sql": 7.2.15
+    "@mikro-orm/sql": 7.2.16
     knex: ^3.0.0
   languageName: unknown
   linkType: soft
@@ -1302,11 +1302,11 @@ __metadata:
   resolution: "@mikro-orm/libsql@workspace:packages/libsql"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
     libsql: "npm:0.5.29"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1315,10 +1315,10 @@ __metadata:
   resolution: "@mikro-orm/mariadb@workspace:packages/mariadb"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/mysql": "npm:^7.2.16"
+    "@mikro-orm/mysql": "npm:7.2.16"
     kysely: "npm:0.29.10"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1327,10 +1327,10 @@ __metadata:
   resolution: "@mikro-orm/migrations-mongodb@workspace:packages/migrations-mongodb"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/mongodb": "npm:^7.2.16"
+    "@mikro-orm/mongodb": "npm:7.2.16"
     mongodb: "npm:7.10.1"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1339,9 +1339,9 @@ __metadata:
   resolution: "@mikro-orm/migrations@workspace:packages/migrations"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1354,14 +1354,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mikro-orm/mongodb@npm:^7.2.16, @mikro-orm/mongodb@workspace:packages/mongodb":
+"@mikro-orm/mongodb@npm:7.2.16, @mikro-orm/mongodb@workspace:packages/mongodb":
   version: 0.0.0-use.local
   resolution: "@mikro-orm/mongodb@workspace:packages/mongodb"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
     mongodb: "npm:7.10.1"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1370,27 +1370,27 @@ __metadata:
   resolution: "@mikro-orm/mssql@workspace:packages/mssql"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
     tarn: "npm:3.1.2"
     tedious: "npm:20.6.0"
     tsqlstring: "npm:1.0.1"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
-"@mikro-orm/mysql@npm:^7.2.16, @mikro-orm/mysql@workspace:packages/mysql":
+"@mikro-orm/mysql@npm:7.2.16, @mikro-orm/mysql@workspace:packages/mysql":
   version: 0.0.0-use.local
   resolution: "@mikro-orm/mysql@workspace:packages/mysql"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
     mysql2: "npm:3.25.0"
     sqlstring: "npm:2.3.3"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1399,11 +1399,11 @@ __metadata:
   resolution: "@mikro-orm/oracledb@workspace:packages/oracledb"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
     oracledb: "npm:26.1.0"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1413,13 +1413,13 @@ __metadata:
   dependencies:
     "@electric-sql/pglite": "npm:0.6.3"
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
     postgres-array: "npm:3.0.4"
     postgres-date: "npm:2.1.0"
     postgres-interval: "npm:4.1.1"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1428,7 +1428,7 @@ __metadata:
   resolution: "@mikro-orm/postgresql@workspace:packages/postgresql"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
     pg: "npm:8.23.1"
     pg-connection-string: "npm:2.14.1"
@@ -1437,7 +1437,7 @@ __metadata:
     postgres-date: "npm:2.1.0"
     postgres-interval: "npm:4.1.1"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1448,7 +1448,7 @@ __metadata:
     "@mikro-orm/core": "npm:^7.2.16"
     ts-morph: "npm:28.0.0"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1515,7 +1515,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1533,22 +1533,22 @@ __metadata:
   resolution: "@mikro-orm/sql-js@workspace:packages/sql-js"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
     sql.js: "npm:1.17.0"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
-"@mikro-orm/sql@npm:^7.2.16, @mikro-orm/sql@workspace:*, @mikro-orm/sql@workspace:packages/sql":
+"@mikro-orm/sql@npm:7.2.16, @mikro-orm/sql@npm:^7.2.16, @mikro-orm/sql@workspace:*, @mikro-orm/sql@workspace:packages/sql":
   version: 0.0.0-use.local
   resolution: "@mikro-orm/sql@workspace:packages/sql"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
     kysely: "npm:0.29.10"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -1557,11 +1557,11 @@ __metadata:
   resolution: "@mikro-orm/sqlite@workspace:packages/sqlite"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    "@mikro-orm/sql": "npm:^7.2.16"
+    "@mikro-orm/sql": "npm:7.2.16"
     better-sqlite3: "npm:13.2.0"
     kysely: "npm:0.29.10"
   peerDependencies:
-    "@mikro-orm/core": 7.2.15
+    "@mikro-orm/core": 7.2.16
   languageName: unknown
   linkType: soft
 
@@ -6161,7 +6161,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mikro-orm@npm:^7.2.16, mikro-orm@workspace:packages/mikro-orm":
+"mikro-orm@npm:7.2.16, mikro-orm@workspace:packages/mikro-orm":
   version: 0.0.0-use.local
   resolution: "mikro-orm@workspace:packages/mikro-orm"
   languageName: unknown
