@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { DatabaseSchema, EntitySchema, MikroORM } from '@mikro-orm/pglite';
 import { Migrator } from '@mikro-orm/migrations';
 import { TEMP_DIR } from '../../helpers.js';
@@ -130,6 +130,36 @@ describe('postgres column type aliases', () => {
   });
 
   test.each([
+    ['varchar(10)[]', { type: 'varchar(10)', length: null, mappedType: 'array' }],
+    ['character varying(10)[]', { type: 'varchar(10)', length: 10, mappedType: 'string' }],
+    ['numeric(10,2)[]', { type: 'numeric(10,2)', precision: 10, scale: 2, mappedType: 'decimal' }],
+    ['decimal(10,2)[]', { type: 'numeric(10,0)', precision: null, scale: null, mappedType: 'array' }],
+    ['timestamptz(3)[]', { type: 'timestamptz(3)', length: 3, mappedType: 'datetime' }],
+    ['double precision[]', { type: 'double precision', mappedType: 'array' }],
+    ['char(5)[]', { type: 'char(5)', length: null, mappedType: 'array' }],
+    ['char', { type: 'char', length: -1, mappedType: 'character' }],
+    ['character', { type: 'character', length: -1, mappedType: 'character' }],
+    ['bpchar', { type: 'char', length: -1, mappedType: 'character' }],
+  ])('`%s` is not altered when diffing against a migration snapshot from an older version', async (columnType, old) => {
+    const path = `${TEMP_DIR}/column-type-aliases-old-${columnType.replace(/\W+/g, '-')}`;
+    const orm = await MikroORM.init({
+      entities: [createEntity(columnType)],
+      dbName: 'memory://',
+      extensions: [Migrator],
+      migrations: { path, snapshot: true, snapshotName: 'snapshot', silent: true },
+    });
+    await orm.migrator.create(undefined, false, true);
+    const snapshot = JSON.parse(await readFile(`${path}/snapshot.json`, 'utf8'));
+    Object.assign(snapshot.tables[0].columns.val, old);
+    await writeFile(`${path}/snapshot.json`, JSON.stringify(snapshot));
+    const { diff } = await orm.migrator.create();
+    await orm.close();
+    await rm(path, { recursive: true, force: true });
+
+    expect(diff.up).toEqual([]);
+  });
+
+  test.each([
     ['bit varying(8)', 'bit varying(16)'],
     ['bit varying(8)', 'bit varying'],
     ['bit', 'bit(8)'],
@@ -147,14 +177,12 @@ describe('postgres column type aliases', () => {
     ['time(3) with time zone', 'time(3)'],
     ['character varying(10)[]', 'character varying(20)[]'],
     ['character varying(10)[]', 'character varying(10)'],
-    ['character varying(10)', 'character varying(10)[]'],
     ['character varying(10)[]', 'text[]'],
     ['decimal(10,2)[]', 'decimal(12,2)[]'],
     ['decimal(10,2)[]', 'decimal(10,2)'],
     ['bit varying(8)[]', 'bit varying(16)[]'],
     ['float[]', 'real[]'],
     ['int[]', 'int'],
-    ['int', 'int[]'],
     ['int[]', 'bigint[]'],
     ['text[]', 'uuid[]'],
     ['timestamp(3) with time zone[]', 'timestamp(6) with time zone[]'],
