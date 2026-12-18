@@ -216,7 +216,19 @@ export class BasePostgreSqlPlatform extends AbstractSqlPlatform {
     },
   ): string {
     const originalType = options.columnTypes?.[0]?.toLowerCase() ?? type;
-    const elementType = originalType.replace(/(\[\d*\])+$/, '');
+    let elementEnd = originalType.length;
+
+    while (originalType[elementEnd - 1] === ']') {
+      const start = originalType.lastIndexOf('[', elementEnd - 1);
+
+      if (start < 0 || !/^\d*$/.test(originalType.slice(start + 1, elementEnd - 1))) {
+        break;
+      }
+
+      elementEnd = start;
+    }
+
+    const elementType = originalType.slice(0, elementEnd);
     const modifiers = /\((\d+),\s*(\d+)\)/.exec(originalType);
 
     if (modifiers) {
