@@ -563,7 +563,7 @@ export class SchemaComparator {
         c => !c.generated || /^(by default as )?identity\b/i.test(c.generated),
       );
 
-      if (changedProperties.size === 1 && changedProperties.has('generated') && !identityOnly) {
+      if (changedProperties.has('generated') && !identityOnly) {
         tableDifferences.addedColumns[column.name] = toTable.getColumn(column.name)!;
         tableDifferences.removedColumns[column.name] = column;
         changes++;
@@ -581,6 +581,10 @@ export class SchemaComparator {
     }
 
     this.detectColumnRenamings(tableDifferences, inverseTableDiff);
+    // dropping a recreated column drops its indexes and checks too
+    const recreatedColumns = Object.keys(tableDifferences.removedColumns).filter(
+      col => col in tableDifferences.addedColumns,
+    );
     const fromTableIndexes = fromTable.getIndexes();
     const toTableIndexes = toTable.getIndexes();
 
@@ -608,7 +612,9 @@ export class SchemaComparator {
       // See if index has changed in "to" table.
       const toTableIndex = index.primary ? toTable.getPrimaryKey()! : toTable.getIndex(index.keyName)!;
 
-      if (!this.diffIndex(index, toTableIndex)) {
+      const recreated = !index.primary && index.columnNames.some(col => recreatedColumns.includes(col));
+
+      if (!this.diffIndex(index, toTableIndex) && !recreated) {
         continue;
       }
 
@@ -663,6 +669,12 @@ export class SchemaComparator {
       const toTableCheck = toTable.getCheck(check.name)!;
       const toColumn = toTable.getColumn(check.columnName!);
       const fromColumn = fromTable.getColumn(check.columnName!);
+
+      if (recreatedColumns.some(col => check.columnName === col || (check.expression as string).includes(col))) {
+        tableDifferences.changedChecks[check.name] = toTableCheck;
+        changes++;
+        continue;
+      }
 
       if (!this.diffExpression(check.expression as string, toTableCheck.expression as string)) {
         continue;
@@ -1339,7 +1351,7 @@ export class SchemaComparator {
     const ignorePolicies = this.#platform.getConfig().get('schemaGenerator').ignorePolicies;
     // postgres rejects `alter column ... type` on a column referenced by any policy, so a type change forces us to
     // drop every still-present policy around the alter (dropped before via `getRlsDropSQL`, recreated after via
-    // `getRlsAlterSQL`) even when the policy itself is otherwise unchanged; a `generated`-only change is emitted
+    // `getRlsAlterSQL`) even when the policy itself is otherwise unchanged; a `generated` change is emitted
     // as a drop + re-add of the same column, which a policy's column dependency blocks the same way
     const hasColumnTypeChange =
       Object.values(diff.changedColumns).some(c => c.changedProperties.has('type')) ||
