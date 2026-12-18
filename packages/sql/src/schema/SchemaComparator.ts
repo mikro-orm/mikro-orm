@@ -1513,7 +1513,11 @@ export class SchemaComparator {
     }
 
     if (from.default && to.default) {
-      return from.default.toString().toLowerCase() === to.default.toString().toLowerCase();
+      // postgres adds casts to string literals inside default expressions, `upper('x')` comes back as `upper('x'::text)`
+      const stripLiteralCasts = (value: string) =>
+        value.replace(/('(?:[^']|'')*')::(?:character varying|double precision|\w+)(?:\[\])?/gi, '$1').toLowerCase();
+
+      return stripLiteralCasts(from.default.toString()) === stripLiteralCasts(to.default.toString());
     }
 
     if (['', this.#helper.getDefaultEmptyString()].includes(to.default!) && from.default != null) {
