@@ -20,7 +20,7 @@ import type {
 import type { AbstractSqlConnection } from '../../AbstractSqlConnection.js';
 import { SchemaHelper } from '../../schema/SchemaHelper.js';
 import type { DatabaseSchema } from '../../schema/DatabaseSchema.js';
-import type { DatabaseTable } from '../../schema/DatabaseTable.js';
+import { DatabaseTable } from '../../schema/DatabaseTable.js';
 
 export class MySqlSchemaHelper extends SchemaHelper {
   readonly #cache: Dictionary = {};
@@ -723,11 +723,10 @@ export class MySqlSchemaHelper extends SchemaHelper {
   }
 
   override getRenameColumnSQL(tableName: string, oldColumnName: string, to: Column): string {
-    tableName = this.quote(tableName);
-    oldColumnName = this.quote(oldColumnName);
-    const columnName = this.quote(to.name);
+    // the table is only consulted for the primary key, which the empty change set keeps out of the declaration
+    const col = this.createTableColumn(to, new DatabaseTable(this.platform, tableName), new Set());
 
-    return `alter table ${tableName} rename column ${oldColumnName} to ${columnName}`;
+    return `alter table ${this.quote(tableName)} change ${this.quote(oldColumnName)} ${col}`;
   }
 
   override getRenameIndexSQL(tableName: string, index: IndexDef, oldIndexName: string): string[] {

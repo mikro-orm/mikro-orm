@@ -253,8 +253,8 @@ alter table \`foo_param2\` add constraint \`foo_param2_baz_id_foreign\` foreign 
 
 alter table \`author2\` drop index \`author2_favourite_author_id_index\`;
 alter table \`author2\` drop index \`author2_name_age_index\`;
-alter table \`author2\` rename column \`age\` to \`age_in_years\`;
-alter table \`author2\` rename column \`favourite_author_id\` to \`favourite_writer_id\`;
+alter table \`author2\` change \`age\` \`age_in_years\` int null;
+alter table \`author2\` change \`favourite_author_id\` \`favourite_writer_id\` int unsigned null;
 alter table \`author2\` add constraint \`author2_favourite_writer_id_foreign\` foreign key (\`favourite_writer_id\`) references \`author2\` (\`id\`) on delete set null;
 alter table \`author2\` add index \`author2_favourite_writer_id_index\` (\`favourite_writer_id\`);
 alter table \`author2\` add index \`author2_name_age_in_years_index\` (\`name\`, \`age_in_years\`);

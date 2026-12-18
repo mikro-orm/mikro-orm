@@ -195,7 +195,12 @@ describe('SchemaHelper', () => {
     const from = 'test1';
     const to = { name: 'test_123', nullable: false, type: 'int' } as Column;
     expect(helper.getRenameColumnSQL('table', from, to)).toBe(
-      'alter table `table` rename column `test1` to `test_123`',
+      'alter table `table` change `test1` `test_123` int not null',
+    );
+
+    const pk = { name: 'item_id', type: 'int', unsigned: true, autoincrement: true, primary: true } as Column;
+    expect(helper.getRenameColumnSQL('table', 'id', pk)).toBe(
+      'alter table `table` change `id` `item_id` int unsigned not null auto_increment',
     );
 
     const mock = {
