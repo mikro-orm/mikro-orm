@@ -595,7 +595,7 @@ export abstract class SchemaHelper {
     }
 
     for (const { column, changedProperties } of Object.values(diff.changedColumns)) {
-      if (changedProperties.size === 1 && changedProperties.has('comment')) {
+      if (changedProperties.size === 1 && changedProperties.has('comment') && !this.hasInlineColumnComment()) {
         continue;
       }
 
@@ -606,16 +606,9 @@ export abstract class SchemaHelper {
       this.append(ret, this.alterTableColumn(column, diff.fromTable, changedProperties));
     }
 
-    for (const { column, changedProperties } of Object.values(diff.changedColumns).filter(diff =>
-      diff.changedProperties.has('comment'),
-    )) {
-      if (
-        this.hasInlineColumnComment() &&
-        ['type', 'nullable', 'autoincrement', 'unsigned', 'default', 'enumItems', 'collation'].some(t =>
-          changedProperties.has(t),
-        )
-      ) {
-        continue; // will be handled via column update
+    for (const { column } of Object.values(diff.changedColumns).filter(diff => diff.changedProperties.has('comment'))) {
+      if (this.hasInlineColumnComment()) {
+        continue; // handled via column update
       }
 
       ret.push(this.getChangeColumnCommentSQL(tableName, column, schemaName));
@@ -805,7 +798,10 @@ export abstract class SchemaHelper {
     Utils.runIfNotEmpty(() => col.push('null'), column.nullable);
     Utils.runIfNotEmpty(() => col.push('not null'), !column.nullable && !column.generated);
     Utils.runIfNotEmpty(() => col.push('auto_increment'), column.autoincrement);
-    Utils.runIfNotEmpty(() => col.push('unique'), column.autoincrement && !column.primary);
+    Utils.runIfNotEmpty(
+      () => col.push('unique'),
+      column.autoincrement && !column.primary && (!changedProperties || changedProperties.has('autoincrement')),
+    );
 
     if (
       column.autoincrement &&
