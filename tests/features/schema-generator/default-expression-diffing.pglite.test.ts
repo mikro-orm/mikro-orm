@@ -64,6 +64,7 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['string', 'text', `upper('x')`, `upper('y')`],
   ['string', 'text', `upper('a b')`, `upper('ab')`],
   ['string', 'text', `upper('x')`, `lower('x')`],
+  ['string', 'text', `upper('x')`, `concat('x', 'y')`],
   ['string', 'text', `concat('a', '::text')`, `concat('a', '::int')`],
   ['string', 'text', `to_char('2020-01-01'::date, 'YYYY')`, `to_char('2020-01-01'::timestamp, 'YYYY')`],
   ['string', 'text', `a.gen()`, `b.gen()`],
