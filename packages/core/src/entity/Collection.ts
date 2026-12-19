@@ -181,6 +181,7 @@ export class Collection<T extends object, O extends object = object> {
   async matching<TT extends T, P extends string = never>(options: MatchingOptions<T, P>): Promise<Loaded<TT, P>[]> {
     const em = this.getEntityManager()!;
     const { where: optionsWhere, ctx, ...opts } = options;
+    opts.filters = QueryHelper.mergePropertyFilters(this.property.filters, options.filters);
     const where = this.property.where
       ? ({ $and: [optionsWhere ?? {}, this.property.where] } as FilterQuery<T>)
       : optionsWhere;
@@ -189,12 +190,12 @@ export class Collection<T extends object, O extends object = object> {
     if (this.property.kind === ReferenceKind.MANY_TO_MANY && em.getPlatform().usesPivotTable()) {
       // M:N via pivot table bypasses em.find(), so merge all 3 levels here
       opts.orderBy = QueryHelper.mergeOrderBy(opts.orderBy, this.property.orderBy, this.property.targetMeta?.orderBy);
-      const pivotOptions = { ...options };
+      const pivotOptions = { ...options, filters: opts.filters };
       pivotOptions.populate = (await em.preparePopulate(this.property.targetMeta!.class, pivotOptions)) as any;
       const cond = (await em.applyFilters(
         this.property.targetMeta!.class,
         where,
-        options.filters ?? {},
+        opts.filters ?? {},
         'read',
       )) as FilterQuery<T>;
       // fall back to the ambient transaction context, or `withSessionContext` would wrap the pivot load in a
