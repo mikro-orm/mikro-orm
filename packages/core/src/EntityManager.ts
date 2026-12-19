@@ -146,6 +146,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
   #transactionContext?: Transaction;
   #disableTransactions: boolean;
   #flushMode?: FlushMode;
+  #readOnly = false;
   #schema?: string;
   /** @internal */
   protected signal?: AbortSignal;
@@ -2989,7 +2990,13 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
    * This effectively synchronizes the in-memory state of managed objects with the database.
    */
   async flush(): Promise<void> {
-    await this.getUnitOfWork().commit();
+    const em = this.getContext();
+
+    if (em.#readOnly) {
+      throw ValidationError.cannotFlushReadOnly();
+    }
+
+    await em.#unitOfWork.commit();
   }
 
   /**
@@ -3112,7 +3119,8 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       options.useContext,
       eventManager,
     );
-    fork.setFlushMode(options.flushMode ?? em.#flushMode);
+    fork.#readOnly = options.readOnly ?? em.#readOnly;
+    fork.setFlushMode(fork.#readOnly ? FlushMode.COMMIT : (options.flushMode ?? em.#flushMode));
     fork.#disableTransactions =
       options.disableTransactions ?? this.#disableTransactions ?? this.config.get('disableTransactions');
     configOptions.allowGlobalContext = allowGlobalContext;
@@ -3959,6 +3967,12 @@ export interface ForkOptions {
   disableContextResolution?: boolean;
   /** set flush mode for this fork, overrides the global option can be overridden locally via FindOptions */
   flushMode?: FlushMode | `${FlushMode}`;
+  /**
+   * Makes the fork read-only: `em.flush()` (and everything that flushes, like `em.transactional()`) throws,
+   * and the flush mode is set to `commit`, so queries do not trigger auto-flush. Inherited by child forks.
+   * Query builder and `native*` methods are not restricted.
+   */
+  readOnly?: boolean;
   /** disable transactions for this fork */
   disableTransactions?: boolean;
   /** should we keep the transaction context of the parent EM? */

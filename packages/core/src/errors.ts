@@ -160,6 +160,12 @@ export class ValidationError<T extends AnyEntity = AnyEntity> extends Error {
     return new ValidationError('You cannot call em.flush() from inside lifecycle hook handlers');
   }
 
+  static cannotFlushReadOnly(): ValidationError {
+    return new ValidationError(
+      'You cannot call em.flush() on a read-only EntityManager (forked with `readOnly: true`), use a fork without the `readOnly` option to persist changes',
+    );
+  }
+
   static cannotUseGlobalContext(): ValidationError {
     return new ValidationError(
       "Using global EntityManager instance methods for context specific actions is disallowed. If you need to work with the global instance's identity map, use `allowGlobalContext` configuration option or `fork()` instead.",

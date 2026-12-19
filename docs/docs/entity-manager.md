@@ -892,6 +892,29 @@ await em.flush();
 // delete from `user` where `id` in (1, 2, 3, 4, 5)
 ```
 
+## Read-only forks
+
+Use the `readOnly` option to get a fork that is meant only for reading. Calling `em.flush()` on such a fork throws a `ValidationError`, and so does everything that flushes, like `em.commit()` or `em.transactional()`. The flush mode of the fork is set to `commit` (regardless of the `flushMode` option), so queries do not trigger an auto-flush (a `flushMode` passed explicitly to a query still applies).
+
+```ts
+const em = orm.em.fork({ readOnly: true });
+const user = await em.findOneOrFail(User, 1);
+user.name = 'changed';
+
+await em.find(User, {}); // no auto-flush, the change stays in memory only
+await em.flush(); // throws
+```
+
+The option is inherited by child forks (including the ones created by `em.transactional()`), unless they set `readOnly: false` explicitly. It can be also used with `RequestContext`, where `orm.em.fork()` and `orm.em.transactional()` then work with the read-only context too:
+
+```ts
+app.use((req, res, next) => {
+  RequestContext.create(orm.em, next, { readOnly: req.method === 'GET' });
+});
+```
+
+> Only flushing is restricted. `em.persist()` and `em.remove()` do not throw (the changes are just never written), and the query builder, `em.insert()`, `em.upsert()`, `em.native*()` methods and raw queries still execute.
+
 ## Disabling identity map and change set tracking
 
 Sometimes you might want to disable identity map and change set tracking for some query. This is possible via `disableIdentityMap` option. Behind the scenes, it will create new context, load the entities inside that, and clear it afterwards, so the main identity map will stay clean.
