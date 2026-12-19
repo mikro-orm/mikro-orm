@@ -891,7 +891,13 @@ export abstract class AbstractSqlDriver<
     const targetProps = (
       mapToPk
         ? meta.getPrimaryProps()
-        : meta.props.filter(prop => this.platform.shouldHaveColumn(prop, (hint.children as any) || []))
+        : meta.props.filter(prop =>
+            this.platform.shouldHaveColumn(
+              // a flattened child of an inlined embeddable is selected through that embeddable, lazy or not
+              this.isInlineEmbeddedChild(meta, prop) ? { ...prop, lazy: false } : prop,
+              (hint.children as any) || [],
+            ),
+          )
     ).filter(prop =>
       prop.fieldNames.some(name => typeof root[`${relationAlias}__${name}` as EntityKey<T>] !== 'undefined'),
     );
@@ -905,6 +911,11 @@ export abstract class AbstractSqlDriver<
       pkKeys: meta.getPrimaryProps().flatMap(pk => this.aliasedKeys(pk, relationAlias)),
       virtualProps: meta.props.filter(prop => !ref && prop.persist === false && prop.fieldNames),
     };
+  }
+
+  /** Whether `prop` is a flattened child of an inlined embeddable. */
+  private isInlineEmbeddedChild(meta: EntityMetadata, prop: EntityProperty): boolean {
+    return !!prop.embedded && meta.properties[prop.embedded[0]]?.object !== true;
   }
 
   private aliasedKeys(prop: EntityProperty, relationAlias: string): string[] {
@@ -3111,21 +3122,27 @@ export abstract class AbstractSqlDriver<
     explicitFields?: readonly InternalField<T>[],
   ): InternalField<T>[] {
     if (prop.kind === ReferenceKind.EMBEDDED && !prop.object) {
+      // `explicitFields` are relative to the embeddable's owner, so a nested embeddable is named by its own key, not
+      // by its flattened name. Lazy children load when the fields name them, or name the whole embeddable.
+      const key = prop.embedded ? prop.embedded[prop.embedded.length - 1] : prop.name;
+      const whole = explicitFields?.some(f => f === key) ?? false;
+
       return Object.entries(prop.embeddedProps).flatMap(([name, childProp]) => {
-        const childFields = explicitFields ? Utils.extractChildElements(explicitFields as string[], prop.name) : [];
+        const childFields = explicitFields ? Utils.extractChildElements(explicitFields as string[], key) : [];
+        const explicit = whole || childFields.some(f => f === name || f.startsWith(`${name}.`));
 
         if (
           !this.shouldHaveColumn(
             prop.targetMeta!,
             { ...childProp, name },
-            [],
+            explicit ? [{ field: name } as PopulateOptions<T>] : [],
             childFields.length > 0 ? childFields : undefined,
           )
         ) {
           return [];
         }
 
-        return this.mapPropToFieldNames<T>(qb, childProp, tableAlias, meta, schema, childFields);
+        return this.mapPropToFieldNames<T>(qb, childProp, tableAlias, meta, schema, whole ? [name] : childFields);
       });
     }
 
