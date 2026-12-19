@@ -150,7 +150,7 @@ test('GH #5213 2/2', async () => {
 
   expect(mock.mock.calls[0][0]).toMatch('select `a0`.*');
   expect(mock.mock.calls[1][0]).toMatch(
-    'select `b0`.*, `a1`.`id` as `a1__id`, `c2`.`id` as `c2__id`, `c2`.`d_id` as `c2__d_id`, `d3`.`id` as `d3__id`, `d3`.`name` as `d3__name`, `c4`.`id` as `c4__id`, `c4`.`d_id` as `c4__d_id`, `d5`.`id` as `d5__id`, `d5`.`name` as `d5__name` from `b` as `b0` inner join `a` as `a1` on `b0`.`a_id` = `a1`.`id` left join (`c` as `c2` inner join `d` as `d3` on `c2`.`d_id` = `d3`.`id`) on `b0`.`c1_id` = `c2`.`id` left join (`c` as `c4` inner join `d` as `d5` on `c4`.`d_id` = `d5`.`id`) on `b0`.`c2_id` = `c4`.`id` where `b0`.`a_id` in (1)',
+    'select `b0`.*, `a1`.`id` as `a1__id`, `c2`.`id` as `c2__id`, `c2`.`d_id` as `c2__d_id`, `d3`.`id` as `d3__id`, `d3`.`name` as `d3__name`, `b4`.`id` as `b4__id`, `b5`.`id` as `b5__id`, `c6`.`id` as `c6__id`, `c6`.`d_id` as `c6__d_id`, `d7`.`id` as `d7__id`, `d7`.`name` as `d7__name`, `b8`.`id` as `b8__id`, `b9`.`id` as `b9__id` from `b` as `b0` inner join `a` as `a1` on `b0`.`a_id` = `a1`.`id` left join (`c` as `c2` inner join `d` as `d3` on `c2`.`d_id` = `d3`.`id`) on `b0`.`c1_id` = `c2`.`id` left join `b` as `b4` on `c2`.`id` = `b4`.`c1_id` left join `b` as `b5` on `c2`.`id` = `b5`.`c2_id` left join (`c` as `c6` inner join `d` as `d7` on `c6`.`d_id` = `d7`.`id`) on `b0`.`c2_id` = `c6`.`id` left join `b` as `b8` on `c6`.`id` = `b8`.`c1_id` left join `b` as `b9` on `c6`.`id` = `b9`.`c2_id` where `b0`.`a_id` in (1)',
   );
   expect(mock.mock.calls[2][0]).toMatch('begin');
   expect(mock.mock.calls[3][0]).toMatch('update `b` set `c1_id` = null where `id` = 1');
