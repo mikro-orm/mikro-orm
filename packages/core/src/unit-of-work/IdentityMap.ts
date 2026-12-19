@@ -4,9 +4,17 @@ import type { AnyEntity, Dictionary, EntityCtor, EntityMetadata } from '../typin
 export class IdentityMap {
   readonly #defaultSchema?: string;
   readonly #registry = new Map<EntityCtor, Map<string, AnyEntity>>();
-  /** Tracks alternate key hashes for each entity so we can clean them up on delete */
-  readonly #alternateKeys = new WeakMap<AnyEntity, Set<string>>();
-  readonly #storesWithAlternateKeys = new WeakSet<Map<string, unknown>>();
+  /** Tracks alternate key hashes for each entity so we can clean them up on delete, created on first use (only `targetKey` relations need it) */
+  #alternateKeysInstance?: WeakMap<AnyEntity, Set<string>>;
+  #storesWithAlternateKeysInstance?: WeakSet<Map<string, unknown>>;
+
+  get #alternateKeys(): WeakMap<AnyEntity, Set<string>> {
+    return (this.#alternateKeysInstance ??= new WeakMap());
+  }
+
+  get #storesWithAlternateKeys(): WeakSet<Map<string, unknown>> {
+    return (this.#storesWithAlternateKeysInstance ??= new WeakSet());
+  }
 
   constructor(defaultSchema?: string) {
     this.#defaultSchema = defaultSchema;
@@ -60,7 +68,7 @@ export class IdentityMap {
     store.delete(this.getPkHash(item));
 
     // Also delete any alternate key entries for this entity
-    const altKeys = this.#alternateKeys.get(item as AnyEntity);
+    const altKeys = this.#alternateKeysInstance?.get(item as AnyEntity);
 
     if (altKeys) {
       for (const hash of altKeys) {
@@ -70,7 +78,7 @@ export class IdentityMap {
         }
       }
 
-      this.#alternateKeys.delete(item as AnyEntity);
+      this.#alternateKeysInstance?.delete(item as AnyEntity);
     }
   }
 
@@ -129,7 +137,7 @@ export class IdentityMap {
 
   private getEntities(store: Map<string, AnyEntity>): Iterable<AnyEntity> {
     // an entity indexed by alternate keys occupies several slots of its store
-    return this.#storesWithAlternateKeys.has(store) ? new Set(store.values()) : store.values();
+    return this.#storesWithAlternateKeysInstance?.has(store) ? new Set(store.values()) : store.values();
   }
 
   /** Returns all hash keys currently in the identity map. */

@@ -65,7 +65,7 @@ export class UnitOfWork {
   readonly #platform: Platform;
   readonly #eventManager: EventManager;
   readonly #comparator: EntityComparator;
-  readonly #changeSetComputer: ChangeSetComputer;
+  #changeSetComputerInstance?: ChangeSetComputer;
   readonly #changeSetPersister: ChangeSetPersister;
   readonly #queuedActions = new Set<EntityClass>();
   readonly #loadedEntities = new Set<AnyEntity>();
@@ -83,6 +83,13 @@ export class UnitOfWork {
     return (this.#em as unknown as { getAbortOptions(): AbortQueryOptions | undefined }).getAbortOptions();
   }
 
+  /**
+   * Created on first use, forks that only read (e.g. `em.map()` with `disableIdentityMap`) never compute change sets.
+   */
+  get #changeSetComputer(): ChangeSetComputer {
+    return (this.#changeSetComputerInstance ??= new ChangeSetComputer(this.#em, this.#collectionUpdates));
+  }
+
   constructor(em: EntityManager) {
     this.#em = em;
     this.#metadata = this.#em.getMetadata();
@@ -90,7 +97,7 @@ export class UnitOfWork {
     this.#identityMap = new IdentityMap(this.#platform.getDefaultSchemaName());
     this.#eventManager = this.#em.getEventManager();
     this.#comparator = this.#em.getComparator();
-    this.#changeSetComputer = new ChangeSetComputer(this.#em, this.#collectionUpdates);
+    // created eagerly, it resolves the entity factory via the EntityManager's context, which must not happen later
     this.#changeSetPersister = new ChangeSetPersister(this.#em);
   }
 

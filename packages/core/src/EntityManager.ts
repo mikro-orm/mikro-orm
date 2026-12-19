@@ -134,7 +134,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     Record<'ref' | '1:m' | 'm:n' | 'count', { load: (...args: unknown[]) => Promise<unknown> }>
   > = {};
   readonly #repositoryMap = new Map<EntityMetadata, EntityRepository<any>>();
-  readonly #entityLoader: EntityLoader;
+  #entityLoaderInstance?: EntityLoader;
   readonly #comparator: EntityComparator;
   readonly #entityFactory: EntityFactory;
   readonly #unitOfWork: UnitOfWork;
@@ -154,6 +154,13 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
   readonly #useContext: boolean;
 
   /**
+   * Created on first use, forks that never load relations (e.g. `em.map()` with `disableIdentityMap`) do not need it.
+   */
+  get #entityLoader(): EntityLoader {
+    return (this.#entityLoaderInstance ??= new EntityLoader(this));
+  }
+
+  /**
    * @internal
    */
   constructor(
@@ -164,7 +171,6 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     protected readonly eventManager: EventManager = new EventManager(config.get('subscribers')),
   ) {
     this.#useContext = useContext;
-    this.#entityLoader = new EntityLoader(this);
     this.name = this.config.get('contextName');
     this.#comparator = this.config.getComparator(this.metadata);
     this.#resultCache = this.config.getResultCacheAdapter();
