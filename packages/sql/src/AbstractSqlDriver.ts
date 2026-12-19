@@ -2563,16 +2563,15 @@ export abstract class AbstractSqlDriver<
         return hint;
       }
 
-      const childFields = fields
-        .filter(f => typeof f === 'string' && f.startsWith(`${propName}.`))
-        .map(f => (f as string).substring(propName.length + 1));
+      // same resolution of the child fields as in `getFieldsForJoinedLoad()`
+      const childFields: EntityField<any, any>[] = [
+        ...(fields.filter(f => Utils.isPlainObject(f)).map(o => (o as Dictionary)[propName])[0] ?? []),
+        ...fields
+          .filter(f => typeof f === 'string' && f.startsWith(`${propName}.`))
+          .map(f => (f as string).substring(propName.length + 1)),
+      ];
       const children = (hint.children ?? []) as PopulateOptions<any>[];
-      const childHints = this.autoJoinOneToOneOwner(
-        prop.targetMeta,
-        children,
-        childFields.includes('*') ? [] : childFields,
-        options,
-      );
+      const childHints = this.autoJoinOneToOneOwner(prop.targetMeta, children, childFields, options);
 
       return childHints.length === children.length ? hint : { ...hint, children: childHints };
     });
@@ -3833,13 +3832,22 @@ export abstract class AbstractSqlDriver<
 
     // add joined relations after the root entity fields
     if (joinedProps.length > 0) {
+      // keep the root hints of the `populate` option (owner joins added for the root entity are handled
+      // by the query builder), but take their children from `populate`, which includes the owner joins
+      // of entities loaded via a join
+      const rootHints =
+        'populate' in options
+          ? (((options as FindOptions<T>).populate ?? []) as unknown as PopulateOptions<T>[])
+          : undefined;
+      const rootFields = rootHints ? new Set(rootHints.map(hint => hint.field)) : undefined;
+
       ret.push(
         ...this.getFieldsForJoinedLoad(qb, meta, {
           explicitFields: options.fields as string[],
           exclude: options.exclude as string[],
           parentTableAlias: alias,
           ...options,
-          populate,
+          populate: rootFields ? populate.filter(hint => rootFields.has(hint.field)) : populate,
         }),
       );
     }

@@ -101,6 +101,25 @@ describe.each(['joined', 'balanced', 'select-in'] as const)('GH #8963 (%s)', str
     expect(a.items.getItems().map(b => b.c?.id ?? b.c)).toEqual([null, 1]);
   });
 
+  test.each([
+    ['dot notation', ['id', 'b.title']],
+    ['wildcard', ['id', 'b.*']],
+  ])('partial loading without the inverse 1:1 does not join its owner (%s)', async (_, fields) => {
+    const em = orm.em.fork();
+    const mock = mockLogger(orm);
+    const a = await em.findOneOrFail(A, 2, { fields: fields as never, populate: ['b'], strategy });
+
+    expect(a.b!.title).toBe('with c');
+    expect(mock.mock.calls.every(([sql]) => !/`c`/.test(sql))).toBe(true);
+  });
+
+  test('partial loading with the inverse 1:1 joins its owner', async () => {
+    const em = orm.em.fork();
+    const a = await em.findOneOrFail(A, 2, { fields: ['id', 'b.title', 'b.c'] as never, populate: ['b'], strategy });
+
+    expect(a.b!.c!.id).toBe(1);
+  });
+
   test('autoJoinOneToOneOwner: false disables the join on nested relations too', async () => {
     const em = orm.em.fork();
     const mock = mockLogger(orm);
