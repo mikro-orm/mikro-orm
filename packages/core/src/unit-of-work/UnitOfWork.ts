@@ -902,6 +902,55 @@ export class UnitOfWork {
 
       this.computeChangeSet(entity, type);
     }
+
+    this.propagateEarlyDeletes();
+  }
+
+  /**
+   * Removed rows that reference an early-deleted row need to be deleted early too,
+   * otherwise the early delete runs while they still point to it and fails on the foreign key.
+   */
+  private propagateEarlyDeletes(): void {
+    const early = new Set<AnyEntity>();
+    const deletes: ChangeSet<AnyEntity>[] = [];
+
+    for (const cs of this.#changeSets.values()) {
+      if (cs.type === ChangeSetType.DELETE_EARLY) {
+        early.add(cs.entity);
+      } else if (cs.type === ChangeSetType.DELETE) {
+        deletes.push(cs);
+      }
+    }
+
+    let found = early.size > 0 && deletes.length > 0;
+
+    while (found) {
+      found = false;
+
+      for (const cs of deletes) {
+        if (cs.type === ChangeSetType.DELETE && this.referencesAny(cs, early)) {
+          cs.type = ChangeSetType.DELETE_EARLY;
+          early.add(cs.entity);
+          found = true;
+        }
+      }
+    }
+  }
+
+  private referencesAny(changeSet: ChangeSet<AnyEntity>, entities: Set<AnyEntity>): boolean {
+    return changeSet.meta.relations.some(prop => {
+      if (prop.kind !== ReferenceKind.MANY_TO_ONE && !(prop.kind === ReferenceKind.ONE_TO_ONE && prop.owner)) {
+        return false;
+      }
+
+      // the database does not block the early delete on these FKs, keep the row in the regular delete phase
+      if (prop.deleteRule === 'set null' || prop.deferMode === DeferMode.INITIALLY_DEFERRED) {
+        return false;
+      }
+
+      const target = changeSet.entity[prop.name];
+      return target != null && entities.has(Reference.unwrapReference(target));
+    });
   }
 
   scheduleExtraUpdate<T extends object>(changeSet: ChangeSet<T>, props: EntityProperty<T>[]): void {
