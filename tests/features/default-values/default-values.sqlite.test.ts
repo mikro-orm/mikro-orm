@@ -5,7 +5,7 @@ import { SqliteDriver } from '@mikro-orm/sqlite';
 
 @Entity()
 class A {
-  [OptionalProps]?: 'foo1' | 'foo2' | 'foo3' | 'bar' | 'rawDefault' | 'version';
+  [OptionalProps]?: 'foo1' | 'foo2' | 'foo3' | 'bar' | 'tags' | 'rawDefault' | 'version';
 
   @PrimaryKey()
   id!: number;
@@ -21,6 +21,9 @@ class A {
 
   @Property({ default: 'hello' })
   bar!: string;
+
+  @Property({ type: 'string[]', default: [] })
+  tags!: string[];
 
   @Property({ default: raw('current_timestamp') })
   rawDefault!: string;
@@ -97,5 +100,26 @@ describe('default values in sqlite', () => {
     expect(a.bar).toBe('hello');
     // raw default gets resolved by the database
     expect(a.rawDefault).toBeDefined();
+  });
+
+  test('flush gives each manually constructed entity its own default array', async () => {
+    const em = orm.em.fork();
+    const a = new A();
+    const b = new A();
+
+    await em.persist([a, b]).flush();
+
+    expect(a.tags).not.toBe(b.tags);
+  });
+
+  test('em.create() gives each entity its own default array', () => {
+    const em = orm.em.fork();
+    const a = em.create(A, {});
+    const b = em.create(A, {});
+
+    a.tags.push('foo');
+
+    expect(b.tags).toEqual([]);
+    expect(em.create(A, {}).tags).toEqual([]);
   });
 });

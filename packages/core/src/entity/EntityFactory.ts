@@ -610,7 +610,7 @@ export class EntityFactory {
       if (prop.onCreate) {
         entity[prop.name] ??= prop.onCreate(entity, this.#em);
       } else if (!onCreateOnly && prop.default != null && !isRaw(prop.default) && entity[prop.name] === undefined) {
-        entity[prop.name] = prop.default as EntityValue<T>;
+        entity[prop.name] = Utils.copy(prop.default) as EntityValue<T>;
       } else if (
         !onCreateOnly &&
         this.#config.get('initNullableProperties') &&
