@@ -1,6 +1,7 @@
 import { EntitySchema, MikroORM } from '@mikro-orm/pglite';
 
-// PostgreSQL stores `like` as `~~`, `not like` as `!~~`, `ilike` as `~~*` and `not ilike` as `!~~*`
+// PostgreSQL stores `like` as `~~`, `not like` as `!~~`, `ilike` as `~~*`, `not ilike` as `!~~*`,
+// and `similar to` as `~` / `!~` around `similar_to_escape(...)`
 const createEntity = (prefix: string) =>
   new EntitySchema({
     name: 'CheckLikeEntity',
@@ -13,6 +14,8 @@ const createEntity = (prefix: string) =>
       { name: 'code_not_like', expression: `code not like '%-'` },
       { name: 'code_ilike', expression: `code ilike '${prefix}%'` },
       { name: 'code_not_ilike', expression: `code not ilike 'tmp%'` },
+      { name: 'code_similar', expression: `code similar to '(a|b)%'` },
+      { name: 'code_not_similar', expression: `code not similar to 'z%'` },
     ],
   });
 
