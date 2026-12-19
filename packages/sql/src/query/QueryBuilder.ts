@@ -1456,7 +1456,18 @@ export class QueryBuilder<
         const p = targetMeta.properties[f];
 
         if (p) {
-          fields.push(...this.driver.mapPropToFieldNames<Entity>(this, p, alias, targetMeta, schema));
+          // an inlined embeddable named whole selects its lazy children too
+          const inlineEmbedded = p.kind === ReferenceKind.EMBEDDED && !p.object;
+          fields.push(
+            ...this.driver.mapPropToFieldNames<Entity>(
+              this,
+              p,
+              alias,
+              targetMeta,
+              schema,
+              inlineEmbedded ? [f as InternalField<Entity>] : undefined,
+            ),
+          );
         } else {
           fields.push(`${a}.${f} as ${a}__${f}`);
         }

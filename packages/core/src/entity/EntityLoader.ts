@@ -1311,6 +1311,18 @@ export class EntityLoader {
     }
 
     const [f, ...r] = field.split('.');
+    const embeddedProp = wrapped.__meta.properties[f];
+
+    // A path into an inlined embeddable names one of its flattened children (`stats.count` is `stats_count`),
+    // which is what is tracked; an object embeddable is tracked, and loaded, as a whole.
+    if (embeddedProp?.kind === ReferenceKind.EMBEDDED) {
+      if (embeddedProp.object) {
+        return wrapped.__loadedProperties.has(f);
+      }
+
+      const child = embeddedProp.embeddedProps[r[0]];
+      return !!child && this.isPropertyLoaded(entity, [child.name, ...r.slice(1)].join('.'));
+    }
 
     /* v8 ignore next */
     if (!wrapped.__loadedProperties.has(f) || !wrapped.__meta.properties[f]?.targetMeta) {
