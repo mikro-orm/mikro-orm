@@ -1088,6 +1088,11 @@ export class EntityComparator {
       }
 
       type = prop.customType.compareAsType().toLowerCase();
+
+      // `DateType` maps to a string, but the property can be typed as `Date`, and those need to be compared by value
+      if (prop.customType instanceof DateType && prop.runtimeType === 'Date') {
+        type = 'date';
+      }
     }
 
     if (type.endsWith('[]')) {
