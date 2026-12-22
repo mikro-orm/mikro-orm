@@ -1313,12 +1313,20 @@ export class EntityLoader {
     const [f, ...r] = field.split('.');
 
     /* v8 ignore next */
-    if (!wrapped.__loadedProperties.has(f) || !wrapped.__meta.properties[f]?.targetMeta) {
+    if (!wrapped.__meta.properties[f]?.targetMeta) {
       return false;
     }
 
+    // collections populated via a separate query are initialized without being tracked in `__loadedProperties`
     if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(wrapped.__meta.properties[f].kind)) {
-      return entity[f].getItems(false).every((item: AnyEntity) => this.isPropertyLoaded(item, r.join('.')));
+      return (
+        !!entity[f]?.isInitialized() &&
+        entity[f].getItems(false).every((item: AnyEntity) => this.isPropertyLoaded(item, r.join('.')))
+      );
+    }
+
+    if (!wrapped.__loadedProperties.has(f)) {
+      return false;
     }
 
     return this.isPropertyLoaded(Reference.unwrapReference(entity[f]), r.join('.'));
