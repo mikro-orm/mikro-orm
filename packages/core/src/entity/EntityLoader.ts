@@ -698,18 +698,8 @@ export class EntityLoader {
 
     const orderBy = QueryHelper.mergeOrderBy(options.orderBy, prop.orderBy);
 
-    // inverse sides look up the children by their owners, which are visited as part of the current populate call
-    const visited = (options as Dictionary).visited as Set<AnyEntity>;
-
-    for (const entity of entities) {
-      visited.delete(entity);
-    }
-
-    const refreshChildren = refresh && !children.every(item => visited.has(item));
-
-    for (const entity of entities) {
-      visited.add(entity);
-    }
+    // for inverse sides the children are the owners, which are always visited at this point
+    const inverse = !!ownerProp || (prop.kind === ReferenceKind.ONE_TO_ONE && !prop.owner);
 
     const findOptions: Dictionary = {
       filters,
@@ -730,7 +720,7 @@ export class EntityLoader {
       signal: options.signal,
       inflightQueryAbortStrategy: options.inflightQueryAbortStrategy,
       // @ts-ignore not a public option, will be propagated to the populate call
-      refresh: refreshChildren,
+      refresh: refresh && (inverse || !children.every(item => options.visited.has(item))),
       // @ts-ignore not a public option, will be propagated to the populate call
       visited: options.visited,
     };

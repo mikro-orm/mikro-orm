@@ -40,13 +40,23 @@ const Book = defineEntity({
   },
 });
 
+const Category = defineEntity({
+  name: 'Category',
+  properties: {
+    id: p.integer().primary(),
+    name: p.string(),
+    parent: () => p.manyToOne(Category).ref().nullable(),
+    children: () => p.oneToMany(Category).mappedBy('parent'),
+  },
+});
+
 describe.each([LoadStrategy.JOINED, LoadStrategy.SELECT_IN])('GH #8982 (%s)', strategy => {
   let orm: MikroORM;
 
   beforeAll(async () => {
     orm = await MikroORM.init({
       dbName: ':memory:',
-      entities: [User, Author, Profile, Book],
+      entities: [User, Author, Profile, Book, Category],
       loadStrategy: strategy,
     });
     await orm.schema.create();
@@ -95,5 +105,20 @@ describe.each([LoadStrategy.JOINED, LoadStrategy.SELECT_IN])('GH #8982 (%s)', st
 
     const author = await em.findOneOrFail(Author, authorId, { populate: ['profile'], refresh: true });
     expect(author.profile!.$.website).toBeNull();
+  });
+
+  test('refresh self-referencing relations with populate all', async () => {
+    const em = orm.em.fork();
+    const root = em.create(Category, { name: 'root' });
+    const child = em.create(Category, { name: 'child', parent: root });
+    em.create(Category, { name: 'leaf', parent: child });
+    await em.flush();
+    em.clear();
+
+    await em.find(Category, {}, { populate: ['*'] });
+    await em.nativeUpdate(Category, child.id, { name: 'renamed' });
+
+    const categories = await em.find(Category, {}, { populate: ['*'], refresh: true, orderBy: { id: 'asc' } });
+    expect(categories.map(c => c.name)).toEqual(['root', 'renamed', 'leaf']);
   });
 });
