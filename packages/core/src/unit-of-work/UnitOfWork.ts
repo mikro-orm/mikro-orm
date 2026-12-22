@@ -24,6 +24,7 @@ import { ChangeSet, ChangeSetType } from './ChangeSet.js';
 import { ChangeSetComputer } from './ChangeSetComputer.js';
 import { ChangeSetPersister } from './ChangeSetPersister.js';
 import { CommitOrderCalculator } from './CommitOrderCalculator.js';
+import { cloneData } from '../utils/clone.js';
 import { Utils } from '../utils/Utils.js';
 import { QueryHelper } from '../utils/QueryHelper.js';
 import type { EntityManager } from '../EntityManager.js';
@@ -182,6 +183,9 @@ export class UnitOfWork {
       // the hydrator assigns this very instance to the entity, an in-place mutation would otherwise go unnoticed
       if (data[key] instanceof Date) {
         data[key] = new Date(data[key]) as EntityDataValue<T>;
+      } else if (prop.kind === ReferenceKind.EMBEDDED && prop.object) {
+        // the same goes for dates and JSON values nested in object embeddables
+        data[key] = cloneData(data[key]);
       }
 
       if (forceUndefined) {
