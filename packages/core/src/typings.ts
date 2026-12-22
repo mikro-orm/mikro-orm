@@ -1780,7 +1780,7 @@ export class EntityMetadata<Entity = any, Class extends EntityCtor<Entity> = Ent
   }
 
   /** @internal Recursively builds a column mapping for an embedded property's sub-columns. */
-  private static buildEmbeddedColumnMapping(embeddedProp: EntityProperty): Dictionary {
+  static buildEmbeddedColumnMapping(embeddedProp: EntityProperty): Dictionary {
     const result: Dictionary = {};
 
     for (const [name, sub] of Object.entries(embeddedProp.embeddedProps)) {

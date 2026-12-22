@@ -1973,6 +1973,28 @@ export class MetadataDiscovery {
         }),
       });
     }
+
+    // JSON embeddables have no columns of their own, and TPT children don't have the columns of their parent
+    if (object || embeddedProp.persist === false || meta.tptParent?.properties[rootProperty.name]) {
+      return;
+    }
+
+    for (const check of embeddable.checks) {
+      const { expression } = check;
+      meta.checks.push({
+        ...check,
+        property: check.property && embeddedProp.embeddedProps[check.property].name,
+        // the same embeddable can be used more than once, so the default name needs to include the embedded property
+        name:
+          check.name ??
+          (check.property ? undefined : this.#platform.getIndexName(meta.tableName, embeddedProp.fieldNames, 'check')),
+        // resolved lazily, as the column names can still change during discovery
+        expression:
+          expression instanceof Function
+            ? (_, table) => expression(EntityMetadata.buildEmbeddedColumnMapping(embeddedProp), table)
+            : expression,
+      });
+    }
   }
 
   private sameRelationTargetRoot(rootProp: EntityProperty | undefined, prop: EntityProperty): boolean {
@@ -2431,6 +2453,11 @@ export class MetadataDiscovery {
   }
 
   private initCheckConstraints(meta: EntityMetadata): void {
+    // checks of embeddables are resolved on the owning entities, see `initEmbeddables`
+    if (meta.embeddable) {
+      return;
+    }
+
     const columns = meta.createSchemaColumnMappingObject();
     const table = this.createSchemaTable(meta);
 
@@ -2443,7 +2470,7 @@ export class MetadataDiscovery {
       }
     }
 
-    if (this.#platform.usesEnumCheckConstraints() && !meta.embeddable) {
+    if (this.#platform.usesEnumCheckConstraints()) {
       // Iterate `meta.properties` rather than `meta.props` — by this point in
       // the discovery pipeline `initEmbeddables` has added flattened embedded
       // properties to `meta.properties`, but `meta.sync()` has not yet been
