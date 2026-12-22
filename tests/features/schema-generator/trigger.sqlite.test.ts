@@ -175,4 +175,57 @@ describe('trigger [sqlite]', () => {
 
     await orm.close();
   });
+
+  test('trigger introspection handles quoted names and keywords in when/body [sqlite]', async () => {
+    const orm = await MikroORM.init({
+      metadataProvider: ReflectMetadataProvider,
+      dbName: ':memory:',
+      discovery: { warnWhenNoEntities: false },
+    });
+    const meta = orm.getMetadata();
+
+    const newTableMeta = new EntitySchema({
+      properties: {
+        id: { primary: true, name: 'id', type: 'number', fieldName: 'id', columnType: 'integer' },
+        status: { type: 'string', name: 'status', fieldName: 'status', columnType: 'text' },
+        price: { type: 'number', name: 'price', fieldName: 'price', columnType: 'integer' },
+      },
+      name: 'TriggerIntrospectionTable',
+      tableName: 'trigger_introspection_table',
+      triggers: [
+        {
+          name: 'trg-introspection-dash',
+          timing: 'after',
+          events: ['insert'],
+          body: `UPDATE trigger_introspection_table SET price = price + 1 WHERE id = NEW.id`,
+        },
+        {
+          name: 'trg_introspection_end',
+          timing: 'after',
+          events: ['insert'],
+          body: `UPDATE trigger_introspection_table SET status = 'end' WHERE id = NEW.id`,
+        },
+        {
+          name: 'trg_introspection_case',
+          timing: 'after',
+          events: ['update'],
+          body: `UPDATE trigger_introspection_table SET status = case when price > 1 then 'high' else 'low' end WHERE id = NEW.id`,
+        },
+        {
+          name: 'trg_introspection_begin',
+          timing: 'after',
+          events: ['update'],
+          body: `UPDATE trigger_introspection_table SET price = price + 1 WHERE id = NEW.id`,
+          when: `NEW.status = 'begin'`,
+        },
+      ],
+    }).init().meta;
+    meta.set(newTableMeta.class, newTableMeta);
+
+    await orm.schema.execute(await orm.schema.getCreateSchemaSQL({ wrap: false }));
+    const diff = await orm.schema.getUpdateSchemaSQL({ wrap: false });
+    expect(diff).toBe('');
+
+    await orm.close();
+  });
 });

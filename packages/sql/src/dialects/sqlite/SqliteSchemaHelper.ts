@@ -880,20 +880,22 @@ export class SqliteSchemaHelper extends SchemaHelper {
   }
 
   private parseTriggerDDL(sql: string, name: string): SqlTriggerDef | null {
-    // Split at the last top-level BEGIN to separate header from body,
-    // so that a WHEN clause containing the word "begin" in a string literal doesn't confuse parsing.
-    const beginIdx = sql.search(/\bbegin\b(?=[^]*$)/i);
+    // Mask quoted strings/identifiers and comments so keywords inside them don't confuse parsing.
+    const masked = sql.replace(
+      /'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g,
+      m => ' '.repeat(m.length),
+    );
+    const beginMatch = /\bbegin\b/i.exec(masked);
+    const endMatch = [...masked.matchAll(/\bend\b/gi)].pop();
 
     /* v8 ignore next 3 */
-    if (beginIdx === -1) {
+    if (!beginMatch || !endMatch || !/^\s*;?\s*$/.test(masked.slice(endMatch.index + endMatch[0].length))) {
       return null;
     }
 
-    const header = sql.slice(0, beginIdx);
-    const bodyPart = sql.slice(beginIdx);
-
+    const header = sql.slice(0, beginMatch.index);
     const headerMatch =
-      /create\s+trigger\s+["`]?\w+["`]?\s+(before|after|instead\s+of)\s+(insert|update|delete)\s+on\s+["`]?\w+["`]?\s*(?:for\s+each\s+(row|statement))?\s*(?:when\s+([\s\S]*?))?\s*$/i.exec(
+      /create\s+trigger\s+(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|\w+)\s+(before|after|instead\s+of)\s+(insert|update|delete)\s+on\s+(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|\w+)\s*(?:for\s+each\s+(row|statement))?\s*(?:when\s+([\s\S]*?))?\s*$/i.exec(
         header,
       );
 
@@ -902,18 +904,14 @@ export class SqliteSchemaHelper extends SchemaHelper {
       return null;
     }
 
-    const bodyMatch = /^begin\s+([\s\S]*?)\s*end/i.exec(bodyPart);
-
-    /* v8 ignore next 3 */
-    if (!bodyMatch) {
-      return null;
-    }
-
     const timing = headerMatch[1].toLowerCase() as SqlTriggerDef['timing'];
     const event = headerMatch[2].toLowerCase() as SqlTriggerDef['events'][number];
     const forEach = (headerMatch[3]?.toLowerCase() ?? 'row') as SqlTriggerDef['forEach'];
     const when = headerMatch[4]?.trim() || undefined;
-    const body = bodyMatch[1].trim().replace(/;\s*$/, '');
+    const body = sql
+      .slice(beginMatch.index + beginMatch[0].length, endMatch.index)
+      .trim()
+      .replace(/;\s*$/, '');
 
     return {
       name,
