@@ -733,7 +733,7 @@ const item = em.create(OrderItem, {
 await em.persist(item).flush();
 
 // or remove an item via delete query
-const em.nativeDelete(OrderItem, { order: 123, product: 321 });
+await em.nativeDelete(OrderItem, { order: 123, product: 321 });
 ```
 
 You can also define the 1:m properties targeting the pivot entity as in the previous example, and use that for modifying the collection, while using the M:N property for easier reading and filtering purposes.
