@@ -1974,8 +1974,11 @@ export class MetadataDiscovery {
       });
     }
 
+    // variants of a polymorphic embeddable share the columns, a check would apply to the other variants too
+    const polymorphic = embeddable.root === embeddable && embeddable.discriminatorColumn;
+
     // JSON embeddables have no columns of their own, and TPT children don't have the columns of their parent
-    if (object || embeddedProp.persist === false || meta.tptParent?.properties[rootProperty.name]) {
+    if (polymorphic || object || embeddedProp.persist === false || meta.tptParent?.properties[rootProperty.name]) {
       return;
     }
 
@@ -2206,7 +2209,11 @@ export class MetadataDiscovery {
     meta.tableName = meta.root.tableName;
     meta.root.indexes = Utils.unique([...meta.root.indexes, ...meta.indexes]);
     meta.root.uniques = Utils.unique([...meta.root.uniques, ...meta.uniques]);
-    meta.root.checks = Utils.unique([...meta.root.checks, ...meta.checks]);
+
+    // embeddables have no table to collect the checks for, and the root would pass them down to the other variants
+    if (!meta.embeddable) {
+      meta.root.checks = Utils.unique([...meta.root.checks, ...meta.checks]);
+    }
   }
 
   /**

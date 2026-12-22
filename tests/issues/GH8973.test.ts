@@ -140,6 +140,84 @@ describe('GH #8973 - check constraints on embeddables', () => {
     await expect(getChecks(Box)).resolves.toEqual([]);
   });
 
+  test('are ignored for polymorphic embeddables, but not when a single variant is embedded', async () => {
+    @Embeddable({ abstract: true, discriminatorColumn: 'type' })
+    abstract class Animal {
+      @Property({ type: 'string' })
+      type!: string;
+
+      @Property({ type: 'integer', check: columns => `${columns.weight} > 0` })
+      weight!: number;
+    }
+
+    @Embeddable({ discriminatorValue: 'cat' })
+    @Check({ expression: columns => `${columns.weight} < 10` })
+    class Cat extends Animal {
+      override type = 'cat';
+    }
+
+    @Embeddable({ discriminatorValue: 'dog' })
+    @Check({ expression: columns => `${columns.weight} < 100` })
+    class Dog extends Animal {
+      override type = 'dog';
+    }
+
+    @Entity()
+    class UnionOwner {
+      @PrimaryKey({ type: 'integer' })
+      id!: number;
+
+      @Embedded(() => [Cat, Dog])
+      pet!: Cat | Dog;
+    }
+
+    @Entity()
+    class BaseOwner {
+      @PrimaryKey({ type: 'integer' })
+      id!: number;
+
+      @Embedded(() => Animal)
+      pet!: Animal;
+    }
+
+    @Entity()
+    class CatOwner {
+      @PrimaryKey({ type: 'integer' })
+      id!: number;
+
+      @Embedded(() => Cat)
+      pet!: Cat;
+    }
+
+    const catChecks = ['cat_owner_pet_check: pet_weight < 10', 'cat_owner_pet_weight_check: pet_weight > 0'];
+
+    for (const owners of [[UnionOwner], [BaseOwner], [CatOwner], [UnionOwner, BaseOwner, CatOwner]]) {
+      const orm = await MikroORM.init({
+        metadataProvider: ReflectMetadataProvider,
+        dbName: ':memory:',
+        entities: [Animal, Cat, Dog, ...owners],
+      });
+      const checks = orm.schema
+        .getTargetSchema()
+        .getTables()
+        .flatMap(table => table.getChecks().map(check => `${check.name}: ${check.expression as string}`));
+      expect(checks.sort()).toEqual((owners as unknown[]).includes(CatOwner) ? catChecks : []);
+      await orm.schema.create();
+
+      for (const owner of owners.filter(owner => owner !== CatOwner)) {
+        const cat = Object.assign(new Cat(), { weight: 5 });
+        const dog = Object.assign(new Dog(), { weight: 50 });
+        const em = orm.em.fork();
+        em.create(owner as typeof UnionOwner, { id: 1, pet: cat });
+        em.create(owner as typeof UnionOwner, { id: 2, pet: dog });
+        await em.flush();
+        await expect(orm.em.fork().count(owner as typeof UnionOwner)).resolves.toBe(2);
+      }
+
+      await orm.close();
+    }
+  });
+
   test('do not leak between ORM instances', async () => {
     const createBox = (prefix: string) =>
       defineEntity({
