@@ -746,6 +746,14 @@ export class QueryBuilderHelper {
       return this.processObjectSubCondition(cond, key, type);
     }
 
+    if (cond[key] instanceof Date && !Raw.isKnownFragmentSymbol(key)) {
+      const [a, f] = this.splitField(key as EntityKey);
+
+      if (this.getProperty(f, a)?.object) {
+        cond = { [key]: this.toJsonValue(cond[key]) };
+      }
+    }
+
     const op = cond[key] === null ? 'is' : '=';
 
     if (Raw.isKnownFragmentSymbol(key)) {
@@ -939,13 +947,23 @@ export class QueryBuilderHelper {
         );
       } else {
         const mappedKey = this.mapper(key, type, opValue, null);
-        const val = this.getValueReplacement(fields, opValue, params, op, prop, rowValues);
+        const paramValue = prop?.object ? this.toJsonValue(opValue) : opValue;
+        const val = this.getValueReplacement(fields, paramValue, params, op, prop, rowValues);
 
         parts.push(`${this.#platform.quoteIdentifier(mappedKey)} ${replacement} ${val}`);
       }
     }
 
     return { sql: parts.join(' and '), params };
+  }
+
+  /** Dates are stored as ISO strings inside JSON columns, so they need to be compared as such. */
+  private toJsonValue(value: unknown): unknown {
+    if (Array.isArray(value)) {
+      return value.map(v => this.toJsonValue(v));
+    }
+
+    return value instanceof Date ? value.toISOString() : value;
   }
 
   private getValueReplacement(
@@ -1442,7 +1460,7 @@ export class QueryBuilderHelper {
         } else {
           const list = val.filter((v: unknown) => v !== null);
           const conds = list.length > 0 ? [`${lhs} ${replacement} (${list.map(() => '?').join(', ')})`] : [];
-          list.forEach((v: unknown) => params.push(v));
+          list.forEach((v: unknown) => params.push(this.toJsonValue(v)));
 
           // `in` and `not in` never match null, so a null in the list becomes an explicit null check
           if (list.length < val.length) {
@@ -1457,7 +1475,7 @@ export class QueryBuilderHelper {
         parts.push(`${lhs} ${replacement} null`);
       } else {
         parts.push(`${lhs} ${replacement} ?`);
-        params.push(val);
+        params.push(this.toJsonValue(val));
       }
     }
 
@@ -1557,7 +1575,7 @@ export class QueryBuilderHelper {
         parts.push(`${lhs} is null`);
       } else {
         parts.push(`${lhs} = ?`);
-        params.push(value);
+        params.push(this.toJsonValue(value));
       }
     }
 
