@@ -480,13 +480,12 @@ export class SqliteSchemaHelper extends SchemaHelper {
       return null;
     }
 
-    // simple values that are returned as-is from pragma (no wrapping needed)
+    // literals are returned as-is from pragma (no wrapping needed), they need to match as a whole,
+    // since expressions like `60 * 60` or `'a' || 'b'` can start with one too
     if (
-      /^-?\d/.test(value) ||
-      /^[xX]'/.test(value) ||
-      value.startsWith("'") ||
-      value.startsWith('"') ||
-      value.startsWith('(')
+      /^-?(\d[\d_]*(\.[\d_]*)?(e[+-]?\d[\d_]*)?|0x[\da-f_]+)$/i.test(value) ||
+      /^x?('[^']*')+$/i.test(value) ||
+      /^("[^"]*")+$/.test(value)
     ) {
       return value;
     }

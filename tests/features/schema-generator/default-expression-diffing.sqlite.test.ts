@@ -26,3 +26,33 @@ test.each([
     await orm.close(true);
   }
 });
+
+test.each([
+  '(60 * 60)',
+  `('web' || '-session')`,
+  `('a' || 'b''c')`,
+  '((60 * 60) * 24)',
+  '1000',
+  '-1.5',
+  '1e3',
+  '0x1F',
+  `'it''s'`,
+  `x'ab'`,
+  `"web"`,
+])('raw default %s does not produce a diff', async defaultRaw => {
+  const entity = new EntitySchema({
+    name: 'RawDefaultEntity',
+    properties: {
+      id: { type: 'number', primary: true },
+      val: { type: 'string', defaultRaw },
+    },
+  });
+  const orm = await MikroORM.init({ entities: [entity], dbName: ':memory:' });
+
+  try {
+    await orm.schema.create();
+    await expect(orm.schema.getUpdateSchemaSQL({ wrap: false })).resolves.toBe('');
+  } finally {
+    await orm.close(true);
+  }
+});
