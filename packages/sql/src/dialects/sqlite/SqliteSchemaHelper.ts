@@ -510,7 +510,8 @@ export class SqliteSchemaHelper extends SchemaHelper {
         continue;
       }
 
-      const inClause = /\bin\s*\(([^)]*)\)/i.exec(check.expression);
+      // quoted items are consumed whole, as they can contain `)`
+      const inClause = /\bin\s*\(((?:'[^']*'|[^')])*)\)/i.exec(check.expression);
       if (!inClause) {
         continue;
       }
