@@ -91,6 +91,24 @@ class Foo1 {
   generated2?: string;
 }
 
+@Entity()
+class Item {
+  @PrimaryKey()
+  id!: number;
+
+  @Property()
+  price!: number;
+
+  @Property({ type: 'integer', generated: '(price * 2) stored', nullable: true })
+  doubled?: number;
+
+  @Property({ type: 'integer', generated: '(price * 3) virtual', nullable: true })
+  tripled?: number;
+
+  @Property({ columnType: 'integer generated always as (price * 4) stored', nullable: true })
+  quadrupled?: number;
+}
+
 let orm: MikroORM;
 
 beforeAll(async () => {
@@ -155,4 +173,20 @@ test('schema', async () => {
 
   const updateSQL2 = await orm.schema.getUpdateSchemaSQL();
   expect(updateSQL2).toBe('');
+});
+
+test('nullable generated columns are not dropped and re-added by schema update', async () => {
+  const orm = await MikroORM.init({
+    metadataProvider: ReflectMetadataProvider,
+    entities: [Item],
+    dbName: ':memory:',
+  });
+  await orm.schema.create();
+  await orm.em.insert(Item, { price: 21 });
+
+  await expect(orm.schema.getUpdateSchemaSQL({ wrap: false })).resolves.toBe('');
+  await orm.schema.update();
+
+  await expect(orm.em.findOneOrFail(Item, 1)).resolves.toMatchObject({ doubled: 42, tripled: 63, quadrupled: 84 });
+  await orm.close(true);
 });

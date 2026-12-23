@@ -436,7 +436,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
       if (col.hidden > 1) {
         /* v8 ignore next */
         const storage = col.hidden === 2 ? 'virtual' : 'stored';
-        const re = new RegExp(`(generated always)? as \\((.*)\\)( ${storage})?$`, 'i');
+        const re = new RegExp(`(generated always)? as \\((.*)\\)( ${storage})?( null)?$`, 'i');
         const match = columnDefinitions[col.name].definition.match(re);
 
         if (match) {
