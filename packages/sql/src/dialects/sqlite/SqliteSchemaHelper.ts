@@ -22,6 +22,8 @@ const SPATIALITE_VIEWS = [
 
 export class SqliteSchemaHelper extends SchemaHelper {
   private static readonly PARTIAL_WHERE_RE = /\swhere\s+(.+?)\s*$/is;
+  private static readonly CONSTANT_DEFAULT_RE =
+    /^(?:null|true|false|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[+-]?0x[0-9a-f]+|'(?:''|[^'])*'|x'(?:[0-9a-f]{2})*')$/i;
 
   override disableForeignKeysSQL(): string {
     return 'pragma foreign_keys = off;';
@@ -742,7 +744,9 @@ export class SqliteSchemaHelper extends SchemaHelper {
       (this.options.createForeignKeyConstraints && Utils.hasObjectKeys(diff.changedForeignKeys)) ||
       Utils.hasObjectKeys(diff.changedColumns) ||
       // sqlite can only add or change a primary key by rebuilding the table
-      [...Object.values(diff.addedIndexes), ...Object.values(diff.changedIndexes)].some(index => index.primary)
+      [...Object.values(diff.addedIndexes), ...Object.values(diff.changedIndexes)].some(index => index.primary) ||
+      // sqlite cannot add a STORED generated column or a column with a non-constant default via ALTER TABLE ADD COLUMN
+      Object.values(diff.addedColumns).some(column => this.requiresTableRebuildToAddColumn(column))
     ) {
       return this.getAlterTempTableSQL(diff);
     }
@@ -923,6 +927,14 @@ export class SqliteSchemaHelper extends SchemaHelper {
       body,
       when,
     };
+  }
+
+  private requiresTableRebuildToAddColumn(column: Column): boolean {
+    if (column.generated && /\bstored\s*$/i.test(column.generated)) {
+      return true;
+    }
+
+    return column.default != null && !SqliteSchemaHelper.CONSTANT_DEFAULT_RE.test(column.default.trim());
   }
 
   private getAlterTempTableSQL(changedTable: TableDifference): string[] {
