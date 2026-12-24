@@ -3212,7 +3212,7 @@ export abstract class AbstractSqlDriver<
       connectionType,
       em,
       loggerContext,
-    ) as unknown as AnyQueryBuilder<T>;
+    ) as AnyQueryBuilder<T>;
 
     if (!convertCustomTypes) {
       qb.unsetFlag(QueryFlag.CONVERT_CUSTOM_TYPES);

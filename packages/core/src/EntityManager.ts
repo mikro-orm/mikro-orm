@@ -313,7 +313,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
         refresh: options.refresh,
         schema: options.schema,
         convertCustomTypes: true,
-      }) as unknown as Loaded<Entity, Hint, Fields, Excludes>;
+      }) as Loaded<Entity, Hint, Fields, Excludes>;
 
       ret.push(entity);
     }
@@ -409,7 +409,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
         refresh: options.refresh,
         schema: options.schema,
         convertCustomTypes: true,
-      }) as unknown as Loaded<Entity, Hint, Fields, Excludes>;
+      }) as Loaded<Entity, Hint, Fields, Excludes>;
       helper(entity).setSerializationContext({
         populate: options.populate,
         fields: options.fields,
