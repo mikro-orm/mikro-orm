@@ -436,7 +436,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
       if (col.hidden > 1) {
         /* v8 ignore next */
         const storage = col.hidden === 2 ? 'virtual' : 'stored';
-        const re = new RegExp(`(generated always)? as \\((.*)\\)( ${storage})?$`, 'i');
+        const re = new RegExp(`(generated always)? as \\((.*)\\)( ${storage})?( null)?$`, 'i');
         const match = columnDefinitions[col.name].definition.match(re);
 
         if (match) {
@@ -481,13 +481,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
     }
 
     // simple values that are returned as-is from pragma (no wrapping needed)
-    if (
-      /^-?\d/.test(value) ||
-      /^[xX]'/.test(value) ||
-      value.startsWith("'") ||
-      value.startsWith('"') ||
-      value.startsWith('(')
-    ) {
+    if (/^(-?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?|0x[\da-f]+|x?'([^']|'')*'|"([^"]|"")*")$/i.test(value)) {
       return value;
     }
 
@@ -510,7 +504,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
         continue;
       }
 
-      const inClause = /\bin\s*\(([^)]*)\)/i.exec(check.expression);
+      const inClause = /\bin\s*\(((?:[^)']|'(?:[^']|'')*')*)\)/i.exec(check.expression);
       if (!inClause) {
         continue;
       }
@@ -741,6 +735,11 @@ export class SqliteSchemaHelper extends SchemaHelper {
       Utils.hasObjectKeys(diff.changedChecks) ||
       (this.options.createForeignKeyConstraints && Utils.hasObjectKeys(diff.changedForeignKeys)) ||
       Utils.hasObjectKeys(diff.changedColumns) ||
+      // sqlite cannot add a column with a non-constant default or a stored generated column
+      Object.values(diff.addedColumns).some(
+        col =>
+          /\bstored$/i.test(col.generated ?? '') || /^(\(|current_(timestamp|date|time)$)/i.test(col.default ?? ''),
+      ) ||
       // sqlite can only add or change a primary key by rebuilding the table
       [...Object.values(diff.addedIndexes), ...Object.values(diff.changedIndexes)].some(index => index.primary)
     ) {
