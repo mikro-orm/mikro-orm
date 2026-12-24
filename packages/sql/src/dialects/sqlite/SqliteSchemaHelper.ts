@@ -504,7 +504,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
         continue;
       }
 
-      const inClause = /\bin\s*\(((?:[^)']|'(?:[^']|'')*')*)\)/i.exec(check.expression);
+      const inClause = /\bin\s*\(((?:[^)']|'[^']*')*)\)/i.exec(check.expression);
       if (!inClause) {
         continue;
       }
