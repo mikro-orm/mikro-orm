@@ -576,8 +576,14 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
 
         const value = keys.length > 0 ? lex(0) : {};
 
+        // embeddables do not accept group operators, so those are lifted above the property
+        const nest = (cond: Dictionary): Dictionary => {
+          const op = propMeta?.kind === ReferenceKind.EMBEDDED && ['$and', '$or'].find(key => key in cond);
+          return op ? { [op]: cond[op].map(nest) } : { [prop]: cond };
+        };
+
         // an unconstrained group condition must not degrade to `{ [prop]: {} }`
-        return Utils.hasObjectKeys(value) ? { [prop]: value } : {};
+        return Utils.hasObjectKeys(value) ? nest(value) : {};
       }
 
       const { desc: isDesc, nullsFirst } = this.parseCursorDirection(direction);
