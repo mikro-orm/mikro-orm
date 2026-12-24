@@ -10,7 +10,7 @@ import {
 } from '@mikro-orm/decorators/legacy';
 
 const Dimensions = defineEntity({
-  name: 'Dimensions8973',
+  name: 'Dimensions',
   embeddable: true,
   properties: {
     width: p.integer(),
@@ -31,7 +31,7 @@ async function getChecks(...entities: any[]) {
   return tables.flatMap(table => table.getChecks().map(check => `${check.name}: ${check.expression as string}`));
 }
 
-describe('GH #8973 - check constraints on embeddables', () => {
+describe('check constraints on embeddables', () => {
   test('are copied to the owning entity', async () => {
     const Box = defineEntity({
       name: 'Box',
