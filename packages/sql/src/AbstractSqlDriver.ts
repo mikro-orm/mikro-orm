@@ -38,6 +38,7 @@ import {
   type LoggingOptions,
   type NativeInsertUpdateManyOptions,
   type NativeInsertUpdateOptions,
+  NotFoundError,
   type ObjectQuery,
   type Options,
   type OrderDefinition,
@@ -1096,11 +1097,16 @@ export abstract class AbstractSqlDriver<
     options.convertCustomTypes ??= true;
     const meta = this.metadata.get(entityName);
 
-    if (meta.inheritanceType === 'tpt' || meta.tptParent) {
-      return this.nativeCloneTPT(meta, where, overrides, options);
+    const res =
+      meta.inheritanceType === 'tpt' || meta.tptParent
+        ? await this.nativeCloneTPT(meta, where, overrides, options)
+        : await this.nativeCloneSimple(meta, where, overrides, options);
+
+    if (!res.affectedRows) {
+      throw NotFoundError.findOneFailed(meta.className, where as Dictionary);
     }
 
-    return this.nativeCloneSimple(meta, where, overrides, options);
+    return res;
   }
 
   private async nativeCloneSimple<T extends object>(
@@ -1179,10 +1185,23 @@ export abstract class AbstractSqlDriver<
         }
       }
 
-      const sourceWhere =
-        tableMeta === rootMeta ? where : ((Utils.extractPK(where as any, tableMeta) as FilterQuery<T>) ?? where);
-
+      let sourceWhere = (Utils.extractPK(where as any, tableMeta) as FilterQuery<T>) ?? where;
       const abort = pickAbortOptions(options);
+
+      // the condition can refer to columns of the child tables, so it has to be resolved via the leaf entity
+      if (tableMeta === rootMeta) {
+        const leafQb = this.createQueryBuilder<T>(
+          leafMeta.class,
+          options.ctx,
+          'read',
+          options.convertCustomTypes,
+          options.loggerContext,
+        ).withSchema(this.getSchemaName(leafMeta, options));
+        leafQb.select(leafMeta.primaryKeys as any).where(where as any);
+        leafQb.setAbortOptions(abort);
+        sourceWhere = { [rootMeta.primaryKeys[0]]: { $in: leafQb.toRaw() } } as FilterQuery<T>;
+      }
+
       const selectQb = this.createQueryBuilder<T>(
         tableMeta.class as any,
         options.ctx,
@@ -1210,6 +1229,11 @@ export abstract class AbstractSqlDriver<
 
       if (tableMeta === rootMeta) {
         rootResult = res;
+
+        if (!res.affectedRows) {
+          break;
+        }
+
         newPk = res.insertId ?? res.row?.[rootMeta.primaryKeys[0]];
       }
     }
