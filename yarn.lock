@@ -1446,7 +1446,7 @@ __metadata:
   resolution: "@mikro-orm/reflection@workspace:packages/reflection"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    ts-morph: "npm:28.0.0"
+    ts-morph: "npm:29.1.0"
   peerDependencies:
     "@mikro-orm/core": 7.2.16
   languageName: unknown
@@ -3092,14 +3092,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@ts-morph/common@npm:~0.29.0":
-  version: 0.29.1
-  resolution: "@ts-morph/common@npm:0.29.1"
+"@ts-morph/common@npm:~0.30.0":
+  version: 0.30.0
+  resolution: "@ts-morph/common@npm:0.30.0"
   dependencies:
     minimatch: "npm:^11.0.1"
     path-browserify: "npm:^1.0.1"
     tinyglobby: "npm:^0.2.14"
-  checksum: 10/25fbd25881be18fbc2f166cf3cf4f340cd04f82c5e2d5aa476082145923fe848e4d4abf279388dfc9cf445e7d1e4de4403b484c18bb30fb7c8f95cd144481d4a
+  checksum: 10/afbc4934cca32635f1ff5c1f25405b741e4bb1a2f131eaaf887e22b49b43cec89165b04bd86fe397fe9b9cccd0fe6a9b610563b996282f33ab5b113a122d9d45
   languageName: node
   linkType: hard
 
@@ -8458,13 +8458,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ts-morph@npm:28.0.0":
-  version: 28.0.0
-  resolution: "ts-morph@npm:28.0.0"
+"ts-morph@npm:29.1.0":
+  version: 29.1.0
+  resolution: "ts-morph@npm:29.1.0"
   dependencies:
-    "@ts-morph/common": "npm:~0.29.0"
+    "@ts-morph/common": "npm:~0.30.0"
     code-block-writer: "npm:^13.0.3"
-  checksum: 10/fb5541c2c5b25386ae85346203046cc136d4afa2821a9b7b5ea9ffdbcff6d8867eccf98a3d7d50dd86f64428f80cf4ae9e609bd8f02f99cef902ba2760ecd5d9
+  checksum: 10/e84164b0a6f29a95f0c2a71ff82de3ce95ad27691655e64a541c78bcbdf830481168935923145ff803779ccc9f9418366399b8b3cd4ef5df5d6f6112ad6359d8
   languageName: node
   linkType: hard
 
