@@ -48,11 +48,11 @@
     "copy": "node ../../scripts/copy.mjs"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite": "0.6.4",
     "@mikro-orm/sql": "7.2.16",
     "kysely": "0.29.10",
     "postgres-array": "3.0.4",
-    "postgres-date": "2.1.0",
+    "postgres-date": "2.1.1",
     "postgres-interval": "4.1.1"
   },
   "devDependencies": {
