@@ -127,7 +127,7 @@ export class CriteriaNodeFactory {
     const prop = rawField ? null : meta?.properties[key];
     const childEntity = prop && prop.kind !== ReferenceKind.SCALAR ? prop.targetMeta!.class : entityName;
     const isNotEmbedded = rawField || prop?.kind !== ReferenceKind.EMBEDDED;
-    const val = payload[key as EntityKey<T>];
+    let val = payload[key as EntityKey<T>];
 
     if (isNotEmbedded && prop?.customType instanceof JsonType) {
       return this.createScalarNode(metadata, childEntity, val, node, key, validate);
@@ -153,6 +153,10 @@ export class CriteriaNodeFactory {
       }, {} as Dictionary);
 
       return this.createNode(metadata, entityName, map, node, key, validate);
+    }
+
+    if (prop.object || prop.array) {
+      val = CriteriaNodeFactory.toJsonDates(val);
     }
 
     // For array embeddeds stored as real columns, route property-level queries
@@ -195,5 +199,25 @@ export class CriteriaNodeFactory {
     }, {} as Dictionary);
 
     return this.createNode(metadata, entityName, map, node, key, validate);
+  }
+
+  /** Dates are stored as ISO strings in JSON columns, so they need to be compared as such. */
+  private static toJsonDates(value: unknown): any {
+    if (value instanceof Date) {
+      return value.toISOString();
+    }
+
+    if (Array.isArray(value)) {
+      return value.map(v => this.toJsonDates(v));
+    }
+
+    if (Utils.isPlainObject(value)) {
+      const copy: Dictionary = { ...value };
+      Object.keys(copy).forEach(k => (copy[k] = this.toJsonDates(copy[k])));
+
+      return copy;
+    }
+
+    return value;
   }
 }
