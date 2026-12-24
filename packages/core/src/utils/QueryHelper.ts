@@ -89,6 +89,19 @@ export class QueryHelper {
   }
 
   /**
+   * @internal Native inserts take plain data, so the discriminator of an STI child needs to be added to it.
+   */
+  static withDiscriminatorValue<T extends object, D extends Dictionary>(meta: EntityMetadata<T>, data: D): D {
+    if (meta.root.inheritanceType !== 'sti' || meta.discriminatorValue == null) {
+      return data;
+    }
+
+    const key = meta.root.discriminatorColumn as string;
+
+    return data[key] == null ? { ...data, [key]: meta.discriminatorValue } : data;
+  }
+
+  /**
    * @internal The data as sent to the driver: a composite FK referencing other target columns than its PK
    * (`prop.referencedProps`) gets their values from the target, which is the relation value in `source` (the entity
    * being written, or the data it was created from), or is looked up via `getTarget` when `data` holds a bare PK.

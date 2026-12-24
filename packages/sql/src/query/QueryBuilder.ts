@@ -3628,6 +3628,13 @@ export class QueryBuilder<
         data = this.em?.getComparator().prepareEntity(data as Entity) ?? serialize(data as Entity);
       }
 
+      if (type === QueryType.INSERT) {
+        const meta = this.mainAlias.meta;
+        data = Array.isArray(data)
+          ? data.map(row => QueryHelper.withDiscriminatorValue(meta, row))
+          : QueryHelper.withDiscriminatorValue(meta, data);
+      }
+
       this.#state.data = this.helper.processData(data, this.#state.flags.has(QueryFlag.CONVERT_CUSTOM_TYPES), false);
     }
 

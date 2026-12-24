@@ -1591,7 +1591,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     }
 
     const ret = await em.withSessionContext(options.ctx ?? em.#transactionContext, ctx =>
-      em.driver.nativeUpdate(entityName, where, em.withReferencedValues(meta, data, source, options.schema), {
+      em.driver.nativeUpdate(entityName, where, em.toInsertData(meta, data, source, options.schema), {
         upsert: true,
         convertCustomTypes,
         ...options,
@@ -1930,7 +1930,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       em.driver.nativeUpdateMany(
         entityName,
         allWhere,
-        allData.map((row, idx) => em.withReferencedValues(meta, row, sources[dataIndexes[idx]], options.schema)),
+        allData.map((row, idx) => em.toInsertData(meta, row, sources[dataIndexes[idx]], options.schema)),
         {
           upsert: true,
           convertCustomTypes,
@@ -2260,6 +2260,15 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     );
   }
 
+  private toInsertData<Entity extends object>(
+    meta: EntityMetadata<Entity>,
+    data: EntityData<Entity>,
+    source: Dictionary | undefined,
+    schema?: string,
+  ): EntityData<Entity> {
+    return QueryHelper.withDiscriminatorValue(meta, this.withReferencedValues(meta, data, source, schema));
+  }
+
   /**
    * Fires native insert query. Calling this has no side effects on the context (identity map).
    */
@@ -2302,12 +2311,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     const source = data as Dictionary;
     data = QueryHelper.processObjectParams(data);
     validateParams(data, 'insert data');
-    const insertData = em.withReferencedValues(
-      em.metadata.get(entityName),
-      data as EntityData<Entity>,
-      source,
-      options.schema,
-    );
+    const insertData = em.toInsertData(em.metadata.get(entityName), data as EntityData<Entity>, source, options.schema);
     const res = await em.withSessionContext(options.ctx ?? em.#transactionContext, ctx =>
       em.driver.nativeInsert<Entity>(entityName, insertData, { ...options, ctx }),
     );
@@ -2422,7 +2426,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     data.forEach(row => validateParams(row, 'insert data'));
     const meta = em.metadata.get(entityName);
     const insertData = (data as EntityData<Entity>[]).map((row, idx) =>
-      em.withReferencedValues(meta, row, sources[idx], options.schema),
+      em.toInsertData(meta, row, sources[idx], options.schema),
     );
     const res = await em.withSessionContext(options.ctx ?? em.#transactionContext, ctx =>
       em.driver.nativeInsertMany<Entity>(entityName, insertData, { ...options, ctx }),
