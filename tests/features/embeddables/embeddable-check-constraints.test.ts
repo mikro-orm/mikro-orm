@@ -235,6 +235,27 @@ describe('check constraints on embeddables', () => {
     ]);
   });
 
+  test('of a nested embeddable do not leak to entities discovered later', async () => {
+    const Wrapper = defineEntity({
+      name: 'Wrapper',
+      embeddable: true,
+      properties: { inner: p.embedded(Dimensions) },
+    });
+    const createOwner = (name: string) =>
+      defineEntity({ name, properties: { id: p.integer().primary(), size: p.embedded(Wrapper) } });
+    const orm = await initORM(Wrapper, createOwner('Box'));
+    orm.discoverEntity(createOwner('Crate'));
+    const tables = orm.schema.getTargetSchema().getTables();
+    await orm.close();
+
+    for (const table of tables) {
+      expect(table.getChecks().map(check => `${check.name}: ${check.expression as string}`)).toEqual([
+        `${table.name}_size_inner_check: size_inner_width > size_inner_height`,
+        `${table.name}_size_inner_height_check: size_inner_height > 0`,
+      ]);
+    }
+  });
+
   test.each(['sti', 'tpt'] as const)('are created once with %s', async inheritance => {
     const Shape = defineEntity({
       name: 'Shape',

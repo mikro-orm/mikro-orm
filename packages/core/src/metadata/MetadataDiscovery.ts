@@ -1977,8 +1977,14 @@ export class MetadataDiscovery {
     // variants of a polymorphic embeddable share the columns, a check would apply to the other variants too
     const polymorphic = embeddable.root === embeddable && embeddable.discriminatorColumn;
 
-    // JSON embeddables have no columns of their own, and TPT children don't have the columns of their parent
-    if (polymorphic || object || embeddedProp.persist === false || meta.tptParent?.properties[rootProperty.name]) {
+    // embeddables have no table, JSON embeddables have no columns, and TPT children don't have the columns of their parent
+    if (
+      polymorphic ||
+      meta.embeddable ||
+      object ||
+      embeddedProp.persist === false ||
+      meta.tptParent?.properties[rootProperty.name]
+    ) {
       return;
     }
 
