@@ -2359,6 +2359,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     options ??= {};
     options = em.prepareOptions(options);
+    where = await em.processWhere(entityName, where, options as FindOptions<Entity>, 'read');
 
     const meta = em.metadata.get<Entity>(entityName);
     const res = await em.withSessionContext(options.ctx ?? em.#transactionContext, ctx =>
@@ -2369,6 +2370,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     return em.findOneOrFail<Entity, any>(entityName, pk as any, {
       schema: options.schema,
+      filters: false,
     });
   }
 

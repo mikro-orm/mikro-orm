@@ -12,7 +12,7 @@ Filters are applied inside the application, so a raw query or a forgotten `filte
 
 > Filter can be defined at the entity level, dynamically via EM (global filters) or in the ORM configuration.
 
-Filters are applied to those methods of `EntityManager`: `find()`, `findOne()`, `findAndCount()`, `findOneOrFail()`, `count()`, `nativeUpdate()` and `nativeDelete()`.
+Filters are applied to those methods of `EntityManager`: `find()`, `findOne()`, `findAndCount()`, `findOneOrFail()`, `count()`, `clone()`, `nativeUpdate()` and `nativeDelete()`.
 
 > The `cond` parameter can be a callback, possibly asynchronous.
 
