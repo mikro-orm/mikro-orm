@@ -53,8 +53,8 @@
     "pg-connection-string": "2.14.1",
     "pg-cursor": "2.22.1",
     "postgres-array": "3.0.4",
-    "postgres-date": "2.1.1",
-    "postgres-interval": "4.1.1"
+    "postgres-date": "2.1.2",
+    "postgres-interval": "4.2.0"
   },
   "devDependencies": {
     "@mikro-orm/core": "^7.2.16"
