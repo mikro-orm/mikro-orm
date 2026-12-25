@@ -44,7 +44,7 @@ export const BaseSchema = defineEntity({
 
 ```ts
 // lib/user.entity.ts
-import { defineEntity, p } from '@mikro-orm/sqlite';
+import { defineEntity, type EventArgs, p } from '@mikro-orm/sqlite';
 import { BaseEntity } from './base.entity';
 import { UserRepository } from './user.repository';
 
@@ -61,9 +61,14 @@ export class User extends BaseEntity {
     this.password = password;
   }
 
-  async hashPassword() {
-    const argon2 = await import('argon2');
-    this.password = await argon2.hash(this.password);
+  async hashPassword(args: EventArgs<User>) {
+    // hash only if the password was changed
+    const password = args.changeSet?.payload.password;
+
+    if (typeof password === 'string') {
+      const argon2 = await import('argon2');
+      this.password = await argon2.hash(password);
+    }
   }
 }
 

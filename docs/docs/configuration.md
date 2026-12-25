@@ -445,7 +445,7 @@ MikroORM.init({
 });
 
 // resolves to `em.find(User, {})`
-await em.find(User, { email: undefined, { profiles: { foo: undefined } } });
+await em.find(User, { email: undefined, profiles: { foo: undefined } });
 ```
 
 ## Serialization of new entities

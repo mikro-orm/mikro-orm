@@ -35,7 +35,8 @@ The connection is responsible for establishing the database link and providing a
 
 ```ts
 import { AbstractSqlConnection } from '@mikro-orm/sql';
-import type { Dialect, Dictionary } from 'kysely';
+import type { Dictionary } from '@mikro-orm/core';
+import type { Dialect } from 'kysely';
 
 export class MyConnection extends AbstractSqlConnection {
 

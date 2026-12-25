@@ -605,18 +605,19 @@ Using optimistic locking correctly, you **have** to add the version as an additi
 See the example code (frontend):
 
 ```ts
-const res = await fetch('api.example.com/book/123');
-const book = res.json();
+const res = await fetch('https://api.example.com/book/123');
+const book = await res.json();
 console.log(book.version); // prints the current version
 
 // user does some changes and calls the PUT handler
 const changes = { title: 'new title' };
-await fetch('api.example.com/book/123', {
+await fetch('https://api.example.com/book/123', {
   method: 'PUT',
-  body: {
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
     ...changes,
     version: book.version,
-  },
+  }),
 });
 ```
 
@@ -625,13 +626,13 @@ And the corresponding API endpoints:
 ```ts
 // GET /book/:id
 async findOne(req, res) {
-  const book = await this.em.findOne(Book, +req.query.id);
+  const book = await this.em.findOne(Book, +req.params.id);
   res.json(book);
 }
 
 // PUT /book/:id
 async update(req, res) {
-  const book = await this.em.findOne(Book, +req.query.id, { lockMode: LockMode.OPTIMISTIC, lockVersion: req.body.version });
+  const book = await this.em.findOne(Book, +req.params.id, { lockMode: LockMode.OPTIMISTIC, lockVersion: req.body.version });
   wrap(book).assign(req.body);
   await this.em.flush();
 
