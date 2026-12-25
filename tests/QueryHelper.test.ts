@@ -1,6 +1,26 @@
-import { MikroORM, Reference, QueryHelper } from '@mikro-orm/sqlite';
+import { defineEntity, MikroORM, p, QueryHelper, raw, Reference, ScalarReference } from '@mikro-orm/sqlite';
 import { ReflectMetadataProvider } from '@mikro-orm/decorators/legacy';
 import { Author2, Book2, FooBar2, FooBaz2, Test2, FooParam2 } from './entities-sql/index.js';
+
+const Details = defineEntity({
+  name: 'Details',
+  embeddable: true,
+  properties: {
+    jsonProp: p.json().fieldName('payload'),
+    title: p.string().nullable(),
+  },
+});
+
+const Document = defineEntity({
+  name: 'Document',
+  properties: {
+    id: p.integer().primary(),
+    data: p.json().fieldName('json_data'),
+    inline: p.embedded(Details),
+    details: p.embedded(Details).object(),
+    history: p.embedded(Details).array(),
+  },
+});
 
 describe('QueryHelper', () => {
   let orm: MikroORM;
@@ -9,7 +29,7 @@ describe('QueryHelper', () => {
     orm = new MikroORM({
       metadataProvider: ReflectMetadataProvider,
       dbName: ':memory:',
-      entities: [Author2, Book2, FooBar2, FooBaz2, Test2, FooParam2],
+      entities: [Author2, Book2, FooBar2, FooBaz2, Test2, FooParam2, Details, Document],
     });
   });
 
@@ -48,7 +68,63 @@ describe('QueryHelper', () => {
     bar.id = 3;
     const baz = new FooBaz2('baz');
     baz.id = 7;
-    expect(QueryHelper.processParams({ field: new FooParam2(bar, baz, 'val') })).toEqual({ field: [3, 7] });
+    const param = new FooParam2(bar, baz, 'val');
+    expect(QueryHelper.processParams({ field: param })).toEqual({ field: [3, 7] });
+    expect(QueryHelper.processObjectParams({ field: Reference.create(param) }, orm.getMetadata(Book2))).toEqual({
+      field: [3, 7],
+    });
+  });
+
+  test('write parameters preserve JSON values by property or column name', () => {
+    const meta = orm.getMetadata(Document);
+    const data = { nested: { key: undefined }, list: [{ a: 1, b: undefined }, undefined] };
+    const fragment = raw('json_object()');
+    const rows = [
+      { data: new ScalarReference(data) },
+      { json_data: [data, undefined] },
+      { data: undefined },
+      { data: new ScalarReference() },
+      { data: null },
+      { data: false },
+      { data: fragment },
+    ];
+    expect(QueryHelper.processObjectParams(rows, meta)).toStrictEqual([
+      { data },
+      { json_data: [data, undefined] },
+      { data: null },
+      { data: null },
+      { data: null },
+      { data: false },
+      { data: fragment },
+    ]);
+    expect(QueryHelper.processObjectParams({ data })).toStrictEqual({
+      data: { nested: { key: null }, list: [{ a: 1, b: null }, null] },
+    });
+  });
+
+  test('write parameters resolve JSON inside inline, object and array embeddables', () => {
+    const meta = orm.getMetadata(Document);
+    const jsonProp = { a: 1, b: undefined };
+    const row = {
+      inline: { jsonProp, title: undefined },
+      details: { payload: jsonProp },
+      history: [{ jsonProp }, { jsonProp: [jsonProp] }],
+    };
+    expect(QueryHelper.processObjectParams(row, meta)).toStrictEqual({ ...row, inline: { jsonProp, title: null } });
+    const flat = { inline_jsonProp: jsonProp, inline_payload: jsonProp };
+    expect(QueryHelper.processObjectParams(flat, meta)).toStrictEqual(flat);
+  });
+
+  test('JSON does not affect normalization of relations and other parameters', () => {
+    const meta = orm.getMetadata(Book2);
+    const author = new Author2('name', 'mail');
+    author.id = 123;
+    const data = { a: 1, b: undefined };
+    const row = { meta: data, author: Reference.create(author), title: undefined };
+    expect(QueryHelper.processObjectParams(row, meta)).toStrictEqual({ meta: data, author: 123, title: null });
+    expect(QueryHelper.processObjectParams({ $or: [{ title: undefined }] }, meta)).toStrictEqual({
+      $or: [{ title: null }],
+    });
   });
 
   test('test array conversion to $in query', async () => {

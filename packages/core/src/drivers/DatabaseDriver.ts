@@ -41,9 +41,10 @@ import { EntityManager } from '../EntityManager.js';
 import { CursorError, ValidationError } from '../errors.js';
 import { DriverException } from '../exceptions.js';
 import { helper } from '../entity/wrap.js';
-import { Reference } from '../entity/Reference.js';
+import { Reference, unref } from '../entity/Reference.js';
 import { PolymorphicRef } from '../entity/PolymorphicRef.js';
 import { JsonType } from '../types/JsonType.js';
+import type { TransformContext, Type } from '../types/Type.js';
 import { QueryHelper } from '../utils/QueryHelper.js';
 import { MikroORM } from '../MikroORM.js';
 
@@ -663,9 +664,7 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
 
   /** @internal Polymorphic embeddable variants can declare same-named properties with different field names. */
   protected variantProps(prop: EntityProperty, data?: Dictionary): Dictionary<EntityProperty> {
-    const meta = prop.targetMeta;
-    // eslint-disable-next-line eqeqeq
-    const variant = meta?.polymorphs?.find(m => m.discriminatorValue == data?.[meta.discriminatorColumn!]);
+    const variant = QueryHelper.getEmbeddableVariant(prop.targetMeta, data);
     const props = variant ? { ...prop.embeddedProps } : prop.embeddedProps;
 
     for (const p of variant ? Object.values(props) : []) {
@@ -675,6 +674,30 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
     }
 
     return props;
+  }
+
+  /** @internal Convert a write parameter before quoting it, including direct QueryBuilder and batch writes. */
+  protected convertWriteValue(
+    type: Type<any>,
+    value: any,
+    convertCustomTypes: boolean | undefined,
+    context: TransformContext,
+    inObject = false,
+  ): unknown {
+    if (type instanceof JsonType) {
+      value = unref(value);
+
+      if (inObject) {
+        return value;
+      }
+
+      // Without type conversion, arrays would be quoted as a list of SQL values.
+      if (!convertCustomTypes && Array.isArray(value)) {
+        return this.platform.convertJsonToDatabaseValue(value);
+      }
+    }
+
+    return convertCustomTypes && !isRaw(value) ? type.convertToDatabaseValue(value, this.platform, context) : value;
   }
 
   /** @internal */
@@ -796,17 +819,14 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
         return;
       }
 
-      if (
-        prop.customType &&
-        convertCustomTypes &&
-        !(prop.customType instanceof JsonType && object) &&
-        !isRaw(data[k])
-      ) {
-        data[k] = prop.customType.convertToDatabaseValue(data[k], this.platform, {
-          fromQuery: true,
-          key: k,
-          mode: 'query-data',
-        });
+      if (prop.customType) {
+        data[k] = this.convertWriteValue(
+          prop.customType,
+          data[k],
+          convertCustomTypes,
+          { fromQuery: true, key: k, mode: 'query-data' },
+          object,
+        );
       }
 
       if (prop.hasConvertToDatabaseValueSQL && !prop.object && !isRaw(data[k])) {

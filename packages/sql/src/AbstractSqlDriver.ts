@@ -1289,6 +1289,27 @@ export abstract class AbstractSqlDriver<
     );
   }
 
+  /** Multi-inserts build their column list from the flattened property names used by the unit of work. */
+  private flattenInlineEmbeddables<T extends object>(
+    row: EntityDictionary<T>,
+    properties: Dictionary<EntityProperty>,
+  ): EntityDictionary<T> {
+    const ret: Dictionary = {};
+
+    for (const key of Object.keys(row)) {
+      const prop = properties[key];
+      const value = row[key];
+
+      if (prop?.kind === ReferenceKind.EMBEDDED && !prop.object) {
+        Object.assign(ret, this.flattenInlineEmbeddables(value ?? {}, this.variantProps(prop, value)));
+      } else {
+        ret[prop?.name ?? key] = value;
+      }
+    }
+
+    return ret as EntityDictionary<T>;
+  }
+
   async nativeInsertMany<T extends object>(
     entityName: EntityName<T>,
     data: EntityDictionary<T>[],
@@ -1299,6 +1320,11 @@ export abstract class AbstractSqlDriver<
     options.convertCustomTypes ??= true;
     const entityMeta = this.metadata.get(entityName);
     const meta = entityMeta.inheritanceType === 'tpt' ? entityMeta : entityMeta.root;
+
+    if (meta.props.some(prop => prop.kind === ReferenceKind.EMBEDDED && !prop.object)) {
+      data = data.map(row => this.flattenInlineEmbeddables(row, meta.properties));
+    }
+
     const collections = options.processCollections ? data.map(d => this.extractManyToMany(meta, d)) : [];
     const pks = this.getPrimaryKeyFields(meta);
     const set = new Set<EntityKey<T>>();
@@ -1345,16 +1371,9 @@ export abstract class AbstractSqlDriver<
       let value = rowValue ?? prop.default;
 
       if (prop.kind === ReferenceKind.EMBEDDED && prop.object) {
-        if (prop.array && value) {
-          value = this.platform.cloneEmbeddable(value);
-
-          for (let i = 0; i < (value as Dictionary[]).length; i++) {
-            const item = (value as Dictionary[])[i];
-            value[i] = this.mapDataToFieldNames(item, false, this.variantProps(prop, item), options.convertCustomTypes);
-          }
-        } else {
-          value = this.mapDataToFieldNames(value, false, this.variantProps(prop, value), options.convertCustomTypes);
-        }
+        const mapItem = (item: Dictionary) =>
+          this.mapDataToFieldNames(item, false, this.variantProps(prop, item), options.convertCustomTypes, true);
+        value = prop.array && value ? value.map(mapItem) : mapItem(value);
       }
 
       if (typeof value === 'undefined' && this.platform.usesDefaultKeyword()) {
@@ -1362,11 +1381,11 @@ export abstract class AbstractSqlDriver<
         return;
       }
 
-      if (options.convertCustomTypes && prop.customType) {
-        params.push(
-          prop.customType.convertToDatabaseValue(value, this.platform, { key: prop.name, mode: 'query-data' }),
-        );
-        return;
+      if (prop.customType) {
+        value = this.convertWriteValue(prop.customType, value, options.convertCustomTypes, {
+          key: prop.name,
+          mode: 'query-data',
+        });
       }
 
       params.push(value);
