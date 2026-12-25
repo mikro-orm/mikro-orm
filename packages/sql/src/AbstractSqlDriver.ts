@@ -1820,10 +1820,11 @@ export abstract class AbstractSqlDriver<
 
     const pks = Utils.flatten(pkProps.map(pk => meta.properties[pk].fieldNames));
 
-    const useTupleIn = pks.length <= 1 || this.platform.allowsComparingTuples();
-    const condTemplate = useTupleIn
-      ? `(${pks.map(() => '?').join(', ')})`
-      : `(${pks.map(pk => `${this.platform.quoteIdentifier(pk)} = ?`).join(' and ')})`;
+    // a tuple with `null` never matches, so empty concurrency check columns need to use `is null`
+    const useTupleIn =
+      pks.length <= 1 ||
+      (this.platform.allowsComparingTuples() &&
+        !where.some(cond => pkProps.some(pk => cond[pk as keyof FilterQuery<T>] == null)));
 
     const conds = where.flatMap(cond => {
       // with multiple PK columns the condition is looked up by property name, so it needs to stay an object
@@ -1837,12 +1838,20 @@ export abstract class AbstractSqlDriver<
         const versions: unknown[] = version?.$in ?? [version];
 
         return versions.map(v => {
-          pkProps.forEach(pk => {
+          const parts = pkProps.flatMap(pk => {
             const value = pk === meta.versionProperty ? v : cond[pk as keyof FilterQuery<T>];
+            const columns = meta.properties[pk].fieldNames.map(field => this.platform.quoteIdentifier(field));
+
+            if (value == null) {
+              return columns.map(column => `${column} is null`);
+            }
+
             params.push(...(Array.isArray(value) ? Utils.flatten(value as any) : [value]));
+
+            return columns.map(column => (useTupleIn ? '?' : `${column} = ?`));
           });
 
-          return condTemplate;
+          return `(${parts.join(useTupleIn ? ', ' : ' and ')})`;
         });
       }
 
