@@ -1480,7 +1480,7 @@ __metadata:
     "@types/uuid": "npm:11.0.0"
     "@types/yargs": "npm:17.0.35"
     "@vitest/coverage-v8": "npm:5.1.2"
-    bson: "npm:7.4.0"
+    bson: "npm:8.0.0"
     conditional-type-checks: "npm:1.0.6"
     dataloader: "npm:2.2.3"
     husky: "npm:9.1.7"
@@ -3934,7 +3934,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"bson@npm:7.4.0, bson@npm:^7.3.4":
+"bson@npm:8.0.0":
+  version: 8.0.0
+  resolution: "bson@npm:8.0.0"
+  checksum: 10/186b2942c6889d14dd994b803b135126db05489f23365c3365fe1cacc97757afa81e8e88340d780f451ea65ae7650da2c1980660f8bf23bb078f0e44b85b8de8
+  languageName: node
+  linkType: hard
+
+"bson@npm:^7.3.4":
   version: 7.4.0
   resolution: "bson@npm:7.4.0"
   checksum: 10/540f68479cb835e9fc4aaf2270c0a95a3869446b92294e02834f94092d78d5767201e1676015a6cc5d9fc0a5429ecc0ca79ff8422a2b47539a842c84453fe31c
