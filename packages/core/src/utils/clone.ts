@@ -178,3 +178,38 @@ export function clone<T>(parent: T, respectCustomCloneMethod = true): T {
 
   return _clone(parent);
 }
+
+/**
+ * Faster `clone()` for parsed JSON and similar data. Anything but plain objects and arrays is left to `clone()`.
+ * @internal
+ */
+export function cloneData<T>(data: T, clones = new Map<unknown, unknown>()): T {
+  if (data === null || typeof data !== 'object') {
+    return data;
+  }
+
+  if (clones.has(data)) {
+    return clones.get(data) as T;
+  }
+
+  const isArray = Array.isArray(data);
+
+  if (!isArray && Object.getPrototypeOf(data) !== Object.prototype) {
+    const instance = clone(data);
+    clones.set(data, instance);
+
+    return instance;
+  }
+
+  const copy: any = isArray ? [] : {};
+  clones.set(data, copy);
+
+  for (const key of Object.keys(data)) {
+    // assigning an own `__proto__` key would replace the prototype, `clone()` skips it too
+    if (key !== '__proto__') {
+      copy[key] = cloneData((data as any)[key], clones);
+    }
+  }
+
+  return copy;
+}

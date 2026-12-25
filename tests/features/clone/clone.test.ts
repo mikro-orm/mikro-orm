@@ -26,6 +26,7 @@ import { ObjectId } from 'bson';
 import { SqlEntityManager } from '@mikro-orm/sql';
 import { mockLogger } from '../../helpers.js';
 import { PLATFORMS } from '../../bootstrap.js';
+import { cloneData } from '../../../packages/core/src/utils/clone.js';
 
 // --- Test entities ---
 
@@ -834,6 +835,46 @@ describe('clone unit tests', () => {
     expect(Object.getPrototypeOf(target.nested)).toBe(Object.prototype);
     expect(target.nested.polluted).toBeUndefined();
     expect(({} as Dictionary).polluted).toBeUndefined();
+  });
+
+  test('cloneData copies nested data', () => {
+    class Point {
+      constructor(readonly x: number) {}
+    }
+
+    const data = { a: [1, null, { b: 'c' }], date: new Date(0), point: new Point(1), nil: null, undef: undefined };
+    const copy = cloneData(data);
+
+    expect(copy).toStrictEqual(data);
+    expect(copy.a).not.toBe(data.a);
+    expect(copy.a[2]).not.toBe(data.a[2]);
+    expect(copy.date).not.toBe(data.date);
+    expect(copy.point).not.toBe(data.point);
+  });
+
+  test('cloneData keeps circular and shared references', () => {
+    const shared = { a: 1 };
+    const date = new Date(0);
+    const data: Dictionary = { shared, list: [shared], dates: [date, date] };
+    data.self = data;
+    data.list.push(data.list);
+    const copy = cloneData(data);
+
+    expect(copy).not.toBe(data);
+    expect(copy.self).toBe(copy);
+    expect(copy.list[1]).toBe(copy.list);
+    expect(copy.shared).not.toBe(shared);
+    expect(copy.list[0]).toBe(copy.shared);
+    expect(copy.dates[0]).not.toBe(date);
+    expect(copy.dates[1]).toBe(copy.dates[0]);
+  });
+
+  test('cloneData does not let an own `__proto__` key replace the prototype', () => {
+    const copy = cloneData(JSON.parse('{"a":1,"__proto__":{"polluted":true}}'));
+
+    expect(Object.getPrototypeOf(copy)).toBe(Object.prototype);
+    expect(copy.polluted).toBeUndefined();
+    expect(copy).toEqual({ a: 1 });
   });
 
   test('DatabaseDriver.nativeClone throws by default', async () => {
