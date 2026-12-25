@@ -327,7 +327,7 @@ export class EntityFactory {
     }
 
     // merge unchanged properties automatically
-    data = QueryHelper.processParams(data);
+    data = QueryHelper.processParams(data, meta);
     const existsData = this.#comparator.prepareEntity(entity);
     const originalEntityData = helper(entity).__originalEntityData ?? ({} as EntityData<T>);
     const diff = this.#comparator.diffEntities(meta.class, originalEntityData, existsData);

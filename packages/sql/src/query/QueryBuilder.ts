@@ -3977,7 +3977,7 @@ export class QueryBuilder<
     }
 
     if (this.#state.data) {
-      this.#state.data = QueryHelper.processObjectParams(this.#state.data);
+      this.#state.data = QueryHelper.processObjectParams(this.#state.data, meta);
     }
 
     this.#state.cond = QueryHelper.processObjectParams(this.#state.cond);

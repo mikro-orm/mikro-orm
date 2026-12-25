@@ -1,4 +1,4 @@
-import { Reference } from '../entity/Reference.js';
+import { Reference, unref } from '../entity/Reference.js';
 import { DANGEROUS_PROPERTY_NAMES, Utils } from './Utils.js';
 import type {
   Dictionary,
@@ -60,7 +60,7 @@ export class QueryHelper {
     return undefined;
   }
 
-  static processParams(params: unknown): any {
+  static processParams(params: unknown, meta?: EntityMetadata, inObject = false): any {
     if (Reference.isReference(params)) {
       params = params.unwrap();
     }
@@ -78,11 +78,11 @@ export class QueryHelper {
     }
 
     if (Array.isArray(params)) {
-      return (params as unknown[]).map(item => QueryHelper.processParams(item));
+      return (params as unknown[]).map(item => QueryHelper.processParams(item, meta, inObject));
     }
 
     if (Utils.isPlainObject(params)) {
-      return QueryHelper.processObjectParams(params);
+      return QueryHelper.processObjectParams(params, meta, inObject);
     }
 
     return params;
@@ -153,10 +153,50 @@ export class QueryHelper {
     return data;
   }
 
-  static processObjectParams<T extends Dictionary>(params: T = {} as T): T {
+  /** A polymorphic embeddable can have same-named properties of different kinds. */
+  static getEmbeddableVariant(meta?: EntityMetadata, data?: Dictionary): EntityMetadata | undefined {
+    if (!meta?.polymorphs || !meta.discriminatorColumn || !data) {
+      return;
+    }
+
+    const key = meta.discriminatorColumn;
+    const discriminator = data[key] ?? data[meta.properties[key]?.fieldNames?.[0]];
+
+    // eslint-disable-next-line eqeqeq
+    return meta.polymorphs.find(m => m.discriminatorValue == discriminator);
+  }
+
+  /** Pass metadata for write data only. Conditions still normalize undefined recursively. */
+  static processObjectParams<T extends Dictionary>(params: T = {} as T, meta?: EntityMetadata, inObject = false): T {
+    if (meta && Array.isArray(params)) {
+      return QueryHelper.processParams(params, meta, inObject);
+    }
+
+    meta = QueryHelper.getEmbeddableVariant(meta, params) ?? meta;
     const ret = (Array.isArray(params) ? [...params] : { ...params }) as T;
     Utils.getObjectQueryKeys(params).forEach(k => {
-      ret[k as keyof T] = QueryHelper.processParams(params[k as keyof T]);
+      const key = k as keyof T;
+      const value = params[key];
+
+      // Optional fields inside an object embeddable are omitted by JSON serialization.
+      if (inObject && value === undefined) {
+        return;
+      }
+
+      // QueryBuilder has already mapped the property names to column names.
+      const prop =
+        meta && value != null && typeof value === 'object'
+          ? (meta.properties[k as string] ?? meta.props.find(p => p.fieldNames?.[0] === k))
+          : undefined;
+
+      if (prop?.kind === ReferenceKind.EMBEDDED) {
+        ret[key] = QueryHelper.processParams(value, prop.targetMeta, inObject || prop.object);
+      } else if (prop?.customType instanceof JsonType) {
+        // Only normalize the column itself, leave nested values to the JSON serializer.
+        ret[key] = (unref(value) ?? null) as T[keyof T];
+      } else {
+        ret[key] = QueryHelper.processParams(value);
+      }
     });
 
     return ret;
