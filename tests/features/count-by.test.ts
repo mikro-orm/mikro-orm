@@ -73,6 +73,33 @@ class Book {
 }
 
 @Entity()
+class TenantAuthor {
+  @PrimaryKey()
+  tenant!: number;
+
+  @PrimaryKey()
+  id!: number;
+
+  @Property()
+  name!: string;
+
+  @OneToMany(() => TenantBook, book => book.author)
+  books = new Collection<TenantBook>(this);
+}
+
+@Entity()
+class TenantBook {
+  @PrimaryKey()
+  id!: number;
+
+  @Property()
+  title!: string;
+
+  @ManyToOne(() => TenantAuthor)
+  author!: TenantAuthor;
+}
+
+@Entity()
 class Publisher {
   @PrimaryKey()
   id!: number;
@@ -97,7 +124,7 @@ beforeAll(async () => {
   orm = await MikroORM.init({
     metadataProvider: ReflectMetadataProvider,
     dbName: ':memory:',
-    entities: [Author, Book, Publisher],
+    entities: [Author, Book, Publisher, TenantAuthor, TenantBook],
   });
   await orm.schema.create();
 
@@ -129,6 +156,16 @@ beforeAll(async () => {
   books[5].publisher = ref(publishers[1]);
   em.persist(books);
 
+  const tenantAuthors = [
+    em.create(TenantAuthor, { tenant: 1, id: 1, name: 't1' }),
+    em.create(TenantAuthor, { tenant: 1, id: 2, name: 't2' }),
+    em.create(TenantAuthor, { tenant: 2, id: 3, name: 't3' }),
+  ];
+  em.create(TenantBook, { id: 1, title: 'tb1', author: tenantAuthors[0] });
+  em.create(TenantBook, { id: 2, title: 'tb2', author: tenantAuthors[0] });
+  em.create(TenantBook, { id: 3, title: 'tb3', author: tenantAuthors[1] });
+  em.create(TenantBook, { id: 4, title: 'tb4', author: tenantAuthors[2] });
+
   await em.flush();
 });
 
@@ -148,6 +185,12 @@ test('em.countBy (composite groupBy with ~~~ separator)', async () => {
   expect(counts['1~~~2']).toBe(1);
   expect(counts['2~~~2']).toBe(1);
   expect(counts['3~~~2']).toBe(3);
+});
+
+test('em.countBy (composite FK relation groupBy)', async () => {
+  const em = orm.em.fork();
+  const counts = await em.countBy(TenantBook, 'author');
+  expect(counts).toEqual({ '1~~~1': 2, '1~~~2': 1, '2~~~3': 1 });
 });
 
 test('em.countBy with where filter', async () => {

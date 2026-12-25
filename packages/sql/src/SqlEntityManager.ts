@@ -225,9 +225,10 @@ export class SqlEntityManager<Driver extends AbstractSqlDriver = AbstractSqlDriv
     const results: Dictionary<number> = {};
 
     for (const row of rows) {
-      const keyParts = fields.map(f => {
-        const col = meta.properties[f as EntityKey<Entity>]?.fieldNames?.[0] ?? f;
-        return String(row[col]);
+      const keyParts = fields.flatMap(f => {
+        const prop = meta.properties[f as EntityKey<Entity>];
+        const cols = prop?.fieldNames?.length ? prop.fieldNames : [f];
+        return cols.map(col => String(row[col]));
       });
       const key = keyParts.join(Utils.PK_SEPARATOR);
       results[key] = +row.cnt;
