@@ -682,11 +682,15 @@ export class UnitOfWork {
     try {
       this.#working = true;
       await insideFlush.run(true, () => this.doCommit());
-
-      while (this.#flushQueue.length) {
-        await this.#flushQueue.shift()!();
-      }
     } finally {
+      while (this.#flushQueue.length) {
+        try {
+          await this.#flushQueue.shift()!();
+        } catch {
+          // the queued flush already rejected for its own caller
+        }
+      }
+
       this.postCommitCleanup();
       this.#working = false;
     }
