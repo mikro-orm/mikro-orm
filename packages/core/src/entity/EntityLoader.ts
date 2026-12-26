@@ -698,6 +698,9 @@ export class EntityLoader {
 
     const orderBy = QueryHelper.mergeOrderBy(options.orderBy, prop.orderBy);
 
+    // for inverse sides the children are the owners, which are always visited at this point
+    const inverse = !!ownerProp || (prop.kind === ReferenceKind.ONE_TO_ONE && !prop.owner);
+
     const findOptions: Dictionary = {
       filters,
       convertCustomTypes,
@@ -717,7 +720,7 @@ export class EntityLoader {
       signal: options.signal,
       inflightQueryAbortStrategy: options.inflightQueryAbortStrategy,
       // @ts-ignore not a public option, will be propagated to the populate call
-      refresh: refresh && !children.every(item => options.visited.has(item)),
+      refresh: refresh && (inverse || !children.every(item => options.visited.has(item))),
       // @ts-ignore not a public option, will be propagated to the populate call
       visited: options.visited,
     };
