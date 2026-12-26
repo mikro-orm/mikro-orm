@@ -51,7 +51,7 @@
     "@electric-sql/pglite": "0.6.4",
     "@mikro-orm/sql": "7.2.16",
     "kysely": "0.29.10",
-    "postgres-array": "3.0.4",
+    "postgres-array": "4.0.1",
     "postgres-date": "2.1.2",
     "postgres-interval": "4.2.0"
   },
