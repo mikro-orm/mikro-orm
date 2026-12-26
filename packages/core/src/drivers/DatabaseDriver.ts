@@ -524,8 +524,9 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
       nullable = false,
     ): Dictionary => {
       const propMeta = properties[prop];
-      // nullable relations and embeddables null out their joined columns, and a formula can yield null unannounced
-      nullable ||= !!propMeta?.nullable || !!propMeta?.formula;
+      // nullable relations and embeddables null out their joined columns, and a formula can yield null unannounced;
+      // keys inside a JSON property have no metadata and may be missing or null
+      nullable ||= !!propMeta?.nullable || !!propMeta?.formula || (insideJson && !propMeta);
 
       if (Utils.isPlainObject(direction)) {
         if (offset === undefined) {
@@ -576,9 +577,10 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
 
         const value = keys.length > 0 ? lex(0) : {};
 
-        // embeddables do not accept group operators, so those are lifted above the property
+        // embeddables and JSON properties do not accept group operators, so those are lifted above the property
         const nest = (cond: Dictionary): Dictionary => {
-          const op = propMeta?.kind === ReferenceKind.EMBEDDED && ['$and', '$or'].find(key => key in cond);
+          const op =
+            (propMeta?.kind === ReferenceKind.EMBEDDED || insideJson) && ['$and', '$or'].find(key => key in cond);
           return op ? { [op]: cond[op].map(nest) } : { [prop]: cond };
         };
 
