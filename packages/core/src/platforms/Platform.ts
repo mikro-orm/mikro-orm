@@ -594,7 +594,9 @@ export abstract class Platform {
     }
 
     if (Utils.isPlainObject(value) && Object.keys(value).every(k => Utils.isOperator(k))) {
-      return this.getJsonValueType(Object.values(value)[0]);
+      // neither `null` nor the flag of `$exists` tells the type of the property
+      const op = Object.keys(value).find(op => op !== '$exists' && value[op] !== null);
+      return this.getJsonValueType(op ? value[op] : null);
     }
 
     return typeof value;
