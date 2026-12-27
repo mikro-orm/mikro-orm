@@ -1,12 +1,4 @@
-import {
-  type Dictionary,
-  EnumType,
-  JsonType,
-  StringType,
-  TextType,
-  type Transaction,
-  type Type,
-} from '@mikro-orm/core';
+import { type Dictionary, EnumType, StringType, TextType, type Transaction, type Type } from '@mikro-orm/core';
 import type {
   CheckDef,
   Column,
@@ -36,6 +28,9 @@ export class MySqlSchemaHelper extends SchemaHelper {
   // an inner `then <col> end` — the trailing `$` anchor forces the regex engine to extend
   // the capture to the outermost case-end boundary.
   private static readonly PARTIAL_INDEX_RE = /^\s*\(\s*case\s+when\s+(.+)\s+then\s+`([^`]+)`\s+end\s*\)\s*$/is;
+
+  /** String literal, captured so `split` keeps it, with the charset introducer MySQL prints before it. */
+  private static readonly LITERAL_RE = /(?:\b_\w+)?('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")/s;
 
   override getSchemaBeginning(charset: string, disableForeignKeys?: boolean): string {
     if (disableForeignKeys) {
@@ -363,6 +358,8 @@ export class MySqlSchemaHelper extends SchemaHelper {
 
     for (const col of allColumns) {
       const mappedType = this.platform.getMappedType(col.column_type);
+      // `uuid()` can be a call as well as a string, only the flag in `extra` tells them apart
+      const isExpression = /default_generated/i.test(col.extra);
       const defaultValue = str(
         this.normalizeDefaultValue(
           mappedType.compareAsType() === 'boolean' && ['0', '1'].includes(col.column_default)
@@ -384,7 +381,7 @@ export class MySqlSchemaHelper extends SchemaHelper {
         mappedType,
         unsigned: col.column_type.endsWith(' unsigned'),
         length: col.length,
-        default: this.wrap(defaultValue, mappedType),
+        default: isExpression ? this.wrapExpressionDefault(defaultValue!) : this.wrap(defaultValue, mappedType),
         nullable: col.is_nullable === 'YES',
         primary: col.column_key === 'PRI',
         unique: col.column_key === 'UNI',
@@ -797,19 +794,51 @@ export class MySqlSchemaHelper extends SchemaHelper {
   }
 
   protected wrap(val: string | null | undefined, type: Type<unknown>): string | null | undefined {
-    if (typeof val !== 'string' || val.length === 0) {
+    if (typeof val !== 'string') {
       return val;
     }
 
-    // text/blob literal defaults come back escaped twice with a charset introducer, e.g. `_utf8mb4\'it\\\'s\'` (JSON is parsed by the comparator)
-    const expression = type instanceof JsonType ? null : /^_\w+\\'(.*)\\'$/s.exec(val);
+    // literals come back without quotes, and all but numbers, bit and hex values need them, e.g. dates or `set` items
+    const stringType = type instanceof StringType || type instanceof TextType || type instanceof EnumType;
+    const bare = /^(-?[\d.]+(e[-+]?\d+)?|b'[01]+'|0x[\da-f]*|true|false|current_timestamp.*)$/i;
+    return stringType || !bare.test(val) ? this.platform.quoteDefaultValue(val) : val;
+  }
 
-    if (expression) {
-      return this.platform.quoteDefaultValue(this.unescapeDefault(expression[1].replace(/\\(.)/gs, '$1')));
+  /** Turns an introspected expression default into a form usable in DDL. */
+  private wrapExpressionDefault(val: string): string {
+    // string literals in it come back escaped twice and with a charset introducer, e.g. `_utf8mb4\'it\\\'s\'`
+    const expression = val.replace(/\\(.)/gs, '$1');
+    const literal = /^_\w+'((?:[^'\\]|\\.)*)'$/s.exec(expression);
+
+    if (literal) {
+      return this.platform.quoteDefaultValue(this.unescapeDefault(literal[1]));
     }
 
-    const stringType = type instanceof StringType || type instanceof TextType || type instanceof EnumType;
-    return stringType ? this.platform.quoteDefaultValue(val) : val;
+    return /^(\(|current_timestamp)/i.test(expression) ? expression : `(${expression})`;
+  }
+
+  /**
+   * MySQL prints `concat('a', uuid())` back as `concat(_utf8mb4'a',uuid())` and `current_date + 1` as `(curdate() + 1)`.
+   * String literals have to match exactly, their introducers, parentheses, case and whitespace are ignored.
+   */
+  override isSameDefaultExpression(from: string, to: string, type?: Type<unknown>): boolean {
+    const normalize = (expr: string) => {
+      const parts = expr.split(MySqlSchemaHelper.LITERAL_RE).map((part, idx) =>
+        idx % 2
+          ? this.platform.quoteDefaultValue(this.unescapeDefault(part.slice(1, -1)))
+          : part
+              .toLowerCase()
+              // a space is left behind, so `f(x)` cannot turn into `fx`
+              .replace(/[`()\s]+/g, ' ')
+              .replace(/ ?([^\w\s]+) ?/g, '$1')
+              .replace(/\bcurrent_(date|time)\b/g, 'cur$1')
+              .replace(/\bcurrent_timestamp\b/g, 'now'),
+      );
+
+      return this.normalizeExpression(parts.join('')).trim();
+    };
+
+    return this.isSameDateTimeLiteral(from, to, type) || normalize(from) === normalize(to);
   }
 
   override normalizeExpression(expr: string): string {

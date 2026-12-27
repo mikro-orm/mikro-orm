@@ -7,6 +7,7 @@ import {
   EnumType,
   FloatType,
   type IndexColumnOptions,
+  IntervalType,
   type Transaction,
   Type,
   Utils,
@@ -1852,11 +1853,15 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
 
   /**
    * PostgreSQL prints `upper('x')` back as `upper('x'::text)` and `'a' || 'b'` as `('a'::text || 'b'::text)`.
-   * String literals have to match exactly, casts on them, parentheses, case and whitespace are ignored.
+   * String literals have to match exactly, casts on them and on numbers, parentheses, case and whitespace are ignored.
    */
-  override isSameDefaultExpression(from: string, to: string): boolean {
+  override isSameDefaultExpression(from: string, to: string, type?: Type<unknown>): boolean {
+    if (this.isSameDateTimeLiteral(from, to, type)) {
+      return true;
+    }
+
     const normalize = (expr: string) =>
-      this.normalizeExpression(expr)
+      this.normalizeExpression(type instanceof IntervalType ? `${expr}::interval` : expr)
         .split(LITERAL_WITH_CAST_RE)
         // a space is left behind, so `f(x)` cannot turn into `fx`
         .map((part, idx) =>
@@ -1865,7 +1870,8 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
             : part
                 .toLowerCase()
                 .replace(/[()\s]+/g, ' ')
-                .replace(/ ?(,|::) ?/g, '$1'),
+                .replace(/ ?(,|::) ?/g, '$1')
+                .replace(/(\b\d+(?:\.\d+)?)::(?:double precision|numeric|bigint|smallint|real)\b/g, '$1'),
         )
         .join('')
         .trim();
@@ -1881,8 +1887,9 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
     const match = /^'(.*)'::(.*)$/s.exec(defaultValue);
 
     if (match) {
-      if (match[2] === 'integer') {
-        return +match[1];
+      // negative numbers and those out of the integer range are printed as a string with a cast, e.g. `'-0.1'::numeric`
+      if (/^(integer|bigint|numeric)$/.test(match[2]) && Number.isFinite(+match[1])) {
+        return match[1];
       }
 
       return `'${match[1]}'`;

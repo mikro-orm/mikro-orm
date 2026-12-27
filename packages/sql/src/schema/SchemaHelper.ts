@@ -1,9 +1,13 @@
 import {
   type Connection,
+  DateTimeType,
+  DateType,
   type Dictionary,
   isRaw,
   type Options,
+  TimeType,
   type Transaction,
+  type Type,
   type RawQueryFragment,
   Utils,
 } from '@mikro-orm/core';
@@ -54,6 +58,26 @@ export function normalizeViewDefinition(definition: string): string {
     .filter(line => line.trim() !== '')
     .join('\n')
     .trim();
+}
+
+/** Quoted date, time or both, with optional fraction and time zone offset. */
+const DATE_TIME_LITERAL_RE =
+  /^'(?=\d)(\d{4}-\d\d-\d\d(?=[ T]|'))?[ T]?(\d{2,3}:\d\d(?::\d\d)?)?(?:\.(\d+))?(z|[-+]\d\d(?::?\d\d){0,2})?'$/i;
+
+function parseDateTimeLiteral(literal: string): { value: string; fraction: string; offset?: string } | null {
+  const match = DATE_TIME_LITERAL_RE.exec(literal);
+
+  if (!match) {
+    return null;
+  }
+
+  const [, date = '1970-01-01', time = '00:00', fraction = '', offset] = match;
+
+  return {
+    value: `${date}T${time.padEnd(8, ':00')}`,
+    fraction: fraction.replace(/0+$/, ''),
+    offset: offset?.replace(/^(...):?(\d\d)?$/, (_, hours, minutes = '00') => `${hours}:${minutes}`),
+  };
 }
 
 /** Base class for database-specific schema helpers. Provides SQL generation for DDL operations. */
@@ -948,8 +972,29 @@ export abstract class SchemaHelper {
   }
 
   /** Whether two default expressions that differ as strings are the same expression printed back by the database. */
-  isSameDefaultExpression(from: string, to: string): boolean {
+  isSameDefaultExpression(from: string, to: string, type?: Type<unknown>): boolean {
     return false;
+  }
+
+  /**
+   * Whether two literals are the same date or time, e.g. `'2024-01-01T10:00'` and `'2024-01-01 10:00:00.000'`.
+   * One without an offset is read in the session time zone, which PostgreSQL also prints the introspected default in.
+   */
+  protected isSameDateTimeLiteral(from: string, to: string, type?: Type<unknown>): boolean {
+    if (![DateType, TimeType, DateTimeType].some(t => type instanceof t)) {
+      return false;
+    }
+
+    const a = parseDateTimeLiteral(from);
+    const b = parseDateTimeLiteral(to);
+
+    if (!a || !b || a.fraction !== b.fraction) {
+      return false;
+    }
+
+    return a.offset && b.offset
+      ? Date.parse(a.value + a.offset) === Date.parse(b.value + b.offset)
+      : a.value === b.value;
   }
 
   /** Decodes the content of an introspected string literal, the inverse of `Platform.quoteDefaultValue()`. */

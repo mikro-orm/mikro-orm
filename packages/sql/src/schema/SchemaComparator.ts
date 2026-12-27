@@ -5,11 +5,18 @@ import {
   DateTimeType,
   DecimalType,
   type Dictionary,
+  DoubleType,
   type EntityProperty,
+  FloatType,
   inspect,
+  IntegerType,
   JsonType,
   type Logger,
   parseJsonSafe,
+  SmallIntType,
+  StringType,
+  TextType,
+  TinyIntType,
   Utils,
 } from '@mikro-orm/core';
 import type {
@@ -1471,7 +1478,7 @@ export class SchemaComparator {
     return parseJsonSafe(val);
   }
 
-  private parseDecimalDefault(defaultValue: string | number): number | null {
+  private parseNumericDefault(defaultValue: string | number): number | null {
     const value = +('' + defaultValue).replace(/^'(.+)'$/, '$1');
 
     return Number.isFinite(value) ? value : null;
@@ -1507,7 +1514,9 @@ export class SchemaComparator {
       const defaultValueFrom = this.parseJsonDefault(from.default);
       const defaultValueTo = this.parseJsonDefault(to.default);
 
-      return Utils.equals(defaultValueFrom, defaultValueTo);
+      return (
+        Utils.equals(defaultValueFrom, defaultValueTo) || this.#helper.isSameDefaultExpression(from.default, to.default)
+      );
     }
 
     if (to.mappedType instanceof DateTimeType && from.default && to.default) {
@@ -1515,20 +1524,33 @@ export class SchemaComparator {
       const defaultValueFrom = from.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
       const defaultValueTo = to.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
 
-      return defaultValueFrom === defaultValueTo || this.#helper.isSameDefaultExpression(from.default, to.default);
+      return (
+        defaultValueFrom === defaultValueTo ||
+        this.#helper.isSameDefaultExpression(from.default, to.default, to.mappedType)
+      );
     }
 
     // mysql pads decimal defaults to scale (`0` → `0.00`) and postgres reports them unquoted
     // while metadata keeps them quoted; compare numerically so neither churns a no-op migration
     if (to.mappedType instanceof DecimalType) {
-      const defaultValueFrom = this.parseDecimalDefault(from.default);
-      const defaultValueTo = this.parseDecimalDefault(to.default);
+      const defaultValueFrom = this.parseNumericDefault(from.default);
+      const defaultValueTo = this.parseNumericDefault(to.default);
 
       if (defaultValueFrom != null && defaultValueTo != null) {
         return (
           this.#platform.formatDecimal(defaultValueFrom, to.scale) ===
           this.#platform.formatDecimal(defaultValueTo, to.scale)
         );
+      }
+    }
+
+    // `1e+21` is reported as `1e21` by mysql and with all the digits by postgres, `1.50` as `1.5`
+    if ([IntegerType, SmallIntType, TinyIntType, FloatType, DoubleType].some(t => to.mappedType instanceof t)) {
+      const defaultValueFrom = this.parseNumericDefault(from.default);
+      const defaultValueTo = this.parseNumericDefault(to.default);
+
+      if (defaultValueFrom != null && defaultValueTo != null) {
+        return defaultValueFrom === defaultValueTo;
       }
     }
 
@@ -1545,10 +1567,16 @@ export class SchemaComparator {
     if (from.default && to.default) {
       const defaultValueFrom = from.default.toString();
       const defaultValueTo = to.default.toString();
+      // functions and keywords can be printed back in a different case, but in a string it makes a different default
+      const isString = to.mappedType instanceof StringType || to.mappedType instanceof TextType;
+      const normalize = (val: string) =>
+        isString
+          ? val.replace(/('[^']*')|[^']+/g, (part, literal?: string) => literal ?? part.toLowerCase())
+          : val.toLowerCase();
 
       return (
-        defaultValueFrom.toLowerCase() === defaultValueTo.toLowerCase() ||
-        this.#helper.isSameDefaultExpression(defaultValueFrom, defaultValueTo)
+        normalize(defaultValueFrom) === normalize(defaultValueTo) ||
+        this.#helper.isSameDefaultExpression(defaultValueFrom, defaultValueTo, to.mappedType)
       );
     }
 

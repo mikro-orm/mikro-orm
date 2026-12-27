@@ -1,0 +1,39 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`expression defaults are not mistaken for strings 1`] = `
+"import { type Opt, defineEntity, p } from '@mikro-orm/core';
+
+export class Book {
+  id!: number;
+  token!: string & Opt;
+  label: string & Opt = 'uuid()';
+  slug!: string & Opt;
+  pages!: number & Opt;
+  price!: string & Opt;
+  meta!: any & Opt;
+  tags!: any & Opt;
+  released: string & Opt = '2024-01-01';
+  opens: string & Opt = '10:00:00';
+  createdAt!: Date & Opt;
+  updatedAt!: Date & Opt;
+}
+
+export const BookSchema = defineEntity({
+  class: Book,
+  properties: {
+    id: p.integer().primary().unsigned(false).autoincrement(false),
+    token: p.string().length(36).defaultRaw(\`(uuid())\`),
+    label: p.string().length(36),
+    slug: p.string().length(36).defaultRaw(\`(concat(_utf8mb4'it\\\\'s',uuid()))\`),
+    pages: p.integer().defaultRaw(\`(1 + 2)\`),
+    price: p.decimal().precision(10).scale(2).defaultRaw(\`1.50\`),
+    meta: p.json().defaultRaw(\`(json_object())\`),
+    tags: p.json().defaultRaw(\`'[]'\`),
+    released: p.date(),
+    opens: p.time(),
+    createdAt: p.datetime().defaultRaw(\`'2024-01-01 10:00:00'\`),
+    updatedAt: p.datetime().defaultRaw(\`CURRENT_TIMESTAMP\`),
+  },
+});
+"
+`;

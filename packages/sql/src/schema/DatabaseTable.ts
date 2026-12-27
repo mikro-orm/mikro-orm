@@ -1191,14 +1191,19 @@ export class DatabaseTable {
       return !['0', 'false', 'f', 'n', 'no', 'off'].includes('' + column.default);
     }
 
-    if (propType === 'number' && !raw) {
+    // an expression like `(1 + 2)` or a string literal in a `Date` or JSON column has no JS counterpart
+    if (raw || ['Date', 'any'].includes(propType) || (propType === 'number' && !Number.isFinite(+defaultValue))) {
+      return '' + val;
+    }
+
+    if (propType === 'number') {
       return +defaultValue;
     }
 
-    // unquote string defaults if `raw = false`
+    // unquote string defaults
     const match = /^'(.*)'$/s.exec('' + val);
 
-    if (!raw && match) {
+    if (match) {
       return schemaHelper.unescapeDefault(match[1]);
     }
 

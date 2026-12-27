@@ -495,6 +495,12 @@ export class SqliteSchemaHelper extends SchemaHelper {
     return `(${value})`;
   }
 
+  /** `(1)` and `(current_timestamp)` are reported without the parentheses too, but do not get them back above. */
+  override isSameDefaultExpression(from: string, to: string): boolean {
+    const [a, b] = [from, to].map(expr => expr.replace(/^\((.*)\)$/s, '$1').trim());
+    return a === b;
+  }
+
   /** Extract enum values from `IN (…)` CHECKs only — a `!= 'x'` check would otherwise be misread as a one-item enum. */
   private extractEnumValuesFromChecks(checks: CheckDef[]): Dictionary<string[]> {
     const result: Dictionary<string[]> = {};
