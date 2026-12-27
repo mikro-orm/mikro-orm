@@ -1051,6 +1051,11 @@ export abstract class Platform {
     }
   }
 
+  /** Whether the `customOrder` of a property is respected when sorting by it. */
+  supportsCustomOrder(): boolean {
+    return false;
+  }
+
   /**
    * Generates a custom order by statement given a set of in order values, eg.
    * ORDER BY (CASE WHEN priority = 'low' THEN 1 WHEN priority = 'medium' THEN 2 ELSE NULL END)
