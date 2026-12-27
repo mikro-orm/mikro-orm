@@ -108,7 +108,7 @@ describe('QueryBuilder - Advanced', () => {
       'inner join `book_tag2` as `t` on `e1`.`book_tag2_id` = `t`.`id` ' +
       'where `p`.`name` = ? and `b`.`title` like ? ' +
       'group by `p`.`id` ' +
-      'order by min(`b`.`title`) desc ' +
+      'order by max(`b`.`title`) desc ' +
       'limit ? offset ?' +
       ') as `p`) ' +
       'order by `b`.`title` desc';

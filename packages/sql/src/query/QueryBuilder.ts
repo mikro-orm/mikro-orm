@@ -4284,7 +4284,7 @@ export class QueryBuilder<
   /**
    * Resolves a `persist: false` virtual field referenced in `orderBy` (e.g. `qb.as('reviewCount')` or a
    * `raw()` fragment aliased in the select) to the alias and SQL expression it was selected under. The
-   * alias is used to order the outer query; the raw expression is inlined into `min(...)` inside the
+   * alias is used to order the outer query; the raw expression is inlined into `min(...)`/`max(...)` inside the
    * pagination sub-query, where dialects like PostgreSQL cannot reference a select alias.
    */
   protected resolveVirtualField(propName: string, fieldName: string): { alias: string; expr: string } | undefined {
@@ -4385,7 +4385,7 @@ export class QueryBuilder<
       const orderBy = [];
 
       for (const orderMap of this.#state.orderBy) {
-        // a composite FK key holds several columns, each needs its own `min()`
+        // a composite FK key holds several columns, each needs its own `min()`/`max()`
         const entries = Utils.getObjectQueryKeys(orderMap).flatMap(key => {
           const fields = RawQueryFragment.isKnownFragmentSymbol(key) ? [key] : Utils.splitPrimaryKeys(key);
           return fields.map(field => [field, orderMap[key as EntityKey<Entity>]] as const);
@@ -4402,7 +4402,7 @@ export class QueryBuilder<
           const type = this.platform.castColumn(prop);
           const fieldName = this.helper.mapper(field, this.type, undefined, null);
 
-          // virtual fields (e.g. `qb.as(...)`) have no column to reference inside `min()`; inline their
+          // virtual fields (e.g. `qb.as(...)`) have no column to reference inside the aggregate; inline their
           // expression instead, as a select alias is not resolvable there on some dialects (e.g. PostgreSQL)
           const virtual =
             (!prop || prop.persist === false) &&
@@ -4411,8 +4411,13 @@ export class QueryBuilder<
             !pks.includes(fieldName)
               ? this.resolveVirtualField(f, fieldName)
               : undefined;
-          const expr = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
-          orderBy.push({ [raw(`min(${expr}${type})`)]: direction });
+          const column = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
+          const expr = prop?.customOrder
+            ? this.platform.generateCustomOrder(column, prop.customOrder)
+            : `${column}${type}`;
+          // each root entity takes the position of its first row, which is the highest value when sorting `desc`
+          const aggregate = /^(desc|-1)/i.test(`${direction}`) ? 'max' : 'min';
+          orderBy.push({ [raw(`${aggregate}(${expr})`)]: direction });
         }
       }
 
@@ -4420,7 +4425,7 @@ export class QueryBuilder<
     }
 
     subQuery.#state.finalized = true;
-    // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by `min()`
+    // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by an aggregate
     const innerQuery = subQuery
       .as(this.mainAlias.aliasName)
       .clear('select')
