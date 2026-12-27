@@ -222,6 +222,10 @@ export abstract class AbstractSqlPlatform extends Platform {
     return false;
   }
 
+  override supportsCustomOrder(): boolean {
+    return true;
+  }
+
   /** @inheritDoc */
   override generateCustomOrder(escapedColumn: string, values: unknown[]): string {
     let ret = '(case ';
