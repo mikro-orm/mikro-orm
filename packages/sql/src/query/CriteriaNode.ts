@@ -140,7 +140,7 @@ export class CriteriaNode<T extends object> implements ICriteriaNode<T> {
     const parentPath =
       opts?.parentPath ??
       this.parent?.getPath({ addIndex: addParentIndex }) ??
-      this.metadata.find(this.entityName)!.className;
+      this.metadata.find(this.entityName)?.className ?? Utils.className(this.entityName);
     const index = opts?.addIndex && this.index != null ? `[${this.index}]` : '';
     // ignore group operators to allow easier mapping (e.g. for orderBy)
     const key =
