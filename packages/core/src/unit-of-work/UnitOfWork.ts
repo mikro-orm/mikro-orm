@@ -48,7 +48,7 @@ export class UnitOfWork {
   private readonly changeSetPersister: ChangeSetPersister;
   private readonly queuedActions = new Set<string>();
   private readonly loadedEntities = new Set<AnyEntity>();
-  private readonly flushQueue: (() => Promise<void>)[] = [];
+  private readonly flushQueue: { run: () => Promise<void>; reject: (error: unknown) => void }[] = [];
   private working = false;
 
   constructor(private readonly em: EntityManager) {
@@ -389,10 +389,9 @@ export class UnitOfWork {
       }
 
       return new Promise<void>((resolve, reject) => {
-        this.flushQueue.push(() => {
-          return insideFlush.run(true, () => {
-            return this.doCommit().then(resolve, reject);
-          });
+        this.flushQueue.push({
+          run: () => insideFlush.run(true, () => this.doCommit().then(resolve, reject)),
+          reject,
         });
       });
     }
@@ -402,8 +401,12 @@ export class UnitOfWork {
       await insideFlush.run(true, () => this.doCommit());
 
       while (this.flushQueue.length) {
-        await this.flushQueue.shift()!();
+        await this.flushQueue.shift()!.run();
       }
+    } catch (error) {
+      // the cleanup below drops all pending changes, including those the queued flushes were called for
+      this.flushQueue.splice(0).forEach(flush => flush.reject(error));
+      throw error;
     } finally {
       this.postCommitCleanup();
       this.working = false;
