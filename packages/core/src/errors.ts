@@ -141,6 +141,10 @@ export class ValidationError<T extends AnyEntity = AnyEntity> extends Error {
     return new ValidationError(`Invalid query condition: ${inspect(cond, { depth: 5 })}`);
   }
 
+  static invalidJoinType(joinType: unknown): ValidationError {
+    return new ValidationError(`Invalid 'joinType' value ${inspect(joinType)}, expected 'inner join' or 'left join'.`);
+  }
+
 }
 
 export class CursorError<T extends AnyEntity = AnyEntity> extends ValidationError<T> {
