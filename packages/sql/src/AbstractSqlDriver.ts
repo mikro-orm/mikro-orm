@@ -1546,6 +1546,12 @@ export abstract class AbstractSqlDriver<
       where = (await this.applyUnionWhere(meta, where as ObjectQuery<T>, options, true)) as FilterQuery<T>;
     }
 
+    // the collections are replaced for every row the condition matches, find those before the update changes them
+    const owners =
+      !options.upsert && Utils.hasObjectKeys(collections) && !this.isPrimaryKeyCondition(meta, where)
+        ? await this.findPrimaryKeys(meta, where, options)
+        : undefined;
+
     if (options.upsert && meta.tptParent) {
       res = await this.nativeUpdateMany(entityName, [where], [data], options);
     } else if (Utils.hasObjectKeys(data) || (meta.inheritanceType === 'tpt' && meta.ownsVersionProperty())) {
@@ -1596,9 +1602,44 @@ export abstract class AbstractSqlDriver<
     }
 
     const pk = Utils.getOrderedPrimaryKeys({ ...(where as Dictionary), ...data } as Record<string, Primary<T>>, meta);
-    await this.processManyToMany<T>(meta, pk, collections, true, options);
+    await this.processManyToManyBatch<T>(meta, owners ?? [pk], collections, true, options);
 
     return res;
+  }
+
+  /** Checks whether the condition consists only of the plain primary key values of a single row. */
+  private isPrimaryKeyCondition<T extends object>(meta: EntityMetadata<T>, where: FilterQuery<T>): boolean {
+    if (!Utils.isPlainObject(where)) {
+      return false;
+    }
+
+    const keys = Object.keys(where);
+
+    return (
+      keys.length === meta.primaryKeys.length &&
+      meta.primaryKeys.every(pk => keys.includes(pk) && Utils.isPrimaryKey((where as Dictionary)[pk]))
+    );
+  }
+
+  /** Returns the ordered primary keys (in their database form) of all rows matching the condition. */
+  private async findPrimaryKeys<T extends object>(
+    meta: EntityMetadata<T>,
+    where: FilterQuery<T>,
+    options: NativeInsertUpdateOptions<T>,
+  ): Promise<Primary<T>[][]> {
+    const qb = this.createQueryBuilder<T>(
+      meta.class,
+      options.ctx,
+      'write',
+      options.convertCustomTypes,
+      options.loggerContext,
+    ).withSchema(this.getSchemaName(meta, options));
+    qb.setAbortOptions(pickAbortOptions(options));
+    qb.select(meta.primaryKeys as any).where(where as any);
+    const rows = await this.rethrow(qb.execute<Dictionary[]>('all', false));
+    const fields = meta.primaryKeys.flatMap(pk => meta.properties[pk].fieldNames);
+
+    return rows.map(row => fields.map(field => row[field] as Primary<T>));
   }
 
   override async nativeUpdateMany<T extends object>(
@@ -3343,6 +3384,17 @@ export abstract class AbstractSqlDriver<
     clear: boolean,
     options?: DriverMethodOptions,
   ) {
+    await this.processManyToManyBatch(meta, [pks], collections, clear, options);
+  }
+
+  /** Same as `processManyToMany`, applying the collections to several owners with batched queries. */
+  private async processManyToManyBatch<T extends object>(
+    meta: EntityMetadata<T>,
+    owners: Primary<T>[][],
+    collections: EntityData<T>,
+    clear: boolean,
+    options?: DriverMethodOptions,
+  ) {
     for (const prop of meta.relations) {
       if (collections[prop.name]) {
         const pivotMeta = this.metadata.get(prop.pivotEntity);
@@ -3354,7 +3406,11 @@ export abstract class AbstractSqlDriver<
           options?.loggerContext,
           pickAbortOptions(options),
         );
-        persister.enqueueUpdate(prop, collections[prop.name] as Primary<T>[][], clear, pks);
+
+        for (const pks of owners) {
+          persister.enqueueUpdate(prop, collections[prop.name] as Primary<T>[][], clear, pks);
+        }
+
         await this.rethrow(persister.execute());
       }
     }
