@@ -383,9 +383,11 @@ export class EntityLoader {
       this.#metadata,
       this.#driver.getPlatform(),
     );
-    const { filters, convertCustomTypes, lockMode, strategy, populateWhere, connectionType, logging, fields } = options;
+    const { refresh, filters, convertCustomTypes, lockMode, strategy, populateWhere, connectionType, logging, fields } =
+      options;
 
     await this.#em.find(meta.class, where as any, {
+      refresh: refresh && !(options as Dictionary).keepLoaded,
       filters,
       convertCustomTypes,
       lockMode,
@@ -698,6 +700,10 @@ export class EntityLoader {
 
     const orderBy = QueryHelper.mergeOrderBy(options.orderBy, prop.orderBy);
 
+    const { keepLoaded } = options as Dictionary;
+    // for inverse sides `children` are the already visited owners, so refresh only the items here,
+    // the nested relations are refreshed when `populateField` descends to them, which is guarded against cycles
+    const refreshInverse = refresh && !!prop.mappedBy && !keepLoaded;
     const findOptions: Dictionary = {
       filters,
       convertCustomTypes,
@@ -706,7 +712,7 @@ export class EntityLoader {
       populateFilter: nestedFilter,
       logging,
       orderBy,
-      populate: (populate.children as never) ?? populate.all ?? [],
+      populate: refreshInverse ? [] : ((populate.children as never) ?? populate.all ?? []),
       exclude: Array.isArray(options.exclude)
         ? (Utils.extractChildElements(options.exclude, prop.name) as any)
         : options.exclude,
@@ -717,9 +723,11 @@ export class EntityLoader {
       signal: options.signal,
       inflightQueryAbortStrategy: options.inflightQueryAbortStrategy,
       // @ts-ignore not a public option, will be propagated to the populate call
-      refresh: refresh && !children.every(item => options.visited.has(item)),
+      refresh: refreshInverse || (refresh && !children.every(item => options.visited.has(item))),
       // @ts-ignore not a public option, will be propagated to the populate call
       visited: options.visited,
+      // @ts-ignore not a public option, will be propagated to the populate call
+      keepLoaded,
     };
 
     if (populate.limit != null) {
@@ -997,6 +1005,8 @@ export class EntityLoader {
         refresh: refresh && !filtered.every(item => options.visited.has(item)),
         // @ts-ignore not a public option, will be propagated to the populate call
         visited: options.visited,
+        // @ts-ignore not a public option, will be propagated to the populate call
+        keepLoaded: options.keepLoaded,
         // @ts-ignore not a public option
         filtered,
       });

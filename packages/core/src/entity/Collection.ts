@@ -452,6 +452,8 @@ export class Collection<T extends object, O extends object = object> {
     const schema = this.property.targetMeta!.schema === '*' ? helper(this.owner).__schema : undefined;
     await em.populate(this.owner as TT[], populate, {
       refresh: true,
+      // reload the collection, but keep unflushed changes of its items unless `refresh` is requested explicitly
+      keepLoaded: !options.refresh,
       ...options,
       connectionType: options.connectionType,
       schema,
