@@ -1584,6 +1584,10 @@ export abstract class AbstractSqlDriver<
       } else {
         qb.update(data).where(where as any);
 
+        if (options.em) {
+          await qb.applyJoinedFilters(options.em, options.filters);
+        }
+
         const returning: string[] = [];
         this.getTableProps(meta)
           .filter(prop => (prop.generated && !prop.primary) || prop.version || prop.returning || isRaw(data[prop.name]))
@@ -1903,6 +1907,10 @@ export abstract class AbstractSqlDriver<
       .delete(where)
       .withSchema(this.getSchemaName(meta, options));
     qb.setAbortOptions(pickAbortOptions(options));
+
+    if (options.em) {
+      await qb.applyJoinedFilters(options.em, options.filters);
+    }
 
     return this.rethrow(qb.execute('run', false));
   }
