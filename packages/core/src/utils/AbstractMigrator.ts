@@ -631,11 +631,17 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
   ): RunnableMigration[] {
     const migrationMap = new Map(all.map(m => [m.name, m]));
     const executedReversed = [...executed].reverse();
+    const known = executed.map(name => ({ name }));
 
     if (options.migrations) {
-      const revertible = executedReversed.map(name => migrationMap.get(name)!).filter(Boolean);
-      const set = new Set(this.resolveNames(options.migrations, revertible));
-      return revertible.filter(m => set.has(m.name));
+      const set = new Set(this.resolveNames(options.migrations, known));
+      const missing = [...set].filter(name => !migrationMap.has(name));
+
+      if (missing.length > 0) {
+        throw new Error(`Migrations not found: ${missing.join(', ')}`);
+      }
+
+      return executedReversed.filter(name => set.has(name)).map(name => migrationMap.get(name)!);
     }
 
     if (options.to === 0) {
@@ -643,10 +649,7 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     }
 
     if (options.to) {
-      const [to] = this.resolveNames(
-        [options.to],
-        executed.map(name => ({ name })),
-      );
+      const [to] = this.resolveNames([options.to], known);
       const result: RunnableMigration[] = [];
 
       for (const name of executedReversed) {

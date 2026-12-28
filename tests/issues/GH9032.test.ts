@@ -93,15 +93,37 @@ test('timestamps can be shortened', async () => {
   await expect(executed()).resolves.toEqual([]);
 });
 
-test('ambiguous timestamp throws and changes nothing', async () => {
+describe('ambiguous timestamp throws and changes nothing', () => {
   const error = `Migration name '20191019' is ambiguous, it matches: ${first}, ${second}`;
-  await expect(orm.migrator.up({ to: '20191019' })).rejects.toThrow(error);
-  await expect(executed()).resolves.toEqual([]);
-  await orm.migrator.up();
-  await expect(orm.migrator.down({ to: '20191019' })).rejects.toThrow(error);
-  await expect(orm.migrator.down('20191019')).rejects.toThrow(error);
-  await expect(orm.migrator.rollup(['20191019'])).rejects.toThrow(error);
-  await expect(executed()).resolves.toEqual([first, second, third]);
+
+  test.each([{ to: '20191019' }, { from: '20191019' }, { migrations: ['20191019'] }, '20191019'])(
+    'up: %j',
+    async options => {
+      await expect(orm.migrator.up(options)).rejects.toThrow(error);
+      await expect(executed()).resolves.toEqual([]);
+    },
+  );
+
+  test.each([{ to: '20191019' }, { migrations: ['20191019'] }, '20191019'])('down: %j', async options => {
+    await orm.migrator.up();
+    await expect(orm.migrator.down(options)).rejects.toThrow(error);
+    await expect(executed()).resolves.toEqual([first, second, third]);
+  });
+
+  test('down with a match that no longer exists', async () => {
+    const gone = 'Migration20191021180000_gone';
+    await orm.migrator.up();
+    await orm.migrator.logMigration(gone);
+    await expect(orm.migrator.down('20191021')).rejects.toThrow(
+      `Migration name '20191021' is ambiguous, it matches: ${third}, ${gone}`,
+    );
+    await expect(executed()).resolves.toEqual([first, second, third, gone]);
+  });
+
+  test('rollup', async () => {
+    await orm.migrator.up();
+    await expect(orm.migrator.rollup(['20191019'])).rejects.toThrow(error);
+  });
 });
 
 test('exact name wins over a prefix match', async () => {
