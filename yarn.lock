@@ -1408,7 +1408,7 @@ __metadata:
     "@mikro-orm/core": "npm:^7.2.16"
     "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
-    oracledb: "npm:26.1.0"
+    oracledb: "npm:26.2.0"
   peerDependencies:
     "@mikro-orm/core": 7.2.16
   languageName: unknown
@@ -1453,7 +1453,7 @@ __metadata:
   resolution: "@mikro-orm/reflection@workspace:packages/reflection"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    ts-morph: "npm:29.1.0"
+    ts-morph: "npm:29.1.1"
   peerDependencies:
     "@mikro-orm/core": 7.2.16
   languageName: unknown
@@ -6860,10 +6860,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"oracledb@npm:26.1.0":
-  version: 26.1.0
-  resolution: "oracledb@npm:26.1.0"
-  checksum: 10/160a6057b48f7ca120edf5aedecf74034a1b5c87ed9b28f03d72747fdeb086ed445f7d7f231541368c5e2181d6118d4e6b931db03e666f09acdb65305921ecbf
+"oracledb@npm:26.2.0":
+  version: 26.2.0
+  resolution: "oracledb@npm:26.2.0"
+  checksum: 10/85474f6cbfd631e04e00278454509ff858edf0bcf01b89786f7dbca8c6478aeee9db1d66a7ba3e481056ed2454e728d22d3837ea50a735834e824e35a934a2ff
   languageName: node
   linkType: hard
 
@@ -8481,13 +8481,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ts-morph@npm:29.1.0":
-  version: 29.1.0
-  resolution: "ts-morph@npm:29.1.0"
+"ts-morph@npm:29.1.1":
+  version: 29.1.1
+  resolution: "ts-morph@npm:29.1.1"
   dependencies:
     "@ts-morph/common": "npm:~0.30.0"
     code-block-writer: "npm:^13.0.3"
-  checksum: 10/e84164b0a6f29a95f0c2a71ff82de3ce95ad27691655e64a541c78bcbdf830481168935923145ff803779ccc9f9418366399b8b3cd4ef5df5d6f6112ad6359d8
+  checksum: 10/514b2b5f60160ae7edb9e47fa306c3a50fe3f9e88d970625c92c46aa133e6e06bd3d23248386b7a34cca014f788c4998669fddd0a1c59c1520aab93d04962c40
   languageName: node
   linkType: hard
 
