@@ -1294,8 +1294,29 @@ export class EntityLoader {
     }
 
     const wrapped = helper(entity);
+    const [f, ...r] = field.split('.');
 
-    if (!field.includes('.')) {
+    if (Utils.isCollection<AnyEntity>(entity[f])) {
+      const items = entity[f].getItems(false);
+
+      if (r.length > 0 && r[0] !== '*') {
+        return entity[f].isInitialized() && items.every(item => this.isPropertyLoaded(item, r.join('.')));
+      }
+
+      // collections populated via a separate query are not tracked in `__loadedProperties`, and their items can be partial
+      return (
+        wrapped.__loadedProperties.has(f) ||
+        (entity[f].isInitialized() &&
+          items.every(item =>
+            helper(item).__meta.comparableProps.every(p => {
+              const inlineEmbedded = p.kind === ReferenceKind.EMBEDDED && !p.object;
+              return inlineEmbedded || p.lazy || helper(item).__loadedProperties.has(p.name);
+            }),
+          ))
+      );
+    }
+
+    if (r.length === 0) {
       if (wrapped.__loadedProperties.has(field)) {
         return true;
       }
@@ -1310,15 +1331,9 @@ export class EntityLoader {
       return false;
     }
 
-    const [f, ...r] = field.split('.');
-
     /* v8 ignore next */
     if (!wrapped.__loadedProperties.has(f) || !wrapped.__meta.properties[f]?.targetMeta) {
       return false;
-    }
-
-    if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(wrapped.__meta.properties[f].kind)) {
-      return entity[f].getItems(false).every((item: AnyEntity) => this.isPropertyLoaded(item, r.join('.')));
     }
 
     return this.isPropertyLoaded(Reference.unwrapReference(entity[f]), r.join('.'));
