@@ -685,7 +685,7 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
       }
 
       const isTimestamp = /^\d{1,14}$/.test(name);
-      const fileName = isTimestamp ? this.options.fileName!(name) : name;
+      const fileName = isTimestamp ? this.getTimestampPrefix(name) : name;
 
       if (names.has(fileName)) {
         return fileName;
@@ -709,6 +709,14 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     }
 
     return resolved;
+  }
+
+  private getTimestampPrefix(timestamp: string): string {
+    // custom `fileName` can require the name or use a default one, so provide it and cut everything after the timestamp
+    const fileName = this.options.fileName!(timestamp, 'name');
+    const idx = fileName.lastIndexOf(timestamp);
+
+    return idx === -1 ? this.options.fileName!(timestamp) : fileName.slice(0, idx + timestamp.length);
   }
 
   private prefix<T extends string | string[] | MigrateOptions>(options?: T): NormalizedMigrateOptions {

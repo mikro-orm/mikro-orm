@@ -122,3 +122,33 @@ test('custom file name', async () => {
   await expect(executed()).resolves.toEqual(['migration-20191019230000-posts']);
   await expect(orm.migrator.up('2026')).rejects.toThrow('Migrations not found: migration-2026');
 });
+
+test.each([
+  ['default name', (timestamp: string, name?: string) => `${timestamp}_${name || 'migration'}`],
+  [
+    'required name',
+    (timestamp: string, name?: string) => {
+      if (!name) {
+        throw new Error('Specify migration name');
+      }
+
+      return `${timestamp}_${name}`;
+    },
+  ],
+])('custom file name with %s', async (_, fileName) => {
+  await orm.close(true);
+  await init(['20191019110000_init', '20191019230000_add_posts'], { fileName });
+  await orm.migrator.up({ to: '20191019230000' });
+  await orm.migrator.down({ to: '2019101911' });
+  await expect(executed()).resolves.toEqual(['20191019110000_init']);
+  await expect(orm.migrator.down({ to: '2026' })).rejects.toThrow('Migrations not found: 2026');
+});
+
+test('custom file name with formatted timestamp', async () => {
+  await orm.close(true);
+  await init(['2019-1019110000', '2019-1019230000'], {
+    fileName: timestamp => `${timestamp.slice(0, 4)}-${timestamp.slice(4)}`,
+  });
+  await orm.migrator.up('20191019230000');
+  await expect(executed()).resolves.toEqual(['2019-1019230000']);
+});
