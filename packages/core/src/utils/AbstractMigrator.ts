@@ -572,6 +572,13 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     const all = await this.discoverMigrations();
     const executed = await this.storage.executed();
     const executedSet = new Set(executed);
+    const known = method === 'up' ? new Set(all.map(m => m.name)) : executedSet;
+    const notFound = [...(options.migrations ?? []), options.from, options.to].filter(name => name && !known.has(name));
+
+    if (notFound.length > 0) {
+      throw new Error(`Migrations not found: ${notFound.join(', ')}`);
+    }
+
     let toRun: RunnableMigration[];
 
     if (method === 'up') {
