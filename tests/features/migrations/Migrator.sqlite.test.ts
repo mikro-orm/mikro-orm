@@ -774,4 +774,110 @@ describe('Migrator (sqlite)', () => {
     expect(json.columns.gen_col).not.toHaveProperty('ignoreSchemaChanges');
     expect(json.columns.gen_col).not.toHaveProperty('defaultConstraint');
   });
+
+  test('up and down reject unknown or unexecuted migration targets without side effects (GH #9032)', async () => {
+    class Migration20260101000000 extends Migration {
+      override async up(): Promise<void> {
+        this.addSql('create table gh9032_users (id integer primary key)');
+      }
+
+      override async down(): Promise<void> {
+        this.addSql('drop table gh9032_users');
+      }
+    }
+
+    class Migration20260102000000_add_posts extends Migration {
+      override async up(): Promise<void> {
+        this.addSql('create table gh9032_posts (id integer primary key)');
+      }
+
+      override async down(): Promise<void> {
+        this.addSql('drop table gh9032_posts');
+      }
+    }
+
+    class Migration20260103000000_add_comments extends Migration {
+      override async up(): Promise<void> {
+        this.addSql('create table gh9032_comments (id integer primary key)');
+      }
+
+      override async down(): Promise<void> {
+        this.addSql('drop table gh9032_comments');
+      }
+    }
+
+    const testOrm = await MikroORM.init({
+      driver: SqliteDriver,
+      dbName: ':memory:',
+      entities: [],
+      discovery: { warnWhenNoEntities: false },
+      extensions: [Migrator],
+      migrations: {
+        migrationsList: [
+          Migration20260101000000,
+          Migration20260102000000_add_posts,
+          Migration20260103000000_add_comments,
+        ],
+        snapshot: false,
+        silent: true,
+      },
+    });
+
+    try {
+      await expect(testOrm.migrator.up({ to: '20260102000000' })).rejects.toThrow(
+        'Migrations not found: Migration20260102000000',
+      );
+      await expect(testOrm.migrator.up({ from: 'unknown' })).rejects.toThrow('Migrations not found: unknown');
+      await expect(testOrm.migrator.up('unknown')).rejects.toThrow('Migrations not found: unknown');
+      await expect(testOrm.migrator.up({ migrations: ['Migration20260101000000', 'unknown'] })).rejects.toThrow(
+        'Migrations not found: unknown',
+      );
+      await expect(testOrm.migrator.getExecuted()).resolves.toEqual([]);
+
+      await testOrm.migrator.up({ to: 'Migration20260102000000_add_posts' });
+      expect((await testOrm.migrator.getExecuted()).map(m => m.name)).toEqual([
+        'Migration20260101000000',
+        'Migration20260102000000_add_posts',
+      ]);
+
+      // short numeric form expands to Migration20260102000000, which does not match *_add_posts
+      await expect(testOrm.migrator.down({ to: '20260102000000' })).rejects.toThrow(
+        'Migrations not found: Migration20260102000000',
+      );
+      await expect(testOrm.migrator.down({ to: 'Migration20260102000000_add_post' })).rejects.toThrow(
+        'Migrations not found: Migration20260102000000_add_post',
+      );
+      // existing but unexecuted migration cannot be used as down target either
+      await expect(testOrm.migrator.down({ to: 'Migration20260103000000_add_comments' })).rejects.toThrow(
+        'Cannot revert migrations that have not been executed: Migration20260103000000_add_comments',
+      );
+      await expect(testOrm.migrator.down('unknown')).rejects.toThrow('Migrations not found: unknown');
+      await expect(
+        testOrm.migrator.down({ migrations: ['Migration20260102000000_add_posts', 'unknown'] }),
+      ).rejects.toThrow('Migrations not found: unknown');
+      await expect(testOrm.migrator.down('Migration20260103000000_add_comments')).rejects.toThrow(
+        'Cannot revert migrations that have not been executed: Migration20260103000000_add_comments',
+      );
+
+      // nothing was reverted by the rejected down calls
+      expect((await testOrm.migrator.getExecuted()).map(m => m.name)).toEqual([
+        'Migration20260101000000',
+        'Migration20260102000000_add_posts',
+      ]);
+
+      await testOrm.migrator.up();
+      const partialDown = await testOrm.migrator.down({ to: 'Migration20260102000000_add_posts' });
+      expect(partialDown.map(m => m.name)).toEqual(['Migration20260103000000_add_comments']);
+      expect((await testOrm.migrator.getExecuted()).map(m => m.name)).toEqual([
+        'Migration20260101000000',
+        'Migration20260102000000_add_posts',
+      ]);
+
+      const fullDown = await testOrm.migrator.down({ to: 0 });
+      expect(fullDown.map(m => m.name)).toEqual(['Migration20260102000000_add_posts', 'Migration20260101000000']);
+      await expect(testOrm.migrator.getExecuted()).resolves.toEqual([]);
+    } finally {
+      await testOrm.close(true);
+    }
+  });
 });

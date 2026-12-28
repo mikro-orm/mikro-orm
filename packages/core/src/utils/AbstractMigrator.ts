@@ -159,19 +159,12 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
       toRollup = all.filter(m => requested.has(m.name));
 
       const found = new Set(toRollup.map(m => m.name));
-      const notFound = [...requested].filter(name => !found.has(name));
-
-      if (notFound.length > 0) {
-        throw new Error(`Migrations not found: ${notFound.join(', ')}`);
-      }
-
-      const notExecuted = toRollup.filter(m => !executedSet.has(m.name));
-
-      if (notExecuted.length > 0) {
-        throw new Error(
-          `Cannot roll up migrations that have not been executed: ${notExecuted.map(m => m.name).join(', ')}`,
-        );
-      }
+      this.assertMigrationsExist([...requested], found);
+      this.assertMigrationsExist(
+        toRollup.map(m => m.name),
+        executedSet,
+        'Cannot roll up migrations that have not been executed',
+      );
     } else {
       toRollup = all.filter(m => executedSet.has(m.name));
     }
@@ -603,34 +596,40 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     return result;
   }
 
+  private assertMigrationsExist(names: string[], available: Set<string>, errorPrefix = 'Migrations not found'): void {
+    const missing = [...new Set(names)].filter(name => !available.has(name));
+
+    if (missing.length > 0) {
+      throw new Error(`${errorPrefix}: ${missing.join(', ')}`);
+    }
+  }
+
   private filterUp(
     all: RunnableMigration[],
     executed: Set<string>,
     options: NormalizedMigrateOptions,
   ): RunnableMigration[] {
     let pending = all.filter(m => !executed.has(m.name));
+    const available = new Set(all.map(m => m.name));
 
     if (options.migrations) {
+      this.assertMigrationsExist(options.migrations, available);
       const set = new Set(options.migrations);
       return pending.filter(m => set.has(m.name));
     }
 
     if (options.from) {
+      this.assertMigrationsExist([options.from], available);
       const idx = all.findIndex(m => m.name === options.from);
-
-      if (idx >= 0) {
-        const names = new Set(all.slice(idx + 1).map(m => m.name));
-        pending = pending.filter(m => names.has(m.name));
-      }
+      const names = new Set(all.slice(idx + 1).map(m => m.name));
+      pending = pending.filter(m => names.has(m.name));
     }
 
     if (options.to && typeof options.to === 'string') {
+      this.assertMigrationsExist([options.to], available);
       const idx = all.findIndex(m => m.name === options.to);
-
-      if (idx >= 0) {
-        const names = new Set(all.slice(0, idx + 1).map(m => m.name));
-        pending = pending.filter(m => names.has(m.name));
-      }
+      const names = new Set(all.slice(0, idx + 1).map(m => m.name));
+      pending = pending.filter(m => names.has(m.name));
     }
 
     return pending;
@@ -643,8 +642,16 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
   ): RunnableMigration[] {
     const migrationMap = new Map(all.map(m => [m.name, m]));
     const executedReversed = [...executed].reverse();
+    const executedSet = new Set(executed);
+    const available = new Set(migrationMap.keys());
 
     if (options.migrations) {
+      this.assertMigrationsExist(options.migrations, available);
+      this.assertMigrationsExist(
+        options.migrations,
+        executedSet,
+        'Cannot revert migrations that have not been executed',
+      );
       const set = new Set(options.migrations);
       return executedReversed
         .filter(name => set.has(name))
@@ -657,10 +664,17 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     }
 
     if (options.to) {
+      const target = String(options.to);
+
+      if (!executedSet.has(target)) {
+        this.assertMigrationsExist([target], available);
+        throw new Error(`Cannot revert migrations that have not been executed: ${target}`);
+      }
+
       const result: RunnableMigration[] = [];
 
       for (const name of executedReversed) {
-        if (name === String(options.to)) {
+        if (name === target) {
           break;
         }
 
