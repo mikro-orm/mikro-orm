@@ -2363,7 +2363,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     const meta = em.metadata.get<Entity>(entityName);
     const res = await em.withSessionContext(options.ctx ?? em.#transactionContext, ctx =>
-      em.driver.nativeClone<Entity>(entityName, where, overrides, { ...options, ctx }),
+      em.driver.nativeClone<Entity>(entityName, where, overrides, { em, ...options, ctx }),
     );
 
     const pk = res.insertId ?? res.row?.[meta.primaryKeys[0]];
