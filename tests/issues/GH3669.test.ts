@@ -70,7 +70,7 @@ describe('GH issue 3669', () => {
     await expect(orm.em.find(User, { $not: { technicianManager: null } })).resolves.toHaveLength(1);
     expect(loggerMock.mock.calls).toEqual([
       [
-        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where not (("t1"."vendor_id", "t1"."user_id") is null)',
+        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where not ("t1"."vendor_id" is null and "t1"."user_id" is null)',
       ],
     ]);
   });
@@ -79,7 +79,7 @@ describe('GH issue 3669', () => {
     await expect(orm.em.find(User, { technicianManager: { $ne: null } })).resolves.toHaveLength(1);
     expect(loggerMock.mock.calls).toEqual([
       [
-        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where ("t1"."vendor_id", "t1"."user_id") is not null',
+        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where "t1"."vendor_id" is not null and "t1"."user_id" is not null',
       ],
     ]);
   });
@@ -88,7 +88,7 @@ describe('GH issue 3669', () => {
     await expect(orm.em.find(User, { technicianManager: { $eq: null } })).resolves.toEqual([]);
     expect(loggerMock.mock.calls).toEqual([
       [
-        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where ("t1"."vendor_id", "t1"."user_id") is null',
+        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where "t1"."vendor_id" is null and "t1"."user_id" is null',
       ],
     ]);
   });
@@ -97,7 +97,7 @@ describe('GH issue 3669', () => {
     await expect(orm.em.find(User, { technicianManager: null })).resolves.toEqual([]);
     expect(loggerMock.mock.calls).toEqual([
       [
-        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where ("t1"."vendor_id", "t1"."user_id") is null',
+        '[query] select "u0".*, "t1"."vendor_id" as "t1__vendor_id", "t1"."user_id" as "t1__user_id" from "user" as "u0" left join "technician_manager" as "t1" on "u0"."id" = "t1"."user_id" where "t1"."vendor_id" is null and "t1"."user_id" is null',
       ],
     ]);
   });

@@ -31,7 +31,7 @@ describe('QueryBuilder - Pivot', () => {
       'select `u`.* ' +
         'from `user2` as `u` ' +
         'left join `user2_cars` as `e1` on `u`.`first_name` = `e1`.`user2_first_name` and `u`.`last_name` = `e1`.`user2_last_name` ' +
-        'where (`e1`.`car2_name`, `e1`.`car2_year`) is null',
+        'where `e1`.`car2_name` is null and `e1`.`car2_year` is null',
     );
     expect(qb11.getParams()).toEqual([]);
 

@@ -159,28 +159,7 @@ export class QueryBuilderHelper {
     const fields = Utils.splitPrimaryKeys(field);
 
     if (fields.length > 1) {
-      const parts: string[] = [];
-
-      for (const p of fields) {
-        const [a, f] = this.splitField(p);
-        const prop = this.getProperty(f, a);
-        const fkIdx2 = prop?.fieldNames.findIndex(name => name === f) ?? -1;
-
-        if (fkIdx2 !== -1) {
-          parts.push(
-            this.mapper(
-              a !== this.#alias ? `${a}.${prop!.fieldNames[fkIdx2]}` : prop!.fieldNames[fkIdx2],
-              type,
-              value,
-              alias,
-            ),
-          );
-        } else if (prop) {
-          parts.push(...prop.fieldNames.map(f => this.mapper(a !== this.#alias ? `${a}.${f}` : f, type, value, alias)));
-        } else {
-          parts.push(this.mapper(a !== this.#alias ? `${a}.${f}` : f, type, value, alias));
-        }
-      }
+      const parts = this.mapCompositeKey(fields, type, value, alias);
 
       // flatten the value if we see we are expanding nested composite key
       // hackish, but cleaner solution would require quite a lot of refactoring
@@ -259,6 +238,33 @@ export class QueryBuilderHelper {
     }
 
     return resolvedAlias + '.' + ret;
+  }
+
+  private mapCompositeKey(fields: string[], type: QueryType, value?: any, alias?: string | null): string[] {
+    const parts: string[] = [];
+
+    for (const p of fields) {
+      const [a, f] = this.splitField(p as EntityKey);
+      const prop = this.getProperty(f, a);
+      const fkIdx2 = prop?.fieldNames.findIndex(name => name === f) ?? -1;
+
+      if (fkIdx2 !== -1) {
+        parts.push(
+          this.mapper(
+            a !== this.#alias ? `${a}.${prop!.fieldNames[fkIdx2]}` : prop!.fieldNames[fkIdx2],
+            type,
+            value,
+            alias,
+          ),
+        );
+      } else if (prop) {
+        parts.push(...prop.fieldNames.map(f => this.mapper(a !== this.#alias ? `${a}.${f}` : f, type, value, alias)));
+      } else {
+        parts.push(this.mapper(a !== this.#alias ? `${a}.${f}` : f, type, value, alias));
+      }
+    }
+
+    return parts;
   }
 
   processData(data: Dictionary, convertCustomTypes: boolean, multi = false): any {
@@ -767,6 +773,10 @@ export class QueryBuilderHelper {
 
     const fields = Utils.splitPrimaryKeys(key);
 
+    if (fields.length > 1 && cond[key] === null) {
+      return this.processCompositeNullCondition(fields, 'is', type);
+    }
+
     if (this.#subQueries[key]) {
       const val = this.getValueReplacement(fields, cond[key], params, key);
       parts.push(`(${this.#subQueries[key]}) ${op} ${val}`);
@@ -777,6 +787,18 @@ export class QueryBuilderHelper {
     parts.push(`${this.#platform.quoteIdentifier(this.mapper(key, type, cond[key], null))} ${op} ${val}`);
 
     return { sql: parts.join(' and '), params };
+  }
+
+  /** Checks each column separately, as `(a, b) is null` works only in PostgreSQL. */
+  private processCompositeNullCondition(
+    fields: string[],
+    operator: string,
+    type: QueryType,
+  ): { sql: string; params: unknown[] } {
+    const columns = this.mapCompositeKey(fields, type, undefined, null);
+    const parts = columns.map(column => `${this.#platform.quoteIdentifier(column)} ${operator} null`);
+
+    return { sql: parts.join(' and '), params: [] };
   }
 
   private processObjectSubCondition(
@@ -821,6 +843,11 @@ export class QueryBuilderHelper {
     const replacement = this.getOperatorReplacement(op, value);
     const rawField = Raw.isKnownFragmentSymbol(key);
     const fields = rawField ? [key as unknown as string] : Utils.splitPrimaryKeys(key);
+
+    if (fields.length > 1 && value[op] === null) {
+      return this.processCompositeNullCondition(fields, replacement, type);
+    }
+
     // a raw key's arity is opaque, so the row-value form is detected from the payload instead
     const rowValues =
       rawField &&
