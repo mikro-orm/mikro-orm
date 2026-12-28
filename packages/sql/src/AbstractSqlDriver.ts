@@ -231,11 +231,14 @@ export abstract class AbstractSqlDriver<
     options: FindOptions<T, any, any, any> = {},
   ): Promise<AnyQueryBuilder<T>> {
     const connectionType = this.resolveConnectionType({ ctx: options.ctx, connectionType: options.connectionType });
-    const populate = this.autoJoinOneToOneOwner(
+    const hints = this.autoJoinNestedOneToOneOwners(
       meta,
       options.populate as unknown as PopulateOptions<T>[],
-      options.fields,
+      this.normalizeFields((options.fields as string[]) ?? []),
+      options.strategy,
     );
+    options = { ...options, populate: hints as any };
+    const populate = this.autoJoinOneToOneOwner(meta, hints, options.fields);
     const joinedProps = this.joinedProps(meta, populate, options);
     const schema = this.getSchemaName(meta, options);
     const qb = this.createQueryBuilder(
@@ -2583,6 +2586,44 @@ export abstract class AbstractSqlDriver<
   }
 
   /**
+   * Entities loaded via populate joins need their 1:1 owners joined too, as there is no separate query to do so
+   */
+  private autoJoinNestedOneToOneOwners<T extends object>(
+    meta: EntityMetadata<T>,
+    populate: PopulateOptions<T>[],
+    fields: string[],
+    strategy?: Options['loadStrategy'],
+  ): PopulateOptions<T>[] {
+    if (!this.config.get('autoJoinOneToOneOwner')) {
+      return populate;
+    }
+
+    const joinedProps = this.joinedProps(meta, populate, { strategy });
+
+    return populate.map(hint => {
+      const [propName, ref] = hint.field.split(':', 2) as [EntityKey<T>, string | undefined];
+      const prop = meta.properties[propName];
+
+      // children of a polymorphic hint are shared by all its targets, so they cannot carry target specific relations
+      if (ref || !joinedProps.includes(hint) || prop.polymorphic || (prop.mapToPk && !hint.dataOnly)) {
+        return hint;
+      }
+
+      const targetMeta = prop.targetMeta as EntityMetadata<any>;
+      const childFields = Utils.extractChildElements(fields, propName);
+      const children = this.autoJoinOneToOneOwner(targetMeta, (hint.children ?? []) as any[], childFields).filter(
+        // the owner we came from is already known
+        child => hint.children?.includes(child as any) || child.field !== `${prop.inversedBy}:ref`,
+      );
+
+      return {
+        ...hint,
+        children: this.autoJoinNestedOneToOneOwners(targetMeta, children, childFields, strategy) as any,
+      };
+    });
+  }
+
+  /**
    * @internal
    */
   joinedProps<T>(
@@ -2701,8 +2742,12 @@ export abstract class AbstractSqlDriver<
         const prop = meta.properties[propName];
         const items = collections[propName].flat() as EntityData<T>[];
 
-        if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(prop.kind) && ref) {
-          entity[propName] = items as EntityDataValue<T>;
+        if (ref) {
+          // to-one refs hold just the PK, which is the same in all rows
+          if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(prop.kind)) {
+            entity[propName] = items as EntityDataValue<T>;
+          }
+
           continue;
         }
 
