@@ -4633,12 +4633,20 @@ export class QueryBuilder<
     for (const key of Object.keys(cond)) {
       const value = cond[key];
 
-      // Handle $and/$or operators - recurse into nested conditions
-      if (key === '$and' || key === '$or') {
+      // Handle $and operator - recurse into nested conditions
+      if (key === '$and') {
         if (Array.isArray(value)) {
           for (const item of value) {
             this.transferConditionsToJoin(item, join, path);
           }
+        }
+        continue;
+      }
+
+      // `$or` is moved only as a whole, separate branches would drop rows matching a sibling branch
+      if (key === '$or') {
+        if (this.canDistributeOrBranches(value, [join])) {
+          join.cond = { $and: [join.cond, { $or: value }] };
         }
         continue;
       }
