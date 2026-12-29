@@ -14,6 +14,12 @@ Filters are applied inside the application, so a raw query or a forgotten `filte
 
 Filters are applied to those methods of `EntityManager`: `find()`, `findOne()`, `findAndCount()`, `findOneOrFail()`, `count()`, `clone()`, `nativeUpdate()` and `nativeDelete()`.
 
+:::caution Upserts ignore filters
+
+`em.upsert()` and `em.upsertMany()` do not apply filters. The existing row is found by the database based on a unique constraint, so it is updated and returned even if an enabled filter would hide it. See [Upsert and filters](./entity-manager.md#upsert-and-filters).
+
+:::
+
 > The `cond` parameter can be a callback, possibly asynchronous.
 
 ```ts
