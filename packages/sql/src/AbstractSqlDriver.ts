@@ -231,6 +231,14 @@ export abstract class AbstractSqlDriver<
     options: FindOptions<T, any, any, any> = {},
   ): Promise<AnyQueryBuilder<T>> {
     const connectionType = this.resolveConnectionType({ ctx: options.ctx, connectionType: options.connectionType });
+    // nested hints get extended with the 1:1 owners, which must not leak to the entity loader
+    const copyHints = (hints?: PopulateOptions<any>[]): any =>
+      hints?.map(hint => ({ ...hint, children: copyHints(hint.children) }));
+
+    if (this.config.get('autoJoinOneToOneOwner')) {
+      options = { ...options, populate: copyHints(options.populate as any) };
+    }
+
     const populate = this.autoJoinOneToOneOwner(
       meta,
       options.populate as unknown as PopulateOptions<T>[],
@@ -2601,7 +2609,7 @@ export abstract class AbstractSqlDriver<
    */
   protected autoJoinOneToOneOwner<T extends object>(
     meta: EntityMetadata<T>,
-    populate: PopulateOptions<T>[],
+    populate: PopulateOptions<T>[] = [],
     fields: readonly EntityField<T, any>[] = [],
   ): PopulateOptions<T>[] {
     if (!this.config.get('autoJoinOneToOneOwner')) {
@@ -2742,8 +2750,12 @@ export abstract class AbstractSqlDriver<
         const prop = meta.properties[propName];
         const items = collections[propName].flat() as EntityData<T>[];
 
-        if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(prop.kind) && ref) {
-          entity[propName] = items as EntityDataValue<T>;
+        if (ref) {
+          // to-one refs hold just the PK, which is the same in all rows
+          if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(prop.kind)) {
+            entity[propName] = items as EntityDataValue<T>;
+          }
+
           continue;
         }
 
@@ -2981,6 +2993,10 @@ export abstract class AbstractSqlDriver<
         : options.exclude;
 
       if (!ref && (!prop.mapToPk || hint.dataOnly)) {
+        // joined entities have no query of their own to join the 1:1 owners, the one we came from is already known
+        hint.children = this.autoJoinOneToOneOwner(meta2, hint.children as any, childExplicitFields).filter(
+          child => child.field !== `${prop.inversedBy}:ref`,
+        ) as any;
         fields.push(
           ...this.getFieldsForJoinedLoad(qb, meta2, {
             ...options,
