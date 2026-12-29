@@ -5,7 +5,7 @@ import type { EntityProperty } from '../typings.js';
 /** Maps a database DATE column (date without time) to a JS `string` in YYYY-MM-DD format. */
 export class DateType extends Type<string | null | undefined, string | null | undefined> {
   override compareAsType(): string {
-    return 'string';
+    return this.prop?.runtimeType === 'Date' ? 'Date' : 'string';
   }
 
   override ensureComparable(): boolean {
@@ -13,7 +13,8 @@ export class DateType extends Type<string | null | undefined, string | null | un
   }
 
   override convertToJSValue(value: any, platform: Platform): string | null | undefined {
-    return platform.convertDateToJSValue(value);
+    // tedious returns DATE columns as `Date`, which is already what a `Date` property holds
+    return this.prop?.runtimeType === 'Date' ? value : platform.convertDateToJSValue(value);
   }
 
   override getColumnType(prop: EntityProperty, platform: Platform): string {
