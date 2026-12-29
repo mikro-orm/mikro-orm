@@ -1335,7 +1335,7 @@ __metadata:
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
     "@mikro-orm/mongodb": "npm:7.2.16"
-    mongodb: "npm:7.10.1"
+    mongodb: "npm:8.0.0"
   peerDependencies:
     "@mikro-orm/core": 7.2.16
   languageName: unknown
@@ -1366,7 +1366,7 @@ __metadata:
   resolution: "@mikro-orm/mongodb@workspace:packages/mongodb"
   dependencies:
     "@mikro-orm/core": "npm:^7.2.16"
-    mongodb: "npm:7.10.1"
+    mongodb: "npm:8.0.0"
   peerDependencies:
     "@mikro-orm/core": 7.2.16
   languageName: unknown
@@ -3941,6 +3941,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"bson@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "bson@npm:8.0.0"
+  checksum: 10/186b2942c6889d14dd994b803b135126db05489f23365c3365fe1cacc97757afa81e8e88340d780f451ea65ae7650da2c1980660f8bf23bb078f0e44b85b8de8
+  languageName: node
+  linkType: hard
+
 "buffer-equal-constant-time@npm:^1.0.1":
   version: 1.0.1
   resolution: "buffer-equal-constant-time@npm:1.0.1"
@@ -6347,6 +6354,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"mongodb-connection-string-url@npm:^8.0.0":
+  version: 8.0.0
+  resolution: "mongodb-connection-string-url@npm:8.0.0"
+  dependencies:
+    "@types/whatwg-url": "npm:^13.0.0"
+    whatwg-url: "npm:^15.0.1"
+  checksum: 10/c85b0cdfd63baaa4450eb499ec7c396884f843ddca9b5376ebdf86d2fd136302ae515d5c7d76305c522104b68e484ec9a4239fde502ff6cfcde722cdb7c0ec4f
+  languageName: node
+  linkType: hard
+
 "mongodb-memory-server-core@npm:12.1.0":
   version: 12.1.0
   resolution: "mongodb-memory-server-core@npm:12.1.0"
@@ -6367,7 +6384,41 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mongodb@npm:7.10.1, mongodb@npm:^7.9.0":
+"mongodb@npm:8.0.0":
+  version: 8.0.0
+  resolution: "mongodb@npm:8.0.0"
+  dependencies:
+    "@mongodb-js/saslprep": "npm:^1.5.0"
+    bson: "npm:^8.0.0"
+    mongodb-connection-string-url: "npm:^8.0.0"
+  peerDependencies:
+    "@aws-sdk/credential-providers": ^3.1105.0
+    "@mongodb-js/zstd": ^8.0.0
+    gcp-metadata: ^9.0.3
+    kerberos: ^8.0.0
+    mongodb-client-encryption: ^8.0.0
+    snappy: ^7.4.3
+    socks: ^2.8.10
+  peerDependenciesMeta:
+    "@aws-sdk/credential-providers":
+      optional: true
+    "@mongodb-js/zstd":
+      optional: true
+    gcp-metadata:
+      optional: true
+    kerberos:
+      optional: true
+    mongodb-client-encryption:
+      optional: true
+    snappy:
+      optional: true
+    socks:
+      optional: true
+  checksum: 10/66e8dc8efe6d8bfe910950c400693888b311d3fa98c9df8a126f874e5a3ee8a1d5e947e155cf387a6ca8ce37d8bbd4b4c0e353bc748f4db14f2aaa1488a06f7c
+  languageName: node
+  linkType: hard
+
+"mongodb@npm:^7.9.0":
   version: 7.10.1
   resolution: "mongodb@npm:7.10.1"
   dependencies:

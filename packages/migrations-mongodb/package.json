@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@mikro-orm/mongodb": "7.2.16",
-    "mongodb": "7.10.1"
+    "mongodb": "8.0.0"
   },
   "devDependencies": {
     "@mikro-orm/core": "^7.2.16"
