@@ -1,0 +1,29 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`numeric and date defaults are valid values of their properties 1`] = `
+"import { type Opt, defineEntity, p } from '@mikro-orm/core';
+
+export class Book {
+  id!: number;
+  rating: number & Opt = -0.5;
+  views: number & Opt = 100000000000;
+  balance!: string & Opt;
+  score!: number & Opt;
+  meta!: any & Opt;
+  createdAt!: Date & Opt;
+}
+
+export const BookSchema = defineEntity({
+  class: Book,
+  properties: {
+    id: p.integer().primary().autoincrement(false),
+    rating: p.double(),
+    views: p.double(),
+    balance: p.decimal().precision(10).scale(2).defaultRaw(\`-1.5\`),
+    score: p.double().defaultRaw(\`(random() * (10)::double precision)\`),
+    meta: p.json().defaultRaw(\`'{}'\`),
+    createdAt: p.datetime().defaultRaw(\`'2024-01-01 10:00:00+00'\`),
+  },
+});
+"
+`;

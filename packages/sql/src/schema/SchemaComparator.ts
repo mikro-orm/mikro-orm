@@ -1510,7 +1510,9 @@ export class SchemaComparator {
       const defaultValueFrom = this.parseJsonDefault(from.default);
       const defaultValueTo = this.parseJsonDefault(to.default);
 
-      return Utils.equals(defaultValueFrom, defaultValueTo);
+      return (
+        Utils.equals(defaultValueFrom, defaultValueTo) || this.#helper.isSameDefaultExpression(from.default, to.default)
+      );
     }
 
     if (to.mappedType instanceof DateTimeType && from.default && to.default) {

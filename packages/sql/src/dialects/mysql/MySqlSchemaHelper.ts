@@ -1,9 +1,11 @@
 import {
+  DateTimeType,
+  DateType,
   type Dictionary,
   EnumType,
-  JsonType,
   StringType,
   TextType,
+  TimeType,
   type Transaction,
   type Type,
 } from '@mikro-orm/core';
@@ -29,6 +31,7 @@ export class MySqlSchemaHelper extends SchemaHelper {
     'now()': ['now()', 'current_timestamp'],
     'current_timestamp(?)': ['current_timestamp(?)'],
     'curdate()': ['(current_date)', 'curdate()'],
+    '(curdate())': ['(current_date)'],
     '0': ['0', 'false'],
   };
 
@@ -384,7 +387,9 @@ export class MySqlSchemaHelper extends SchemaHelper {
         mappedType,
         unsigned: col.column_type.endsWith(' unsigned'),
         length: col.length,
-        default: this.wrap(defaultValue, mappedType),
+        default: /default_generated/i.test(col.extra)
+          ? this.wrapExpressionDefault(defaultValue!)
+          : this.wrap(defaultValue, mappedType),
         nullable: col.is_nullable === 'YES',
         primary: col.column_key === 'PRI',
         unique: col.column_key === 'UNI',
@@ -797,19 +802,38 @@ export class MySqlSchemaHelper extends SchemaHelper {
   }
 
   protected wrap(val: string | null | undefined, type: Type<unknown>): string | null | undefined {
-    if (typeof val !== 'string' || val.length === 0) {
+    if (typeof val !== 'string') {
       return val;
     }
 
-    // text/blob literal defaults come back escaped twice with a charset introducer, e.g. `_utf8mb4\'it\\\'s\'` (JSON is parsed by the comparator)
-    const expression = type instanceof JsonType ? null : /^_\w+\\'(.*)\\'$/s.exec(val);
+    // temporal literals come back without quotes too
+    const quoted =
+      [StringType, TextType, EnumType, DateType, TimeType].some(t => type instanceof t) ||
+      (type instanceof DateTimeType && !/^current_timestamp/i.test(val));
+    return quoted ? this.platform.quoteDefaultValue(val) : val;
+  }
 
-    if (expression) {
-      return this.platform.quoteDefaultValue(this.unescapeDefault(expression[1].replace(/\\(.)/gs, '$1')));
+  /** Expression defaults come back without the parentheses, and with escaped literals, e.g. `concat(_utf8mb4\\'a\\',uuid())`. */
+  private wrapExpressionDefault(val: string): string {
+    const expr = val.replace(/\\(.)/gs, '$1');
+    const literal = /^_\w+'((?:[^'\\]|\\.)*)'$/s.exec(expr);
+
+    if (literal) {
+      return this.platform.quoteDefaultValue(this.unescapeDefault(literal[1]));
     }
 
-    const stringType = type instanceof StringType || type instanceof TextType || type instanceof EnumType;
-    return stringType ? this.platform.quoteDefaultValue(val) : val;
+    return /^(\(|current_timestamp|(true|false)$)/i.test(expr) ? expr : `(${expr})`;
+  }
+
+  /** MySQL prints `CONCAT('a', uuid())` back as `concat(_utf8mb4'a',uuid())`, string literals have to match exactly. */
+  override isSameDefaultExpression(from: string, to: string): boolean {
+    const normalize = (expr: string) =>
+      this.normalizeExpression(expr).replace(
+        /(?:\b_\w+)?('(?:[^'\\]|\\.|'')*')|[^'_]+/gs,
+        (part, literal?: string) => literal ?? part.toLowerCase().replace(/\s*,\s*/g, ','),
+      );
+
+    return normalize(from) === normalize(to);
   }
 
   override normalizeExpression(expr: string): string {
