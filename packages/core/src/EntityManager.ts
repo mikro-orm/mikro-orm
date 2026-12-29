@@ -112,7 +112,7 @@ import { MetadataError, OptimisticLockError, ValidationError } from './errors.js
 import type { CacheAdapter } from './cache/CacheAdapter.js';
 import { applyPopulateHints, getLoadingStrategy } from './entity/utils.js';
 import { TransactionManager } from './utils/TransactionManager.js';
-import { scopeCacheKey, stringifyCacheKey } from './cache/cache-key.js';
+import { getFunctionId, scopeCacheKey, stringifyCacheKey } from './cache/cache-key.js';
 
 /**
  * The EntityManager is the central access point to ORM functionality. It is a facade to all different ORM subsystems
@@ -3759,6 +3759,22 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     if (options.filters !== false && Utils.hasObjectKeys(filterParams)) {
       key.push({ filterParams });
+    }
+
+    const filters = Object.values(this.getContext(false).#filters);
+
+    if (options.filters !== false && filters.length > 0) {
+      key.push({
+        filters: filters.map(filter => ({
+          ...filter,
+          entity: Utils.asArray(filter.entity).map(entity => Utils.className(entity)),
+          // values captured by a callback are not visible here, only `args` are, and those come from the filter params
+          cond:
+            filter.cond instanceof Function && (filter.cond.length === 0 || filter.args === false)
+              ? getFunctionId(filter.cond)
+              : filter.cond,
+        })),
+      });
     }
 
     // session context (row level security) scopes cached rows per tenant/role, avoiding cross-context serves
