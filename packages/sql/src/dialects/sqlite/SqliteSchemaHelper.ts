@@ -440,7 +440,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
         const match = columnDefinitions[col.name].definition.match(re);
 
         if (match) {
-          generated = `${match[2]} ${storage}`;
+          generated = `(${match[2]}) ${storage}`;
         }
       }
 
@@ -743,7 +743,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
       // sqlite can only add or change a primary key by rebuilding the table
       [...Object.values(diff.addedIndexes), ...Object.values(diff.changedIndexes)].some(index => index.primary)
     ) {
-      return this.getAlterTempTableSQL(diff);
+      return this.getAlterTempTableSQL(diff, safe);
     }
 
     for (const index of Object.values(diff.removedIndexes)) {
@@ -767,7 +767,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
       (this.options.createForeignKeyConstraints && Utils.hasObjectKeys(diff.addedForeignKeys)) ||
       Utils.hasObjectKeys(diff.addedChecks)
     ) {
-      return this.getAlterTempTableSQL(diff);
+      return this.getAlterTempTableSQL(diff, safe);
     }
 
     for (const [oldColumnName, column] of Object.entries(diff.renamedColumns)) {
@@ -924,7 +924,18 @@ export class SqliteSchemaHelper extends SchemaHelper {
     };
   }
 
-  private getAlterTempTableSQL(changedTable: TableDifference): string[] {
+  private getAlterTempTableSQL(changedTable: TableDifference, safe?: boolean): string[] {
+    if (safe) {
+      // the old table gets dropped, so the new one has to take over what the safe mode keeps
+      for (const column of Object.values(changedTable.removedColumns)) {
+        if (!changedTable.toTable.hasColumn(column.name)) {
+          changedTable.toTable.addColumn({ ...column, primary: false, autoincrement: false });
+        }
+      }
+
+      changedTable.toTable.getTriggers().push(...Object.values(changedTable.removedTriggers));
+    }
+
     const tempName = `${changedTable.toTable.name}__temp_alter`;
     const quotedName = this.quote(changedTable.toTable.name);
     const quotedTempName = this.quote(tempName);
