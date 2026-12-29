@@ -748,6 +748,10 @@ export abstract class AbstractSqlDriver<Connection extends AbstractSqlConnection
       } else {
         qb.update(data).where(where);
 
+        if (options.em) {
+          await qb.applyJoinedFilters(options.em, options.filters);
+        }
+
         // reload generated columns and version fields
         const returning: string[] = [];
         meta?.props
@@ -942,6 +946,10 @@ export abstract class AbstractSqlDriver<Connection extends AbstractSqlConnection
     }
 
     const qb = this.createQueryBuilder(entityName, options.ctx, 'write', false, options.loggerContext).delete(where).withSchema(this.getSchemaName(meta, options));
+
+    if (options.em) {
+      await qb.applyJoinedFilters(options.em, options.filters);
+    }
 
     return this.rethrow(qb.execute('run', false));
   }

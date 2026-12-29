@@ -222,6 +222,9 @@ export interface NativeInsertUpdateOptions<T> {
   /** `nativeUpdate()` only option */
   upsert?: boolean;
   loggerContext?: LogContext;
+  filters?: FilterOptions;
+  /** @internal */
+  em?: EntityManager;
 }
 
 export interface NativeInsertUpdateManyOptions<T> extends NativeInsertUpdateOptions<T> {
@@ -273,6 +276,8 @@ export interface UpdateOptions<T> {
 
 export interface DeleteOptions<T> extends DriverMethodOptions {
   filters?: FilterOptions;
+  /** @internal */
+  em?: EntityManager;
 }
 
 export interface NativeDeleteOptions<T> extends DriverMethodOptions {

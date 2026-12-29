@@ -1493,7 +1493,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     where = await em.processWhere(entityName, where, { ...options, convertCustomTypes: false }, 'update');
     em.validator.validateParams(data, 'update data');
     em.validator.validateParams(where, 'update condition');
-    const res = await em.driver.nativeUpdate(entityName, where, data, { ctx: em.transactionContext, ...options });
+    const res = await em.driver.nativeUpdate(entityName, where, data, { ctx: em.transactionContext, em, ...options });
 
     return res.affectedRows;
   }
@@ -1508,7 +1508,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     entityName = Utils.className(entityName);
     where = await em.processWhere(entityName, where, options, 'delete');
     em.validator.validateParams(where, 'delete condition');
-    const res = await em.driver.nativeDelete(entityName, where, { ctx: em.transactionContext, ...options });
+    const res = await em.driver.nativeDelete(entityName, where, { ctx: em.transactionContext, em, ...options });
 
     return res.affectedRows;
   }
