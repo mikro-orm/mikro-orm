@@ -3633,9 +3633,11 @@ export abstract class AbstractSqlDriver<
           ) {
             for (const childField of Utils.getObjectQueryKeys(childOrder as Dictionary)) {
               const idx = prop.referencedPKs.indexOf(childField as EntityKey);
-              const order = (childOrder as Dictionary)[childField as string];
+              // a PK that is a relation can hold a nested order, only its own PK maps to the local column
+              const pkMeta = meta2.properties[childField as EntityKey]?.targetMeta;
+              const order = Utils.extractPK((childOrder as Dictionary)[childField as string], pkMeta);
 
-              if (idx !== -1 && order) {
+              if (idx !== -1 && Utils.isPrimaryKey(order)) {
                 orderBy.push({ [`${parentAlias}.${prop.joinColumns[idx]}` as EntityKey]: order } as QueryOrderMap<T>);
               }
             }
