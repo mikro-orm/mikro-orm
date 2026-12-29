@@ -518,11 +518,11 @@ const BookSchema = defineEntity({
   },
 });
 
-// Usage: create book with author reference
-const book = em.create(Book, { author: rel(Author, authorId) });
-
 export class Book extends BookSchema.class {}
 BookSchema.setClass(Book);
+
+// Usage: create book with author reference
+const book = em.create(Book, { author: rel(Author, authorId) });
 ```
 
   </TabItem>

@@ -527,6 +527,12 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
       // nullable relations and embeddables null out their joined columns, and a formula can yield null unannounced
       nullable ||= !!propMeta?.nullable || !!propMeta?.formula;
 
+      // keys of a JSON property have no metadata, and any of them can be missing from the document
+      if (insideJson && !propMeta) {
+        nullable = true;
+        offset ??= null!;
+      }
+
       if (Utils.isPlainObject(direction)) {
         if (offset === undefined) {
           throw CursorError.missingValue(meta.className, path);
@@ -576,8 +582,15 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
 
         const value = keys.length > 0 ? lex(0) : {};
 
+        // embeddables and JSON properties do not accept group operators, so those are lifted above the property
+        const nest = (cond: Dictionary): Dictionary => {
+          const op =
+            (insideJson || propMeta?.kind === ReferenceKind.EMBEDDED) && ['$and', '$or'].find(key => key in cond);
+          return op ? { [op]: cond[op].map(nest) } : { [prop]: cond };
+        };
+
         // an unconstrained group condition must not degrade to `{ [prop]: {} }`
-        return Utils.hasObjectKeys(value) ? { [prop]: value } : {};
+        return Utils.hasObjectKeys(value) ? nest(value) : {};
       }
 
       const { desc: isDesc, nullsFirst } = this.parseCursorDirection(direction);
@@ -617,7 +630,7 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
         }
 
         // No items after null in this direction, return impossible condition
-        return { [prop]: [] } as Dictionary;
+        return { [prop]: { $in: [] } };
       }
 
       // Non-null offset
@@ -727,7 +740,7 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
           );
         }
 
-        if (stringifyJsonArrays && prop.array && !object) {
+        if (stringifyJsonArrays && !object && (prop.array || data[prop.fieldNames[0]] != null)) {
           data[prop.fieldNames[0]] = this.platform.convertJsonToDatabaseValue(data[prop.fieldNames[0]]);
         }
 
