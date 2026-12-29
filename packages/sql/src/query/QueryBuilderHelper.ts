@@ -824,6 +824,24 @@ export class QueryBuilderHelper {
     const replacement = this.getOperatorReplacement(op, value);
     const rawField = Raw.isKnownFragmentSymbol(key);
     const fields = rawField ? [key as unknown as string] : Utils.splitPrimaryKeys(key);
+
+    // `{ name: { $not: { $like: 'a%' } } }` is the same as `{ $not: { name: { $like: 'a%' } } }`
+    if (op === '$not') {
+      let inner = value[op];
+
+      // a list means `$in`, or `$eq` for one tuple of a composite key, but a raw key keeps
+      // an empty list or one for a fragment with params as is, like it does without `$not`
+      const keepList =
+        rawField && Array.isArray(inner) && (inner.length === 0 || Raw.getKnownFragment(key)!.params.length > 0);
+
+      if (Array.isArray(inner) && !keepList) {
+        const tuple = fields.length > 1 && !inner.every(v => Array.isArray(v));
+        inner = { [tuple ? '$eq' : '$in']: inner };
+      }
+
+      return this._appendQueryCondition(type, { $not: { [key]: inner } });
+    }
+
     // a raw key's arity is opaque, so the row-value form is detected from the payload instead
     const rowValues =
       rawField &&
@@ -1469,6 +1487,13 @@ export class QueryBuilderHelper {
         }
       } else if (op === '$exists') {
         parts.push(`${lhs} ${replacement} null`);
+      } else if (op === '$not') {
+        const sql = this.buildEmbeddedArrayOperatorCondition(
+          lhs,
+          Utils.isPlainObject(val) ? val : { $eq: val },
+          params,
+        );
+        parts.push(sql ? `not (${sql})` : '1 = 0');
       } else if (val === null) {
         parts.push(`${lhs} ${replacement} null`);
       } else {
