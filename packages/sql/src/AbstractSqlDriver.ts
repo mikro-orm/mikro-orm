@@ -897,16 +897,9 @@ export abstract class AbstractSqlDriver<
     root: EntityData<T>,
     map: Dictionary,
   ) {
+    // lazy properties are included too, as long as they were selected
     const targetProps = (
-      mapToPk
-        ? meta.getPrimaryProps()
-        : meta.props.filter(prop =>
-            this.platform.shouldHaveColumn(
-              // a flattened child of an inlined embeddable is selected through that embeddable, lazy or not
-              this.isInlineEmbeddedChild(meta, prop) ? { ...prop, lazy: false } : prop,
-              (hint.children as any) || [],
-            ),
-          )
+      mapToPk ? meta.getPrimaryProps() : meta.props.filter(prop => this.platform.shouldHaveColumn(prop, true))
     ).filter(prop =>
       prop.fieldNames.some(name => typeof root[`${relationAlias}__${name}` as EntityKey<T>] !== 'undefined'),
     );
@@ -920,11 +913,6 @@ export abstract class AbstractSqlDriver<
       pkKeys: meta.getPrimaryProps().flatMap(pk => this.aliasedKeys(pk, relationAlias)),
       virtualProps: meta.props.filter(prop => !ref && prop.persist === false && prop.fieldNames),
     };
-  }
-
-  /** Whether `prop` is a flattened child of an inlined embeddable. */
-  private isInlineEmbeddedChild(meta: EntityMetadata, prop: EntityProperty): boolean {
-    return !!prop.embedded && meta.properties[prop.embedded[0]]?.object !== true;
   }
 
   private aliasedKeys(prop: EntityProperty, relationAlias: string): string[] {
@@ -2797,7 +2785,7 @@ export abstract class AbstractSqlDriver<
   protected shouldHaveColumn<T, U>(
     meta: EntityMetadata<T>,
     prop: EntityProperty<U>,
-    populate: readonly PopulateOptions<U>[],
+    populate: readonly PopulateOptions<U>[] | boolean,
     fields?: readonly InternalField<U>[],
     exclude?: readonly InternalField<U>[],
   ): boolean {
@@ -3207,20 +3195,17 @@ export abstract class AbstractSqlDriver<
     explicitFields?: readonly InternalField<T>[],
   ): InternalField<T>[] {
     if (prop.kind === ReferenceKind.EMBEDDED && !prop.object) {
-      // `explicitFields` are relative to the embeddable's owner, so a nested embeddable is named by its own key, not
-      // by its flattened name. Lazy children load when the fields name them, or name the whole embeddable.
-      const key = prop.embedded ? prop.embedded[prop.embedded.length - 1] : prop.name;
-      const whole = explicitFields?.some(f => f === key) ?? false;
+      // the fields are relative to the owner of the embeddable, so nested ones are not named by their flattened name
+      const key = prop.embedded?.[1] ?? prop.name;
+      const whole = !!explicitFields?.some(f => f === key);
+      const childFields = whole ? [] : Utils.extractChildElements((explicitFields ?? []) as string[], key);
 
       return Object.entries(prop.embeddedProps).flatMap(([name, childProp]) => {
-        const childFields = explicitFields ? Utils.extractChildElements(explicitFields as string[], key) : [];
-        const explicit = whole || childFields.some(f => f === name || f.startsWith(`${name}.`));
-
         if (
           !this.shouldHaveColumn(
             prop.targetMeta!,
             { ...childProp, name },
-            explicit ? [{ field: name } as PopulateOptions<T>] : [],
+            whole || childFields.length > 0, // explicitly requested lazy properties
             childFields.length > 0 ? childFields : undefined,
           )
         ) {
