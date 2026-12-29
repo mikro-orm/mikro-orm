@@ -10,6 +10,24 @@ export class Migration20191013214813 extends Migration {
 
   override up(): void | Promise<void> {
     this.addSql(\`create schema if not exists "custom";\`);
+    this.addSql(\`create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);\`);
+    this.addSql(\`create index "custom_email_index_name" on "custom"."author2" ("email");\`);
+    this.addSql(\`alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");\`);
+    this.addSql(\`create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");\`);
+    this.addSql(\`create index "author2_born_index" on "custom"."author2" ("born");\`);
+    this.addSql(\`create index "born_time_idx" on "custom"."author2" ("born_time");\`);
+    this.addSql(\`create index "custom_idx_name_123" on "custom"."author2" ("name");\`);
+    this.addSql(\`create index "author2_name_age_index" on "custom"."author2" ("name", "age");\`);
+    this.addSql(\`alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");\`);
+
+    this.addSql(\`create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
+
+    this.addSql(\`create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));\`);
+    this.addSql(\`comment on table "custom"."address2" is 'This is address table';\`);
+    this.addSql(\`comment on column "custom"."address2"."value" is 'This is address property';\`);
+
+    this.addSql(\`create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
+
     this.addSql(\`create table "custom"."book_tag2" ("id" bigserial primary key, "name" varchar(50) not null);\`);
 
     this.addSql(\`create table "custom"."foo_baz2" ("id" serial primary key, "name" varchar(255) not null, "code" varchar(255) not null, "version" timestamptz(3) not null default current_timestamp(3));\`);
@@ -26,16 +44,6 @@ export class Migration20191013214813 extends Migration {
     this.addSql(\`alter table "custom"."publisher2" add constraint "publisher2_enum4_check" check ("enum4" in ('a', 'b', 'c'));\`);
     this.addSql(\`alter table "custom"."publisher2" add constraint "publisher2_enum5_check" check ("enum5" in ('a'));\`);
 
-    this.addSql(\`create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);\`);
-    this.addSql(\`create index "custom_email_index_name" on "custom"."author2" ("email");\`);
-    this.addSql(\`alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");\`);
-    this.addSql(\`create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");\`);
-    this.addSql(\`create index "author2_born_index" on "custom"."author2" ("born");\`);
-    this.addSql(\`create index "born_time_idx" on "custom"."author2" ("born_time");\`);
-    this.addSql(\`create index "custom_idx_name_123" on "custom"."author2" ("name");\`);
-    this.addSql(\`create index "author2_name_age_index" on "custom"."author2" ("name", "age");\`);
-    this.addSql(\`alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");\`);
-
     this.addSql(\`create table "custom"."book2" ("uuid_pk" uuid not null, "created_at" timestamptz(3) not null default current_timestamp(3), "isbn" char(13) null, "title" varchar(255) null default '', "perex" text null, "price" numeric(8,2) null, "double" double precision null, "meta" jsonb null, "author_id" int not null, "publisher_id" int null, primary key ("uuid_pk"));\`);
     this.addSql(\`alter table "custom"."book2" add constraint "book2_isbn_unique" unique ("isbn");\`);
     this.addSql(\`create index "book2_title_index" on "custom"."book2" using gin(to_tsvector('simple', "title"));\`);
@@ -43,14 +51,6 @@ export class Migration20191013214813 extends Migration {
     this.addSql(\`create table "custom"."book2_tags" ("order" serial primary key, "book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null);\`);
 
     this.addSql(\`create table "custom"."book_to_tag_unordered" ("book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null, primary key ("book2_uuid_pk", "book_tag2_id"));\`);
-
-    this.addSql(\`create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
-
-    this.addSql(\`create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
-
-    this.addSql(\`create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));\`);
-    this.addSql(\`comment on table "custom"."address2" is 'This is address table';\`);
-    this.addSql(\`comment on column "custom"."address2"."value" is 'This is address property';\`);
 
     this.addSql(\`create table "custom"."test2" ("id" serial primary key, "name" varchar(255) null, "book_uuid_pk" uuid null, "parent_id" int null, "version" int not null default 1);\`);
     this.addSql(\`alter table "custom"."test2" add constraint "test2_book_uuid_pk_unique" unique ("book_uuid_pk");\`);
@@ -61,14 +61,22 @@ export class Migration20191013214813 extends Migration {
 
     this.addSql(\`create table "custom"."test2_bars" ("test2_id" int not null, "foo_bar2_id" int not null, primary key ("test2_id", "foo_bar2_id"));\`);
 
+    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;\`);
+    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;\`);
+
+    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+
+    this.addSql(\`alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+
+    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+
     this.addSql(\`alter table "custom"."foo_bar2" add constraint "foo_bar2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on delete set null;\`);
     this.addSql(\`alter table "custom"."foo_bar2" add constraint "foo_bar2_foo_bar_id_foreign" foreign key ("foo_bar_id") references "custom"."foo_bar2" ("id") on delete set null;\`);
 
     this.addSql(\`alter table "custom"."foo_param2" add constraint "foo_param2_bar_id_foreign" foreign key ("bar_id") references "custom"."foo_bar2" ("id") on update cascade on delete cascade;\`);
     this.addSql(\`alter table "custom"."foo_param2" add constraint "foo_param2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;\`);
-    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;\`);
 
     this.addSql(\`alter table "custom"."book2" add constraint "book2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id");\`);
     this.addSql(\`alter table "custom"."book2" add constraint "book2_publisher_id_foreign" foreign key ("publisher_id") references "custom"."publisher2" ("id") on delete set null;\`);
@@ -78,14 +86,6 @@ export class Migration20191013214813 extends Migration {
 
     this.addSql(\`alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book2_uuid_pk_foreign" foreign key ("book2_uuid_pk") references "custom"."book2" ("uuid_pk") on update cascade on delete cascade;\`);
     this.addSql(\`alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book_tag2_id_foreign" foreign key ("book_tag2_id") references "custom"."book_tag2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
 
     this.addSql(\`alter table "custom"."test2" add constraint "test2_book_uuid_pk_foreign" foreign key ("book_uuid_pk") references "custom"."book2" ("uuid_pk") on delete set null;\`);
     this.addSql(\`alter table "custom"."test2" add constraint "test2_parent_id_foreign" foreign key ("parent_id") references "custom"."test2" ("id") on delete set null;\`);
@@ -105,6 +105,24 @@ export class Migration20191013214813 extends Migration {
     "down": [],
     "up": [
       "create schema if not exists "custom";",
+      "create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);",
+      "create index "custom_email_index_name" on "custom"."author2" ("email");",
+      "alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");",
+      "create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");",
+      "create index "author2_born_index" on "custom"."author2" ("born");",
+      "create index "born_time_idx" on "custom"."author2" ("born_time");",
+      "create index "custom_idx_name_123" on "custom"."author2" ("name");",
+      "create index "author2_name_age_index" on "custom"."author2" ("name", "age");",
+      "alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");",
+      "",
+      "create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
+      "",
+      "create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));",
+      "comment on table "custom"."address2" is 'This is address table';",
+      "comment on column "custom"."address2"."value" is 'This is address property';",
+      "",
+      "create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
+      "",
       "create table "custom"."book_tag2" ("id" bigserial primary key, "name" varchar(50) not null);",
       "",
       "create table "custom"."foo_baz2" ("id" serial primary key, "name" varchar(255) not null, "code" varchar(255) not null, "version" timestamptz(3) not null default current_timestamp(3));",
@@ -121,16 +139,6 @@ export class Migration20191013214813 extends Migration {
       "alter table "custom"."publisher2" add constraint "publisher2_enum4_check" check ("enum4" in ('a', 'b', 'c'));",
       "alter table "custom"."publisher2" add constraint "publisher2_enum5_check" check ("enum5" in ('a'));",
       "",
-      "create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);",
-      "create index "custom_email_index_name" on "custom"."author2" ("email");",
-      "alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");",
-      "create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");",
-      "create index "author2_born_index" on "custom"."author2" ("born");",
-      "create index "born_time_idx" on "custom"."author2" ("born_time");",
-      "create index "custom_idx_name_123" on "custom"."author2" ("name");",
-      "create index "author2_name_age_index" on "custom"."author2" ("name", "age");",
-      "alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");",
-      "",
       "create table "custom"."book2" ("uuid_pk" uuid not null, "created_at" timestamptz(3) not null default current_timestamp(3), "isbn" char(13) null, "title" varchar(255) null default '', "perex" text null, "price" numeric(8,2) null, "double" double precision null, "meta" jsonb null, "author_id" int not null, "publisher_id" int null, primary key ("uuid_pk"));",
       "alter table "custom"."book2" add constraint "book2_isbn_unique" unique ("isbn");",
       "create index "book2_title_index" on "custom"."book2" using gin(to_tsvector('simple', "title"));",
@@ -138,14 +146,6 @@ export class Migration20191013214813 extends Migration {
       "create table "custom"."book2_tags" ("order" serial primary key, "book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null);",
       "",
       "create table "custom"."book_to_tag_unordered" ("book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null, primary key ("book2_uuid_pk", "book_tag2_id"));",
-      "",
-      "create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
-      "",
-      "create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
-      "",
-      "create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));",
-      "comment on table "custom"."address2" is 'This is address table';",
-      "comment on column "custom"."address2"."value" is 'This is address property';",
       "",
       "create table "custom"."test2" ("id" serial primary key, "name" varchar(255) null, "book_uuid_pk" uuid null, "parent_id" int null, "version" int not null default 1);",
       "alter table "custom"."test2" add constraint "test2_book_uuid_pk_unique" unique ("book_uuid_pk");",
@@ -156,14 +156,22 @@ export class Migration20191013214813 extends Migration {
       "",
       "create table "custom"."test2_bars" ("test2_id" int not null, "foo_bar2_id" int not null, primary key ("test2_id", "foo_bar2_id"));",
       "",
+      "alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;",
+      "alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;",
+      "",
+      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "",
+      "alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "",
+      "alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "",
       "alter table "custom"."foo_bar2" add constraint "foo_bar2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on delete set null;",
       "alter table "custom"."foo_bar2" add constraint "foo_bar2_foo_bar_id_foreign" foreign key ("foo_bar_id") references "custom"."foo_bar2" ("id") on delete set null;",
       "",
       "alter table "custom"."foo_param2" add constraint "foo_param2_bar_id_foreign" foreign key ("bar_id") references "custom"."foo_bar2" ("id") on update cascade on delete cascade;",
       "alter table "custom"."foo_param2" add constraint "foo_param2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;",
-      "alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;",
       "",
       "alter table "custom"."book2" add constraint "book2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id");",
       "alter table "custom"."book2" add constraint "book2_publisher_id_foreign" foreign key ("publisher_id") references "custom"."publisher2" ("id") on delete set null;",
@@ -173,14 +181,6 @@ export class Migration20191013214813 extends Migration {
       "",
       "alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book2_uuid_pk_foreign" foreign key ("book2_uuid_pk") references "custom"."book2" ("uuid_pk") on update cascade on delete cascade;",
       "alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book_tag2_id_foreign" foreign key ("book_tag2_id") references "custom"."book_tag2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
       "",
       "alter table "custom"."test2" add constraint "test2_book_uuid_pk_foreign" foreign key ("book_uuid_pk") references "custom"."book2" ("uuid_pk") on delete set null;",
       "alter table "custom"."test2" add constraint "test2_parent_id_foreign" foreign key ("parent_id") references "custom"."test2" ("id") on delete set null;",
@@ -208,6 +208,24 @@ export class Migration20191013214813 extends Migration {
 
   override up(): void | Promise<void> {
     this.addSql(\`create schema if not exists "custom";\`);
+    this.addSql(\`create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);\`);
+    this.addSql(\`create index "custom_email_index_name" on "custom"."author2" ("email");\`);
+    this.addSql(\`alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");\`);
+    this.addSql(\`create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");\`);
+    this.addSql(\`create index "author2_born_index" on "custom"."author2" ("born");\`);
+    this.addSql(\`create index "born_time_idx" on "custom"."author2" ("born_time");\`);
+    this.addSql(\`create index "custom_idx_name_123" on "custom"."author2" ("name");\`);
+    this.addSql(\`create index "author2_name_age_index" on "custom"."author2" ("name", "age");\`);
+    this.addSql(\`alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");\`);
+
+    this.addSql(\`create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
+
+    this.addSql(\`create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));\`);
+    this.addSql(\`comment on table "custom"."address2" is 'This is address table';\`);
+    this.addSql(\`comment on column "custom"."address2"."value" is 'This is address property';\`);
+
+    this.addSql(\`create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
+
     this.addSql(\`create table "custom"."book_tag2" ("id" bigserial primary key, "name" varchar(50) not null);\`);
 
     this.addSql(\`create table "custom"."foo_baz2" ("id" serial primary key, "name" varchar(255) not null, "code" varchar(255) not null, "version" timestamptz(3) not null default current_timestamp(3));\`);
@@ -224,16 +242,6 @@ export class Migration20191013214813 extends Migration {
     this.addSql(\`alter table "custom"."publisher2" add constraint "publisher2_enum4_check" check ("enum4" in ('a', 'b', 'c'));\`);
     this.addSql(\`alter table "custom"."publisher2" add constraint "publisher2_enum5_check" check ("enum5" in ('a'));\`);
 
-    this.addSql(\`create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);\`);
-    this.addSql(\`create index "custom_email_index_name" on "custom"."author2" ("email");\`);
-    this.addSql(\`alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");\`);
-    this.addSql(\`create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");\`);
-    this.addSql(\`create index "author2_born_index" on "custom"."author2" ("born");\`);
-    this.addSql(\`create index "born_time_idx" on "custom"."author2" ("born_time");\`);
-    this.addSql(\`create index "custom_idx_name_123" on "custom"."author2" ("name");\`);
-    this.addSql(\`create index "author2_name_age_index" on "custom"."author2" ("name", "age");\`);
-    this.addSql(\`alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");\`);
-
     this.addSql(\`create table "custom"."book2" ("uuid_pk" uuid not null, "created_at" timestamptz(3) not null default current_timestamp(3), "isbn" char(13) null, "title" varchar(255) null default '', "perex" text null, "price" numeric(8,2) null, "double" double precision null, "meta" jsonb null, "author_id" int not null, "publisher_id" int null, primary key ("uuid_pk"));\`);
     this.addSql(\`alter table "custom"."book2" add constraint "book2_isbn_unique" unique ("isbn");\`);
     this.addSql(\`create index "book2_title_index" on "custom"."book2" using gin(to_tsvector('simple', "title"));\`);
@@ -241,14 +249,6 @@ export class Migration20191013214813 extends Migration {
     this.addSql(\`create table "custom"."book2_tags" ("order" serial primary key, "book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null);\`);
 
     this.addSql(\`create table "custom"."book_to_tag_unordered" ("book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null, primary key ("book2_uuid_pk", "book_tag2_id"));\`);
-
-    this.addSql(\`create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
-
-    this.addSql(\`create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));\`);
-
-    this.addSql(\`create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));\`);
-    this.addSql(\`comment on table "custom"."address2" is 'This is address table';\`);
-    this.addSql(\`comment on column "custom"."address2"."value" is 'This is address property';\`);
 
     this.addSql(\`create table "custom"."test2" ("id" serial primary key, "name" varchar(255) null, "book_uuid_pk" uuid null, "parent_id" int null, "version" int not null default 1);\`);
     this.addSql(\`alter table "custom"."test2" add constraint "test2_book_uuid_pk_unique" unique ("book_uuid_pk");\`);
@@ -259,14 +259,22 @@ export class Migration20191013214813 extends Migration {
 
     this.addSql(\`create table "custom"."test2_bars" ("test2_id" int not null, "foo_bar2_id" int not null, primary key ("test2_id", "foo_bar2_id"));\`);
 
+    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;\`);
+    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;\`);
+
+    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+
+    this.addSql(\`alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+
+    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
+
     this.addSql(\`alter table "custom"."foo_bar2" add constraint "foo_bar2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on delete set null;\`);
     this.addSql(\`alter table "custom"."foo_bar2" add constraint "foo_bar2_foo_bar_id_foreign" foreign key ("foo_bar_id") references "custom"."foo_bar2" ("id") on delete set null;\`);
 
     this.addSql(\`alter table "custom"."foo_param2" add constraint "foo_param2_bar_id_foreign" foreign key ("bar_id") references "custom"."foo_bar2" ("id") on update cascade on delete cascade;\`);
     this.addSql(\`alter table "custom"."foo_param2" add constraint "foo_param2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;\`);
-    this.addSql(\`alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;\`);
 
     this.addSql(\`alter table "custom"."book2" add constraint "book2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id");\`);
     this.addSql(\`alter table "custom"."book2" add constraint "book2_publisher_id_foreign" foreign key ("publisher_id") references "custom"."publisher2" ("id") on delete set null;\`);
@@ -276,14 +284,6 @@ export class Migration20191013214813 extends Migration {
 
     this.addSql(\`alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book2_uuid_pk_foreign" foreign key ("book2_uuid_pk") references "custom"."book2" ("uuid_pk") on update cascade on delete cascade;\`);
     this.addSql(\`alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book_tag2_id_foreign" foreign key ("book_tag2_id") references "custom"."book_tag2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-    this.addSql(\`alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-    this.addSql(\`alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
-
-    this.addSql(\`alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;\`);
 
     this.addSql(\`alter table "custom"."test2" add constraint "test2_book_uuid_pk_foreign" foreign key ("book_uuid_pk") references "custom"."book2" ("uuid_pk") on delete set null;\`);
     this.addSql(\`alter table "custom"."test2" add constraint "test2_parent_id_foreign" foreign key ("parent_id") references "custom"."test2" ("id") on delete set null;\`);
@@ -303,6 +303,24 @@ export class Migration20191013214813 extends Migration {
     "down": [],
     "up": [
       "create schema if not exists "custom";",
+      "create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);",
+      "create index "custom_email_index_name" on "custom"."author2" ("email");",
+      "alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");",
+      "create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");",
+      "create index "author2_born_index" on "custom"."author2" ("born");",
+      "create index "born_time_idx" on "custom"."author2" ("born_time");",
+      "create index "custom_idx_name_123" on "custom"."author2" ("name");",
+      "create index "author2_name_age_index" on "custom"."author2" ("name", "age");",
+      "alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");",
+      "",
+      "create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
+      "",
+      "create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));",
+      "comment on table "custom"."address2" is 'This is address table';",
+      "comment on column "custom"."address2"."value" is 'This is address property';",
+      "",
+      "create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
+      "",
       "create table "custom"."book_tag2" ("id" bigserial primary key, "name" varchar(50) not null);",
       "",
       "create table "custom"."foo_baz2" ("id" serial primary key, "name" varchar(255) not null, "code" varchar(255) not null, "version" timestamptz(3) not null default current_timestamp(3));",
@@ -319,16 +337,6 @@ export class Migration20191013214813 extends Migration {
       "alter table "custom"."publisher2" add constraint "publisher2_enum4_check" check ("enum4" in ('a', 'b', 'c'));",
       "alter table "custom"."publisher2" add constraint "publisher2_enum5_check" check ("enum5" in ('a'));",
       "",
-      "create table "custom"."author2" ("id" serial primary key, "created_at" timestamptz(3) not null default current_timestamp(3), "updated_at" timestamptz(3) not null default current_timestamp(3), "name" varchar(255) not null, "email" varchar(255) not null, "age" int null, "terms_accepted" boolean not null default false, "optional" boolean null, "identities" text[] null, "born" date null, "born_time" time(0) null, "favourite_book_uuid_pk" uuid null, "favourite_author_id" int null, "identity" jsonb null);",
-      "create index "custom_email_index_name" on "custom"."author2" ("email");",
-      "alter table "custom"."author2" add constraint "custom_email_unique_name" unique ("email");",
-      "create index "author2_terms_accepted_index" on "custom"."author2" ("terms_accepted");",
-      "create index "author2_born_index" on "custom"."author2" ("born");",
-      "create index "born_time_idx" on "custom"."author2" ("born_time");",
-      "create index "custom_idx_name_123" on "custom"."author2" ("name");",
-      "create index "author2_name_age_index" on "custom"."author2" ("name", "age");",
-      "alter table "custom"."author2" add constraint "author2_name_email_unique" unique ("name", "email");",
-      "",
       "create table "custom"."book2" ("uuid_pk" uuid not null, "created_at" timestamptz(3) not null default current_timestamp(3), "isbn" char(13) null, "title" varchar(255) null default '', "perex" text null, "price" numeric(8,2) null, "double" double precision null, "meta" jsonb null, "author_id" int not null, "publisher_id" int null, primary key ("uuid_pk"));",
       "alter table "custom"."book2" add constraint "book2_isbn_unique" unique ("isbn");",
       "create index "book2_title_index" on "custom"."book2" using gin(to_tsvector('simple', "title"));",
@@ -336,14 +344,6 @@ export class Migration20191013214813 extends Migration {
       "create table "custom"."book2_tags" ("order" serial primary key, "book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null);",
       "",
       "create table "custom"."book_to_tag_unordered" ("book2_uuid_pk" uuid not null, "book_tag2_id" bigint not null, primary key ("book2_uuid_pk", "book_tag2_id"));",
-      "",
-      "create table "custom"."author2_following" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
-      "",
-      "create table "custom"."author_to_friend" ("author2_1_id" int not null, "author2_2_id" int not null, primary key ("author2_1_id", "author2_2_id"));",
-      "",
-      "create table "custom"."address2" ("author_id" int not null, "value" varchar(255) not null, primary key ("author_id"));",
-      "comment on table "custom"."address2" is 'This is address table';",
-      "comment on column "custom"."address2"."value" is 'This is address property';",
       "",
       "create table "custom"."test2" ("id" serial primary key, "name" varchar(255) null, "book_uuid_pk" uuid null, "parent_id" int null, "version" int not null default 1);",
       "alter table "custom"."test2" add constraint "test2_book_uuid_pk_unique" unique ("book_uuid_pk");",
@@ -354,14 +354,22 @@ export class Migration20191013214813 extends Migration {
       "",
       "create table "custom"."test2_bars" ("test2_id" int not null, "foo_bar2_id" int not null, primary key ("test2_id", "foo_bar2_id"));",
       "",
+      "alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;",
+      "alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;",
+      "",
+      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "",
+      "alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "",
+      "alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
+      "",
       "alter table "custom"."foo_bar2" add constraint "foo_bar2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on delete set null;",
       "alter table "custom"."foo_bar2" add constraint "foo_bar2_foo_bar_id_foreign" foreign key ("foo_bar_id") references "custom"."foo_bar2" ("id") on delete set null;",
       "",
       "alter table "custom"."foo_param2" add constraint "foo_param2_bar_id_foreign" foreign key ("bar_id") references "custom"."foo_bar2" ("id") on update cascade on delete cascade;",
       "alter table "custom"."foo_param2" add constraint "foo_param2_baz_id_foreign" foreign key ("baz_id") references "custom"."foo_baz2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."author2" add constraint "author2_favourite_book_uuid_pk_foreign" foreign key ("favourite_book_uuid_pk") references "custom"."book2" ("uuid_pk") on update no action on delete cascade;",
-      "alter table "custom"."author2" add constraint "author2_favourite_author_id_foreign" foreign key ("favourite_author_id") references "custom"."author2" ("id") on delete set null;",
       "",
       "alter table "custom"."book2" add constraint "book2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id");",
       "alter table "custom"."book2" add constraint "book2_publisher_id_foreign" foreign key ("publisher_id") references "custom"."publisher2" ("id") on delete set null;",
@@ -371,14 +379,6 @@ export class Migration20191013214813 extends Migration {
       "",
       "alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book2_uuid_pk_foreign" foreign key ("book2_uuid_pk") references "custom"."book2" ("uuid_pk") on update cascade on delete cascade;",
       "alter table "custom"."book_to_tag_unordered" add constraint "book_to_tag_unordered_book_tag2_id_foreign" foreign key ("book_tag2_id") references "custom"."book_tag2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."author2_following" add constraint "author2_following_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "alter table "custom"."author2_following" add constraint "author2_following_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_1_id_foreign" foreign key ("author2_1_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "alter table "custom"."author_to_friend" add constraint "author_to_friend_author2_2_id_foreign" foreign key ("author2_2_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
-      "",
-      "alter table "custom"."address2" add constraint "address2_author_id_foreign" foreign key ("author_id") references "custom"."author2" ("id") on update cascade on delete cascade;",
       "",
       "alter table "custom"."test2" add constraint "test2_book_uuid_pk_foreign" foreign key ("book_uuid_pk") references "custom"."book2" ("uuid_pk") on delete set null;",
       "alter table "custom"."test2" add constraint "test2_parent_id_foreign" foreign key ("parent_id") references "custom"."test2" ("id") on delete set null;",
