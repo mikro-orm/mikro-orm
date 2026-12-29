@@ -1,4 +1,4 @@
-import { MikroORM } from '@mikro-orm/sqlite';
+import { MikroORM, Type } from '@mikro-orm/sqlite';
 import {
   Embeddable,
   Embedded,
@@ -7,6 +7,17 @@ import {
   Property,
   ReflectMetadataProvider,
 } from '@mikro-orm/decorators/legacy';
+
+// not null-safe, as the property is required
+class UpperCaseType extends Type<string, string> {
+  override convertToDatabaseValue(value: string) {
+    return value.toUpperCase();
+  }
+
+  override getColumnType() {
+    return 'text';
+  }
+}
 
 @Embeddable()
 class Geo {
@@ -18,6 +29,9 @@ class Geo {
 class Address {
   @Property({ type: 'string' })
   street!: string;
+
+  @Property({ type: UpperCaseType })
+  country!: string;
 
   @Property({ type: 'json', nullable: true })
   tags?: string[] | null;
@@ -54,7 +68,11 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await orm.schema.clear();
-  await orm.em.insert(User, { id: 1, name: 'Foo', address: { street: 'Main St', tags: ['home'], geo: { lat: 1 } } });
+  await orm.em.insert(User, {
+    id: 1,
+    name: 'Foo',
+    address: { street: 'Main St', country: 'cz', tags: ['home'], geo: { lat: 1 } },
+  });
 });
 
 afterAll(() => orm.close(true));
@@ -70,6 +88,7 @@ test('GH #9048: nativeUpdate clears an inline embeddable set to null', async () 
     id: 1,
     name: 'Bar',
     address_street: null,
+    address_country: null,
     address_tags: null,
     address_geo_lat: null,
   });
@@ -81,6 +100,10 @@ test('GH #9048: nativeUpdate works when the inline embeddable is the only update
 });
 
 test('GH #9048: nativeUpdate clears a nested inline embeddable set to null', async () => {
-  await orm.em.nativeUpdate(User, { id: 1 }, { address: { street: 'Main St', tags: ['home'], geo: null } });
+  await orm.em.nativeUpdate(
+    User,
+    { id: 1 },
+    { address: { street: 'Main St', country: 'cz', tags: ['home'], geo: null } },
+  );
   expect(await getRow()).toMatchObject({ address_street: 'Main St', address_tags: '["home"]', address_geo_lat: null });
 });
