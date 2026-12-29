@@ -40,9 +40,15 @@ beforeAll(async () => {
   orm.em.create(Author, { id: 3, name: 'c' });
   orm.em.create(Tag, { id: 1 });
   orm.em.create(Tag, { id: 2 });
+  orm.em.create(Author, { id: 4, name: 'd' });
+  orm.em.create(Tag, { id: 3 });
+  orm.em.create(Tag, { id: 4 });
+  orm.em.create(Tag, { id: 5 });
   orm.em.create(Book, { id: 1, price: 10, author: 3, tags: [1, 2] });
   orm.em.create(Book, { id: 2, price: 20, author: 2, tags: [1, 2] });
   orm.em.create(Book, { id: 3, price: 20, author: 1, tags: [1, 2] });
+  orm.em.create(Book, { id: 4, price: 30, author: 4, tags: [3, 5] });
+  orm.em.create(Book, { id: 5, price: 30, author: 4, tags: [4] });
   await orm.em.flush();
 });
 
@@ -80,4 +86,16 @@ test('paginated query keeps rows matched by a raw `$or` branch on another relati
 
   expect(total).toBe(3);
   expect(books.map(b => b.id)).toEqual([3, 2, 1]);
+});
+
+test('paginated query orders only by rows matching the conditions inside `$and`', async () => {
+  const books = await orm.em
+    .createQueryBuilder(Book, 'b')
+    .leftJoin('b.tags', 't')
+    .where({ $and: [{ 't.id': { $in: [3, 4] } }, { 'b.author': 4 }] })
+    .orderBy({ 't.id': 'desc' })
+    .limit(10)
+    .getResult();
+
+  expect(books.map(b => b.id)).toEqual([5, 4]);
 });
