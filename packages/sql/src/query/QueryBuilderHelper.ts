@@ -770,6 +770,10 @@ export class QueryBuilderHelper {
 
     const fields = Utils.splitPrimaryKeys(key);
 
+    if (fields.length > 1 && cond[key] === null) {
+      return this.processObjectSubCondition({ [key]: { $eq: null } }, key, type);
+    }
+
     if (this.#subQueries[key]) {
       const val = this.getValueReplacement(fields, cond[key], params, key);
       parts.push(`(${this.#subQueries[key]}) ${op} ${val}`);
@@ -840,6 +844,17 @@ export class QueryBuilderHelper {
       }
 
       return this._appendQueryCondition(type, { $not: { [key]: inner } });
+    }
+
+    // only postgres can compare a tuple with null, so each column gets its own check
+    if (fields.length > 1 && ['is', 'is not'].includes(replacement)) {
+      const check = { [replacement === 'is' ? '$eq' : '$ne']: null };
+      const conds = fields.map(field => {
+        const [a, f] = this.splitField(field as EntityKey);
+        return { [a === this.#alias ? f : field]: check };
+      });
+
+      return this.appendGroupCondition(type, '$and', conds);
     }
 
     // a raw key's arity is opaque, so the row-value form is detected from the payload instead
