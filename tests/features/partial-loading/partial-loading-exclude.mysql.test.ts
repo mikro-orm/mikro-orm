@@ -97,10 +97,9 @@ describe('partial loading via `exclude` (mysql)', () => {
     const t1 = rr.favouriteBook?.author;
     const t2 = rr.favouriteBook?.title;
     const t3 = rr.favouriteBook?.double;
-    const t4 =
-      rr.favouriteBook
-        // @ts-expect-error
-        ?.publisher?.$.name;
+    const t4 = rr.favouriteBook
+      // @ts-expect-error
+      ?.publisher?.$.name;
 
     // @ts-expect-error
     const t5 = rr.books.$[0].title;
