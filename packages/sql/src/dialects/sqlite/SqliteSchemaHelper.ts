@@ -731,7 +731,6 @@ export class SqliteSchemaHelper extends SchemaHelper {
     const [schemaName, tableName] = this.splitTableName(diff.name);
 
     if (
-      // needs to go first, generating the `add column` queries consumes the column checks of the target table
       Utils.hasObjectKeys(diff.addedChecks) ||
       Utils.hasObjectKeys(diff.removedChecks) ||
       Utils.hasObjectKeys(diff.changedChecks) ||
