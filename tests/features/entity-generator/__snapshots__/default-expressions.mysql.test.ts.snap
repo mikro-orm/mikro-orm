@@ -28,7 +28,7 @@ export const BookSchema = defineEntity({
     label: p.string().length(36),
     note: p.string().length(36),
     active: p.boolean(),
-    slug: p.string().length(36).defaultRaw(\`(concat('it\\\\'s',uuid()))\`),
+    slug: p.string().length(36).defaultRaw(\`(concat(_utf8mb4'it\\\\'s',uuid()))\`),
     pages: p.integer().defaultRaw(\`(1 + 2)\`),
     price: p.decimal().precision(10).scale(2).defaultRaw(\`1.50\`),
     meta: p.json().defaultRaw(\`(json_object())\`),

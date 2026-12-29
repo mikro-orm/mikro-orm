@@ -67,7 +67,6 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['string', 'varchar(36)', `(concat('a', 'b'))`, `(concat('a', 'B'))`],
   ['string', 'varchar(36)', `(lower('a'))`, `(lower('A'))`],
   ['string', 'varchar(36)', `(concat('(a)', 'b'))`, `(concat('a', 'b'))`],
-  ['string', 'varchar(36)', `'Draft'`, `'draft'`],
   ['string', 'varchar(36)', `''`, `'draft'`],
   ['string', 'varchar(36)', `'2024-01-01'`, `'2024-01-01 00:00:00'`],
   ['json', 'json', `('{"a": "x"}')`, `(json_object('a', 'x'))`],

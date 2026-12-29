@@ -815,8 +815,8 @@ export class MySqlSchemaHelper extends SchemaHelper {
 
   /** Expression defaults come back without the parentheses, and with escaped literals, e.g. `concat(_utf8mb4\\'a\\',uuid())`. */
   private wrapExpressionDefault(val: string): string {
-    const expr = val.replace(/\\(.)/gs, '$1').replace(/(?:\b_\w+)?('(?:[^'\\]|\\.)*')/gs, '$1');
-    const literal = /^'((?:[^'\\]|\\.)*)'$/s.exec(expr);
+    const expr = val.replace(/\\(.)/gs, '$1');
+    const literal = /^_\w+'((?:[^'\\]|\\.)*)'$/s.exec(expr);
 
     if (literal) {
       return this.platform.quoteDefaultValue(this.unescapeDefault(literal[1]));
@@ -825,11 +825,11 @@ export class MySqlSchemaHelper extends SchemaHelper {
     return /^(\(|current_timestamp|(true|false)$)/i.test(expr) ? expr : `(${expr})`;
   }
 
-  /** MySQL prints `CONCAT('a', uuid())` back as `concat('a',uuid())`, string literals have to match exactly. */
+  /** MySQL prints `CONCAT('a', uuid())` back as `concat(_utf8mb4'a',uuid())`, string literals have to match exactly. */
   override isSameDefaultExpression(from: string, to: string): boolean {
     const normalize = (expr: string) =>
       this.normalizeExpression(expr).replace(
-        /('(?:[^'\\]|\\.|'')*')|[^']+/gs,
+        /(?:\b_\w+)?('(?:[^'\\]|\\.|'')*')|[^'_]+/gs,
         (part, literal?: string) => literal ?? part.toLowerCase().replace(/\s*,\s*/g, ','),
       );
 

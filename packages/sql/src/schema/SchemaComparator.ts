@@ -10,8 +10,6 @@ import {
   JsonType,
   type Logger,
   parseJsonSafe,
-  StringType,
-  TextType,
   Utils,
 } from '@mikro-orm/core';
 import type {
@@ -1488,11 +1486,6 @@ export class SchemaComparator {
     return /^-?\d+$/.test(value) ? BigInt(value) : null;
   }
 
-  /** Functions and keywords can be printed back in a different case, but in a string literal it makes a different default. */
-  private lowerCaseDefault(val: string): string {
-    return val.replace(/('(?:[^'\\]|\\.)*'?)|[^']+/gs, (part, literal?: string) => literal ?? part.toLowerCase());
-  }
-
   hasSameDefaultValue(from: Column, to: Column): boolean {
     if (
       from.default == null ||
@@ -1524,10 +1517,8 @@ export class SchemaComparator {
 
     if (to.mappedType instanceof DateTimeType && from.default && to.default) {
       // normalize now/current_timestamp defaults, also remove `()` from the end of default expression
-      const defaultValueFrom = this.lowerCaseDefault(from.default)
-        .replace('current_timestamp', 'now')
-        .replace(/\(\)$/, '');
-      const defaultValueTo = this.lowerCaseDefault(to.default).replace('current_timestamp', 'now').replace(/\(\)$/, '');
+      const defaultValueFrom = from.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
+      const defaultValueTo = to.default.toLowerCase().replace('current_timestamp', 'now').replace(/\(\)$/, '');
 
       return defaultValueFrom === defaultValueTo || this.#helper.isSameDefaultExpression(from.default, to.default);
     }
@@ -1560,13 +1551,8 @@ export class SchemaComparator {
       const defaultValueFrom = from.default.toString();
       const defaultValueTo = to.default.toString();
 
-      // literals of other types are not case-sensitive (uuid, interval), and a renamed enum item cannot be used right away
-      const isString = to.mappedType instanceof StringType || to.mappedType instanceof TextType;
-      const normalize = (val: string) =>
-        !isString && val.startsWith("'") ? val.toLowerCase() : this.lowerCaseDefault(val);
-
       return (
-        normalize(defaultValueFrom) === normalize(defaultValueTo) ||
+        defaultValueFrom.toLowerCase() === defaultValueTo.toLowerCase() ||
         this.#helper.isSameDefaultExpression(defaultValueFrom, defaultValueTo)
       );
     }
