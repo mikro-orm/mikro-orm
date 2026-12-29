@@ -1251,6 +1251,11 @@ export class SchemaComparator {
           // lookbehind: only strip a real charset introducer, never an underscore inside a literal like 'a_b'
           .replace(/(?<![\w'])_\w+'(.*?)'/g, '$1')
           .replace(/!=/g, '<>')
+          // PostgreSQL prints `[not] like`, `[not] ilike` and `[not] similar to` back as operators
+          .replace(/!(?=~~|~ similar_to_escape)/g, 'not ')
+          .replace(/~~\*/g, 'ilike')
+          .replace(/~~/g, 'like')
+          .replace(/~ similar_to_escape/g, 'similar to')
           // `\b` keeps this from firing inside identifiers like `min(...)`
           .replace(/\bnot\s+in\s*\((.*?)\)/gi, '<> all (array[$1])')
           .replace(/\bin\s*\((.*?)\)/gi, '= any (array[$1])')
