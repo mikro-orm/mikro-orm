@@ -1860,6 +1860,9 @@ export class MetadataDiscovery {
         path.push(prop.fieldNames[0]);
         meta.properties[name].fieldNames = prop.fieldNames;
         meta.properties[name].embeddedPath = path;
+        meta.properties[name].persist = false; // only virtual as we store the whole object
+        meta.properties[name].userDefined = false; // mark this as a generated/internal property, so we can distinguish from user-defined non-persist properties
+        meta.properties[name].object = true;
         this.initCustomType(meta, meta.properties[name], false, true);
         const targetProp = prop.targetMeta?.getPrimaryProp() ?? meta.properties[name];
 
@@ -1872,9 +1875,6 @@ export class MetadataDiscovery {
           this.#platform.getSearchJsonPropertySQL(path.join('->'), targetProp.runtimeType ?? targetProp.type, true),
         );
         meta.properties[name].fieldNameRaw = fieldName.sql; // for querying in SQL drivers
-        meta.properties[name].persist = false; // only virtual as we store the whole object
-        meta.properties[name].userDefined = false; // mark this as a generated/internal property, so we can distinguish from user-defined non-persist properties
-        meta.properties[name].object = true;
       }
 
       this.initEmbeddables(meta, meta.properties[name], visited);
