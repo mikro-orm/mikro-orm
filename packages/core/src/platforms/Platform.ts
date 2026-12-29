@@ -357,9 +357,10 @@ export abstract class Platform {
     }
 
     const base = Math.pow(10, scale);
-    // round halves away from zero like the databases do, `Math.round()` alone would round negative halves up
-    const rounded = Math.round(Math.abs(+value) * (1 + Number.EPSILON) * base) / base;
-    return +value < 0 ? -rounded : rounded;
+    const scaled = Math.abs(+value) * base;
+    // round halves away from zero like the databases do, the epsilon would shift large values that are already exact
+    const rounded = Number.isInteger(scaled) ? scaled : Math.round(scaled * (1 + Number.EPSILON));
+    return (+value < 0 ? -rounded : rounded) / base;
   }
 
   getUuidTypeDeclarationSQL(column: { length?: number }): string {
