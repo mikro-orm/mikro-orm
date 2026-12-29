@@ -271,6 +271,7 @@ export abstract class AbstractSqlDriver<
 
     const { first, last, before, after } = options as FindByCursorOptions<T>;
     const isCursorPagination = [first, last, before, after].some(v => v != null);
+    qb.state.cursorPagination = isCursorPagination;
     qb.state.resolvedPopulateWhere = (options as Dictionary)._populateWhere;
     qb.select(fields as any)
       // only add populateWhere if we are populate-joining, as this will be used to add `on` conditions

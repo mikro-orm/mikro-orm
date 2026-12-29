@@ -38,7 +38,6 @@ export class MariaDbQueryBuilder<
 
           const [a, f] = this.helper.splitField(field as EntityKey<Entity>);
           const prop = this.helper.getProperty(f, a);
-          const type = this.platform.castColumn(prop);
           const fieldName = this.helper.mapper(field, this.type, prop?.nullable ? null : undefined, null);
 
           // virtual fields (e.g. `qb.as(...)`) have no column to reference inside `min()`; inline their expression
@@ -47,7 +46,7 @@ export class MariaDbQueryBuilder<
               ? this.resolveVirtualField(f, fieldName)
               : undefined;
           const expr = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
-          orderBy.push({ [raw(`min(${expr}${type})`) as any]: direction });
+          orderBy.push({ [raw(this.getPaginateOrderExpression(expr, direction, prop)) as any]: direction });
         }
       }
 

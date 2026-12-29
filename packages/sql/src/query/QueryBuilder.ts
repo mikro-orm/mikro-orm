@@ -562,6 +562,7 @@ export interface QBState<Entity extends object> {
   populateWhere?: ObjectQuery<Entity> | PopulateHint | `${PopulateHint}`;
   populateFilter?: ObjectQuery<Entity> | PopulateHint | `${PopulateHint}`;
   resolvedPopulateWhere?: ObjectQuery<Entity> | PopulateHint | `${PopulateHint}`;
+  cursorPagination?: boolean;
   populateMap: Dictionary<string>;
   aliasCounter: number;
   flags: Set<QueryFlag>;
@@ -4180,7 +4181,10 @@ export class QueryBuilder<
   private canDistributeOrBranches(branches: Dictionary[], joins: JoinOptions[]): boolean {
     const aliases = this.getOrBranchAliases(branches);
     const targeted = joins.filter(j => aliases.has(j.alias));
-    const flat = branches.every(branch => Object.keys(branch).every(k => !Utils.isOperator(k)));
+    // raw fragments (symbol keys) can reference any alias
+    const flat = branches.every(branch =>
+      Utils.getObjectQueryKeys(branch).every(k => !RawQueryFragment.isKnownFragmentSymbol(k) && !Utils.isOperator(k)),
+    );
 
     return aliases.size === 1 && targeted.length === 1 && flat;
   }
@@ -4368,6 +4372,17 @@ export class QueryBuilder<
     });
   }
 
+  /** Each root entity takes the position of its first row, which is the highest value when sorting `desc`. */
+  protected getPaginateOrderExpression(column: string, direction: unknown, prop?: EntityProperty): string {
+    // cursor conditions compare the raw values, so the page has to be picked by them too
+    const expr =
+      prop?.customOrder && !this.#state.cursorPagination
+        ? this.platform.generateCustomOrder(column, prop.customOrder)
+        : `${column}${this.platform.castColumn(prop)}`;
+
+    return `${/^(desc|-1)/i.test(`${direction}`) ? 'max' : 'min'}(${expr})`;
+  }
+
   protected wrapPaginateSubQuery(meta: EntityMetadata): void {
     const schema = this.getSchema(this.mainAlias);
     const pks = this.prepareFields(meta.primaryKeys, 'sub-query', schema) as string[];
@@ -4405,7 +4420,6 @@ export class QueryBuilder<
 
           const [a, f] = this.helper.splitField<Entity>(field);
           const prop = this.helper.getProperty(f, a);
-          const type = this.platform.castColumn(prop);
           const fieldName = this.helper.mapper(field, this.type, prop?.nullable ? null : undefined, null);
 
           // virtual fields (e.g. `qb.as(...)`) have no column to reference inside `min()`; inline their
@@ -4419,7 +4433,7 @@ export class QueryBuilder<
               ? this.resolveVirtualField(f, fieldName)
               : undefined;
           const expr = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
-          orderBy.push({ [raw(`min(${expr}${type})`)]: direction });
+          orderBy.push({ [raw(this.getPaginateOrderExpression(expr, direction, prop))]: direction });
         }
       }
 
@@ -4640,14 +4654,19 @@ export class QueryBuilder<
     for (const key of Object.keys(cond)) {
       const value = cond[key];
 
-      // Handle $and/$or operators - recurse into nested conditions
-      if (key === '$and' || key === '$or') {
+      // Handle $and operator - recurse into nested conditions
+      if (key === '$and') {
         if (Array.isArray(value)) {
           for (const item of value) {
             this.transferConditionsToJoin(item, join, path);
           }
         }
         continue;
+      }
+
+      // `$or` is moved only as a whole, separate branches would drop rows matching a sibling branch
+      if (key === '$or' && this.canDistributeOrBranches(value, [join])) {
+        join.cond = { $and: [join.cond, { $or: value }] };
       }
 
       // Check if this condition references the join alias
