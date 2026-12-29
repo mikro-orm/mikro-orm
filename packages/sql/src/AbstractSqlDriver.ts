@@ -897,10 +897,9 @@ export abstract class AbstractSqlDriver<
     root: EntityData<T>,
     map: Dictionary,
   ) {
+    // lazy properties are included too, as long as they were selected
     const targetProps = (
-      mapToPk
-        ? meta.getPrimaryProps()
-        : meta.props.filter(prop => this.platform.shouldHaveColumn(prop, (hint.children as any) || []))
+      mapToPk ? meta.getPrimaryProps() : meta.props.filter(prop => this.platform.shouldHaveColumn(prop, true))
     ).filter(prop =>
       prop.fieldNames.some(name => typeof root[`${relationAlias}__${name}` as EntityKey<T>] !== 'undefined'),
     );
@@ -1865,10 +1864,11 @@ export abstract class AbstractSqlDriver<
 
     const pks = Utils.flatten(pkProps.map(pk => meta.properties[pk].fieldNames));
 
-    const useTupleIn = pks.length <= 1 || this.platform.allowsComparingTuples();
-    const condTemplate = useTupleIn
-      ? `(${pks.map(() => '?').join(', ')})`
-      : `(${pks.map(pk => `${this.platform.quoteIdentifier(pk)} = ?`).join(' and ')})`;
+    // a tuple with `null` never matches, so empty concurrency check columns need to use `is null`
+    const useTupleIn =
+      pks.length <= 1 ||
+      (this.platform.allowsComparingTuples() &&
+        !where.some(cond => pkProps.some(pk => cond[pk as keyof FilterQuery<T>] == null)));
 
     const conds = where.flatMap(cond => {
       // with multiple PK columns the condition is looked up by property name, so it needs to stay an object
@@ -1882,12 +1882,20 @@ export abstract class AbstractSqlDriver<
         const versions: unknown[] = version?.$in ?? [version];
 
         return versions.map(v => {
-          pkProps.forEach(pk => {
+          const parts = pkProps.flatMap(pk => {
             const value = pk === meta.versionProperty ? v : cond[pk as keyof FilterQuery<T>];
+            const columns = meta.properties[pk].fieldNames.map(field => this.platform.quoteIdentifier(field));
+
+            if (value == null) {
+              return columns.map(column => `${column} is null`);
+            }
+
             params.push(...(Array.isArray(value) ? Utils.flatten(value as any) : [value]));
+
+            return columns.map(column => (useTupleIn ? '?' : `${column} = ?`));
           });
 
-          return condTemplate;
+          return `(${parts.join(useTupleIn ? ', ' : ' and ')})`;
         });
       }
 
@@ -2786,7 +2794,7 @@ export abstract class AbstractSqlDriver<
   protected shouldHaveColumn<T, U>(
     meta: EntityMetadata<T>,
     prop: EntityProperty<U>,
-    populate: readonly PopulateOptions<U>[],
+    populate: readonly PopulateOptions<U>[] | boolean,
     fields?: readonly InternalField<U>[],
     exclude?: readonly InternalField<U>[],
   ): boolean {
@@ -3196,21 +3204,24 @@ export abstract class AbstractSqlDriver<
     explicitFields?: readonly InternalField<T>[],
   ): InternalField<T>[] {
     if (prop.kind === ReferenceKind.EMBEDDED && !prop.object) {
-      return Object.entries(prop.embeddedProps).flatMap(([name, childProp]) => {
-        const childFields = explicitFields ? Utils.extractChildElements(explicitFields as string[], prop.name) : [];
+      // the fields are relative to the owner of the embeddable, so nested ones are not named by their flattened name
+      const key = prop.embedded?.[1] ?? prop.name;
+      const whole = !!explicitFields?.some(f => f === key);
+      const childFields = whole ? [] : Utils.extractChildElements((explicitFields ?? []) as string[], key);
 
+      return Object.entries(prop.embeddedProps).flatMap(([name, childProp]) => {
         if (
           !this.shouldHaveColumn(
             prop.targetMeta!,
             { ...childProp, name },
-            [],
+            whole || childFields.length > 0, // explicitly requested lazy properties
             childFields.length > 0 ? childFields : undefined,
           )
         ) {
           return [];
         }
 
-        return this.mapPropToFieldNames<T>(qb, childProp, tableAlias, meta, schema, childFields);
+        return this.mapPropToFieldNames<T>(qb, childProp, tableAlias, meta, schema, whole ? [name] : childFields);
       });
     }
 

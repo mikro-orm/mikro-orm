@@ -38,4 +38,17 @@ export class TransactionContext {
 
     return context?.em;
   }
+
+  /**
+   * Checks whether the current code runs inside a transaction callback of the given EntityManager.
+   */
+  static isInside(em: EntityManager): boolean {
+    let context = TransactionContext.currentTransactionContext();
+
+    while (context && context.em !== em) {
+      context = context.#parent;
+    }
+
+    return !!context;
+  }
 }

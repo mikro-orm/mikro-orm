@@ -9,6 +9,9 @@ import type { Transaction } from '../connections/Connection.js';
 import { helper } from '../entity/wrap.js';
 import type { Dictionary, EntityProperty } from '../typings.js';
 
+/** The nested transaction currently running on each parent transaction. */
+const running = new WeakMap<Transaction, { em: EntityManager; trx?: Transaction; promise?: Promise<unknown> }>();
+
 /**
  * Manages transaction lifecycle and propagation for EntityManager.
  */
@@ -314,15 +317,51 @@ export class TransactionManager {
     const propagateToUpperContext = this.shouldPropagateToUpperContext(em);
     const eventBroadcaster = new TransactionEventBroadcaster(fork, undefined);
 
-    return TransactionContext.create(fork, () =>
+    const current: NonNullable<ReturnType<typeof running.get>> = { em: fork };
+    let ctx = options.ctx;
+    let sibling = running.get(ctx!);
+
+    // savepoints are a stack, rolling back one discards the newer ones too, so siblings have to run one after another
+    while (sibling) {
+      if (!TransactionContext.isInside(sibling.em)) {
+        await sibling.promise!.catch(() => undefined);
+      } else if (sibling.trx) {
+        ctx = sibling.trx; // started from the callback of the running one, which can be waiting for it, so nest it there
+      } else {
+        break;
+      }
+
+      sibling = running.get(ctx!);
+    }
+
+    const promise = TransactionContext.create(fork, () =>
       fork.getConnection().transactional(
         async (trx: Transaction) => {
           fork.setTransactionContext(trx);
-          return this.executeTransactionFlow(fork, cb, propagateToUpperContext, em);
+          current.trx = trx;
+
+          try {
+            return await this.executeTransactionFlow(fork, cb, propagateToUpperContext, em);
+          } finally {
+            // a failed `Promise.all()` leaves nested transactions behind, they must not outlive this savepoint
+            while (ctx && running.has(trx)) {
+              await running.get(trx)!.promise!.catch(() => undefined);
+            }
+          }
         },
-        { sessionContext: fork.getTransactionSessionContext(), ...options, eventBroadcaster },
+        { sessionContext: fork.getTransactionSessionContext(), ...options, ctx, eventBroadcaster },
       ),
     );
+
+    if (!ctx || sibling) {
+      return promise;
+    }
+
+    const ret = promise.finally(() => running.delete(ctx));
+    current.promise = ret;
+    running.set(ctx, current);
+
+    return ret;
   }
 
   /**
