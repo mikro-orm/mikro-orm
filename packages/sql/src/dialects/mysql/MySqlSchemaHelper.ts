@@ -31,6 +31,7 @@ export class MySqlSchemaHelper extends SchemaHelper {
     'now()': ['now()', 'current_timestamp'],
     'current_timestamp(?)': ['current_timestamp(?)'],
     'curdate()': ['(current_date)', 'curdate()'],
+    '(curdate())': ['(current_date)'],
     '0': ['0', 'false'],
   };
 
@@ -806,8 +807,10 @@ export class MySqlSchemaHelper extends SchemaHelper {
     }
 
     // temporal literals come back without quotes too
-    const quoted = [StringType, TextType, EnumType, DateType, TimeType, DateTimeType].some(t => type instanceof t);
-    return quoted && !/^current_timestamp/i.test(val) ? this.platform.quoteDefaultValue(val) : val;
+    const quoted =
+      [StringType, TextType, EnumType, DateType, TimeType].some(t => type instanceof t) ||
+      (type instanceof DateTimeType && !/^current_timestamp/i.test(val));
+    return quoted ? this.platform.quoteDefaultValue(val) : val;
   }
 
   /** Expression defaults come back without the parentheses, and with escaped literals, e.g. `concat(_utf8mb4\\'a\\',uuid())`. */
@@ -819,7 +822,7 @@ export class MySqlSchemaHelper extends SchemaHelper {
       return this.platform.quoteDefaultValue(this.unescapeDefault(literal[1]));
     }
 
-    return /^(\(|current_timestamp|now\(\)$|curdate\(\)$)/i.test(expr) ? expr : `(${expr})`;
+    return /^(\(|current_timestamp|(true|false)$)/i.test(expr) ? expr : `(${expr})`;
   }
 
   /** MySQL prints `CONCAT('a', uuid())` back as `concat('a',uuid())`, string literals have to match exactly. */

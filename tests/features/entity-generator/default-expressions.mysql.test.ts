@@ -15,6 +15,8 @@ test('expression defaults are not mistaken for strings', async () => {
       id int primary key,
       token varchar(36) not null default (uuid()),
       label varchar(36) not null default 'uuid()',
+      note varchar(36) not null default 'current_timestamp',
+      active tinyint(1) not null default (false),
       slug varchar(36) not null default (concat('it''s', uuid())),
       pages int not null default (1 + 2),
       price decimal(10,2) not null default 1.5,

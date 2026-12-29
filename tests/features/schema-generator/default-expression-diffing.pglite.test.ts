@@ -65,6 +65,7 @@ test.each<Column>([
   ['number', 'int', `-5`],
   ['number', 'float8', `-0.1`],
   ['number', 'numeric(10,2)', `-1.5`],
+  ['string', 'interval', `'1 DAY'`],
 ])('default expression of a %s (%s) column does not produce a diff after create: %s', async (...column) => {
   await expect(diffAfterCreate(column)).resolves.toBe('');
 });

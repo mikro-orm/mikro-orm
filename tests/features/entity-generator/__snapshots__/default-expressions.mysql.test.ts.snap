@@ -7,6 +7,8 @@ export class Book {
   id!: number;
   token!: string & Opt;
   label: string & Opt = 'uuid()';
+  note: string & Opt = 'current_timestamp';
+  active: boolean & Opt = false;
   slug!: string & Opt;
   pages!: number & Opt;
   price!: string & Opt;
@@ -24,6 +26,8 @@ export const BookSchema = defineEntity({
     id: p.integer().primary().unsigned(false).autoincrement(false),
     token: p.string().length(36).defaultRaw(\`(uuid())\`),
     label: p.string().length(36),
+    note: p.string().length(36),
+    active: p.boolean(),
     slug: p.string().length(36).defaultRaw(\`(concat('it\\\\'s',uuid()))\`),
     pages: p.integer().defaultRaw(\`(1 + 2)\`),
     price: p.decimal().precision(10).scale(2).defaultRaw(\`1.50\`),

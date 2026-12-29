@@ -35,6 +35,7 @@ test.each<Column>([
   ['string', 'varchar(20)', `(current_date)`],
   ['string', 'varchar(20)', `''`],
   ['string', 'varchar(20)', `'uuid()'`],
+  ['string', 'varchar(20)', `'current_timestamp'`],
   ['string', 'text', `(uuid())`],
   ['string', 'binary(16)', `(uuid_to_bin(uuid(), 1))`],
   ['json', 'json', `(json_object())`],
@@ -46,9 +47,11 @@ test.each<Column>([
   ['number', 'double', `-0.1`],
   ['number', 'double', `(rand() * 10)`],
   ['string', 'date', `'2024-01-01'`],
+  ['string', 'date', `(curdate())`],
   ['string', 'time', `'10:00:00'`],
   ['Date', 'datetime', `'2024-01-01 10:00:00'`],
   ['Date', 'timestamp', `'2024-01-01 10:00:00'`],
+  ['Date', 'datetime', `(now())`],
   ['Date', 'datetime', `(now() + interval 1 day)`],
   ['Date', 'datetime', `(current_timestamp() + INTERVAL 1 DAY)`],
 ])('default of a %s (%s) column does not produce a diff after create: %s', async (...column) => {
@@ -62,6 +65,7 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['string', 'varchar(36)', `'uuid()'`, `(uuid())`],
   ['string', 'varchar(36)', `(lower('a b'))`, `(lower('ab'))`],
   ['string', 'varchar(36)', `(concat('a', 'b'))`, `(concat('a', 'B'))`],
+  ['string', 'varchar(36)', `(lower('a'))`, `(lower('A'))`],
   ['string', 'varchar(36)', `(concat('(a)', 'b'))`, `(concat('a', 'b'))`],
   ['string', 'varchar(36)', `'Draft'`, `'draft'`],
   ['string', 'varchar(36)', `''`, `'draft'`],
@@ -74,6 +78,7 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['string', 'time', `'10:00:00'`, `'10:00:01'`],
   ['Date', 'datetime(3)', `'2024-01-01 10:00:00.500'`, `'2024-01-01 10:00:00.050'`],
   ['Date', 'datetime', `'2024-01-01 10:00:00'`, `'2024-01-01 22:00:00'`],
+  ['Date', 'datetime', `(str_to_date('24','%y'))`, `(str_to_date('24','%Y'))`],
   ['Date', 'datetime', `(now() + interval 1 day)`, `(now() + interval 2 day)`],
 ])('changing the default of a %s (%s) column is detected: %s -> %s', async (type, columnType, from, to) => {
   await withSchema([type, columnType, from], async (orm, change) => {
