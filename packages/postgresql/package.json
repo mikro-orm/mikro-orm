@@ -52,7 +52,7 @@
     "pg": "8.23.1",
     "pg-connection-string": "2.14.1",
     "pg-cursor": "2.22.1",
-    "postgres-array": "3.0.4",
+    "postgres-array": "4.0.1",
     "postgres-date": "2.1.2",
     "postgres-interval": "4.2.0"
   },
