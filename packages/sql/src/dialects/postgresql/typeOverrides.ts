@@ -8,7 +8,7 @@
  *
  * Use `select typname, oid, typarray from pg_type order by oid` to look up OIDs.
  */
-type PostgreSqlArrayParser = (value: string) => string[];
+type PostgreSqlArrayParser = (value: string) => unknown;
 type PostgreSqlValueParser = (value: string) => unknown;
 
 export function createPostgreSqlTypeParsers(arrayParse: PostgreSqlArrayParser): Record<number, PostgreSqlValueParser> {
