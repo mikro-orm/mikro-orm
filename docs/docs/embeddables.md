@@ -504,6 +504,27 @@ address!: Address;
   </TabItem>
 </Tabs>
 
+## Check constraints
+
+[Check constraints](./defining-entities.md#check-constraints) defined on an embeddable are added to the table of every entity that embeds it. The `expression` callback receives the columns of the embeddable, with the prefix already applied:
+
+```ts
+const Dimensions = defineEntity({
+  name: 'Dimensions',
+  embeddable: true,
+  properties: {
+    width: p.double(),
+    height: p.double(),
+  },
+  // with a `size` property on the owner: `size_width > 0 and size_height > 0`
+  checks: [{ expression: columns => `${columns.width} > 0 and ${columns.height} > 0` }],
+});
+```
+
+String expressions and explicit constraint names are used as they are, so prefer the callback and the generated name when you embed the same embeddable more than once.
+
+> Checks are not created for embeddables stored as JSON (object mode and arrays), nor for polymorphic embeddables.
+
 ## Storing embeddables as objects
 
 You can also store the embeddable as an object instead of inlining its properties to the owning entity.
