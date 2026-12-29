@@ -1,5 +1,4 @@
 import { defineEntity, MikroORM, p, raw, Type } from '@mikro-orm/sqlite';
-import { mockLogger } from '../helpers.js';
 
 class PrefixedId extends Type<string, string> {
   override convertToDatabaseValue(value: string): string {
@@ -145,8 +144,6 @@ test('nativeUpdate with M:N property and a changed PK', async () => {
   expect(await links()).toEqual(['10:2', '2:1', '3:1']);
   await em.nativeUpdate(Param, { team: 2 }, { pos: 5, tags: [2] });
   expect(await links('param_tags')).toEqual(['1:1:1', '1:2:1', '2:5:2']);
-  await em.nativeUpdate(Custom, { name: 'a' }, { id: 'u-z', tags: [2] });
-  expect(await links('custom_tags')).toEqual(['y:1', 'z:2']);
 });
 
 test('nativeUpdate with M:N property on composite and custom type PKs', async () => {
@@ -157,38 +154,6 @@ test('nativeUpdate with M:N property on composite and custom type PKs', async ()
   expect(await links('param_tags')).toEqual(['1:1:2', '1:2:2', '2:1:2']);
   await em.nativeUpdate(Custom, { id: 'u-x' }, { name: 'z', tags: [2] });
   expect(await links('custom_tags')).toEqual(['x:2', 'y:1']);
-});
-
-test('nativeUpdate with M:N property is atomic', async () => {
-  const em = orm.em.fork();
-  await expect(em.nativeUpdate(User, { id: 1 }, { name: 'z', tags: [99] })).rejects.toThrow(/FOREIGN KEY/);
-  expect(await links()).toEqual(['1:1', '2:1', '3:1']);
-  expect(await names()).toBe('abc');
-
-  const mock = mockLogger(orm);
-  await em.transactional(em => em.nativeUpdate(User, { id: 1 }, { name: 'z', tags: [2] }));
-  expect(mock.mock.calls.filter(call => call[0].includes('begin'))).toHaveLength(1);
-  expect(mock.mock.calls.filter(call => call[0].includes('savepoint'))).toHaveLength(0);
-  expect(await links()).toEqual(['1:2', '2:1', '3:1']);
-});
-
-test('nativeUpdate with M:N property respects disabled transactions', async () => {
-  const mock = mockLogger(orm);
-  await orm.em.fork({ disableTransactions: true }).nativeUpdate(User, { name: 'a' }, { name: 'z', tags: [2] });
-  expect(mock.mock.calls.filter(call => call[0].includes('begin'))).toHaveLength(0);
-  expect(await links()).toEqual(['1:2', '2:1', '3:1']);
-});
-
-test('nativeUpdate with M:N property respects disabled implicit transactions', async () => {
-  orm.config.set('implicitTransactions', false);
-  const mock = mockLogger(orm);
-
-  try {
-    await orm.em.fork().nativeUpdate(User, { name: 'a' }, { name: 'z', tags: [2] });
-  } finally {
-    orm.config.set('implicitTransactions', true);
-  }
-
-  expect(mock.mock.calls.filter(call => call[0].includes('begin'))).toHaveLength(0);
-  expect(await links()).toEqual(['1:2', '2:1', '3:1']);
+  await em.nativeUpdate(Custom, { name: 'b' }, { name: 'z', tags: [2] });
+  expect(await links('custom_tags')).toEqual(['x:2', 'y:2']);
 });

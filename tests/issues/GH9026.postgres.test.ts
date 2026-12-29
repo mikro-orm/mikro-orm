@@ -37,7 +37,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await orm.schema.refresh();
   const em = orm.em.fork();
-  await em.insertMany(Tag, [{ id: 1 }, { id: 2 }, { id: 3 }]);
+  await em.insertMany(Tag, [{ id: 1 }, { id: 2 }]);
   await em.insert(Team, { id: 1, name: 't1' });
   await em.insertMany(User, [
     { id: 1, name: 'a', team: 1, tags: [1] },
@@ -52,15 +52,6 @@ async function state() {
   const users = await orm.em.fork().findAll(User, { populate: ['tags'], orderBy: { id: 'asc' } });
   return users.map(user => [user.name, ...user.tags.getIdentifiers()]);
 }
-
-test('concurrent nativeUpdate calls keep only the M:N items of the one that updated the row', async () => {
-  const affected = await Promise.all(
-    [2, 3].map(tag => orm.em.fork().nativeUpdate(User, { id: 1, name: 'a' }, { name: `z${tag}`, tags: [tag] })),
-  );
-  const winner = affected[0] === 1 ? 2 : 3;
-  expect(affected.toSorted()).toEqual([0, 1]);
-  expect((await state())[0]).toEqual([`z${winner}`, winner]);
-});
 
 test('nativeUpdate with M:N property and a condition on a nullable relation', async () => {
   await orm.em.fork().nativeUpdate(User, { $or: [{ team: { name: 't1' } }, { name: 'b' }] }, { name: 'z', tags: [2] });

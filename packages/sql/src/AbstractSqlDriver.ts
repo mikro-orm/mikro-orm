@@ -34,7 +34,6 @@ import {
   helper,
   isRaw,
   LoadStrategy,
-  LockMode,
   type LockOptions,
   type LoggingOptions,
   type NativeInsertUpdateManyOptions,
@@ -1549,21 +1548,6 @@ export abstract class AbstractSqlDriver<
     const meta = this.metadata.get(entityName);
     const pks = this.getPrimaryKeyFields(meta);
     const collections = this.extractManyToMany(meta, data);
-    const replaceCollections = !options.upsert && Utils.hasObjectKeys(collections);
-
-    if (
-      replaceCollections &&
-      !options.ctx &&
-      !options.em?.isTransactionDisabled() &&
-      this.platform.supportsTransactions() &&
-      this.config.get('implicitTransactions')
-    ) {
-      return this.getConnection('write').transactional(
-        ctx => this.nativeUpdate(entityName, where, { ...data, ...collections }, { ...options, ctx }),
-        { loggerContext: options.loggerContext },
-      );
-    }
-
     let res = { affectedRows: 0, insertId: 0, row: {} } as QueryResult<T>;
 
     if (Utils.isPrimaryKey(where) && pks.length === 1) {
@@ -1575,8 +1559,23 @@ export abstract class AbstractSqlDriver<
       where = (await this.applyUnionWhere(meta, where as ObjectQuery<T>, options, true)) as FilterQuery<T>;
     }
 
+    let owners: object[] = [where as object];
+
     // the update can change the columns used in the condition, so the owners need to be resolved upfront
-    const owners = replaceCollections ? await this.findCollectionOwners(meta, where, data, options) : undefined;
+    if (!options.upsert && Utils.hasObjectKeys(collections)) {
+      const qb = this.createQueryBuilder<T>(
+        entityName,
+        options.ctx,
+        'write',
+        options.convertCustomTypes,
+        options.loggerContext,
+      )
+        .withSchema(this.getSchemaName(meta, options))
+        .select(meta.primaryKeys as any)
+        .where(where as any);
+      qb.setAbortOptions(pickAbortOptions(options));
+      owners = await this.rethrow(qb.execute<T[]>('all'));
+    }
 
     if (options.upsert && meta.tptParent) {
       res = await this.nativeUpdateMany(entityName, [where], [data], options);
@@ -1631,38 +1630,12 @@ export abstract class AbstractSqlDriver<
       res = await this.rethrow(qb.execute('run', false));
     }
 
-    const pk = Utils.getOrderedPrimaryKeys({ ...(where as Dictionary), ...data } as Record<string, Primary<T>>, meta);
-    await this.processManyToManyBatch<T>(meta, owners ?? [pk], collections, true, options);
-
-    return res;
-  }
-
-  /** Locks the rows matched by an update and returns their primary keys as they will be after it, in the database format. */
-  private async findCollectionOwners<T extends object>(
-    meta: EntityMetadata<T>,
-    where: FilterQuery<T>,
-    data: EntityDictionary<T>,
-    options: NativeInsertUpdateOptions<T>,
-  ): Promise<Primary<T>[][]> {
-    const qb = this.createQueryBuilder<T>(
-      meta.class,
-      options.ctx,
-      'write',
-      options.convertCustomTypes,
-      options.loggerContext,
-    ).withSchema(this.getSchemaName(meta, options));
-    qb.setAbortOptions(pickAbortOptions(options));
-    qb.select(meta.primaryKeys as any).where(where as any);
-
-    if (options.ctx) {
-      qb.setLockMode(LockMode.PESSIMISTIC_WRITE);
+    for (const owner of owners) {
+      const pk = Utils.getOrderedPrimaryKeys({ ...owner, ...data } as Record<string, Primary<T>>, meta);
+      await this.processManyToMany<T>(meta, pk, collections, true, options);
     }
 
-    const rows = await this.rethrow(qb.execute<Dictionary[]>('all', false));
-    const changed = Object.fromEntries(meta.primaryKeys.filter(pk => pk in data).map(pk => [pk, data[pk]]));
-    const changedFields = this.mapDataToFieldNames(changed, false, meta.properties, options.convertCustomTypes);
-
-    return rows.map(row => this.getPrimaryKeyFields(meta).map(field => changedFields[field] ?? row[field]));
+    return res;
   }
 
   override async nativeUpdateMany<T extends object>(
@@ -3415,16 +3388,6 @@ export abstract class AbstractSqlDriver<
     clear: boolean,
     options?: DriverMethodOptions,
   ) {
-    await this.processManyToManyBatch(meta, [pks], collections, clear, options);
-  }
-
-  private async processManyToManyBatch<T extends object>(
-    meta: EntityMetadata<T>,
-    owners: Primary<T>[][],
-    collections: EntityData<T>,
-    clear: boolean,
-    options?: DriverMethodOptions,
-  ) {
     for (const prop of meta.relations) {
       if (collections[prop.name]) {
         const pivotMeta = this.metadata.get(prop.pivotEntity);
@@ -3436,11 +3399,7 @@ export abstract class AbstractSqlDriver<
           options?.loggerContext,
           pickAbortOptions(options),
         );
-
-        for (const pks of owners) {
-          persister.enqueueUpdate(prop, collections[prop.name] as Primary<T>[][], clear, pks);
-        }
-
+        persister.enqueueUpdate(prop, collections[prop.name] as Primary<T>[][], clear, pks);
         await this.rethrow(persister.execute());
       }
     }
