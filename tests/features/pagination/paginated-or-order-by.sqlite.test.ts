@@ -1,4 +1,4 @@
-import { defineEntity, MikroORM, p } from '@mikro-orm/sqlite';
+import { defineEntity, MikroORM, p, raw } from '@mikro-orm/sqlite';
 
 const Author = defineEntity({
   name: 'Author',
@@ -69,4 +69,15 @@ test('paginated query keeps rows matched by any `$or` branch on the ordered rela
 
   expect(total).toBe(2);
   expect(books.map(b => b.id)).toEqual([3, 2]);
+});
+
+test('paginated query keeps rows matched by a raw `$or` branch on another relation', async () => {
+  const [books, total] = await orm.em.findAndCount(
+    Book,
+    { $or: [{ author: { name: 'a' } }, { tags: { [raw(a => `${a}.id`)]: 1 } }] },
+    { populate: ['tags'], orderBy: { author: { name: 'asc' } }, limit: 10 },
+  );
+
+  expect(total).toBe(3);
+  expect(books.map(b => b.id)).toEqual([3, 2, 1]);
 });
