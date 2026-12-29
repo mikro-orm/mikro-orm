@@ -69,7 +69,7 @@ export class UnitOfWork {
   readonly #changeSetPersister: ChangeSetPersister;
   readonly #queuedActions = new Set<EntityClass>();
   readonly #loadedEntities = new Set<AnyEntity>();
-  readonly #flushQueue: (() => Promise<void>)[] = [];
+  readonly #flushQueue: { run: () => Promise<void>; reject: (error: unknown) => void }[] = [];
   #working = false;
   #reindexQueue?: Set<Collection<AnyEntity>>;
 
@@ -671,10 +671,9 @@ export class UnitOfWork {
       }
 
       return new Promise<void>((resolve, reject) => {
-        this.#flushQueue.push(() => {
-          return insideFlush.run(true, () => {
-            return this.doCommit().then(resolve, reject);
-          });
+        this.#flushQueue.push({
+          run: () => insideFlush.run(true, () => this.doCommit().then(resolve, reject)),
+          reject,
         });
       });
     }
@@ -684,8 +683,12 @@ export class UnitOfWork {
       await insideFlush.run(true, () => this.doCommit());
 
       while (this.#flushQueue.length) {
-        await this.#flushQueue.shift()!();
+        await this.#flushQueue.shift()!.run();
       }
+    } catch (error) {
+      // the cleanup below discards the pending changes, so the queued flushes have nothing left to persist
+      this.#flushQueue.splice(0).forEach(flush => flush.reject(error));
+      throw error;
     } finally {
       this.postCommitCleanup();
       this.#working = false;
@@ -1833,16 +1836,7 @@ export class UnitOfWork {
 
           // a TPT subclass delete has only a leaf change set that also removes the target row; weak edge so it can't break insert order
           for (const targetMeta of this.#metadata.find(prop.targetMeta.class)!.allTPTDescendants ?? []) {
-            let parent = targetMeta.tptParent;
-
-            while (parent && parent._id !== meta._id && metaById.has(parent._id)) {
-              parent = parent.tptParent;
-            }
-
-            // an own subclass linked via scheduled parent tables already goes after this one, an edge back would be a cycle
-            if (parent?._id !== meta._id) {
-              calc.discoverProperty({ ...prop, targetMeta, nullable: true }, meta._id);
-            }
+            calc.discoverProperty({ ...prop, targetMeta, nullable: true }, meta._id);
           }
         } else {
           calc.discoverProperty(prop, meta._id);

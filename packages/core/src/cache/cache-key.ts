@@ -33,6 +33,20 @@ export function stringifyCacheKey(key: unknown): string {
   return JSON.stringify(key, replacer);
 }
 
+const functionIds = new WeakMap<Function, string>();
+
+/** Identifies a function in the cache key. The id is random, as the cache can be shared by several processes. */
+export function getFunctionId(fn: Function): string {
+  let id = functionIds.get(fn);
+
+  if (!id) {
+    id = crypto.getRandomValues(new Uint32Array(4)).join('-');
+    functionIds.set(fn, id);
+  }
+
+  return id;
+}
+
 /** Scopes a named result cache key by the session context, so rows are not served across session contexts. */
 export function scopeCacheKey(name: string, sessionContext?: SessionContext): string {
   return sessionContext ? `${name}|${JSON.stringify(sessionContext)}` : name;

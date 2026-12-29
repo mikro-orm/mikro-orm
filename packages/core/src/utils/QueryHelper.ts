@@ -60,7 +60,7 @@ export class QueryHelper {
     return undefined;
   }
 
-  static processParams(params: unknown): any {
+  static processParams(params: unknown, props?: Dictionary<EntityProperty>, json?: boolean): any {
     if (Reference.isReference(params)) {
       params = params.unwrap();
     }
@@ -78,11 +78,11 @@ export class QueryHelper {
     }
 
     if (Array.isArray(params)) {
-      return (params as unknown[]).map(item => QueryHelper.processParams(item));
+      return (params as unknown[]).map(item => QueryHelper.processParams(item, props, json));
     }
 
     if (Utils.isPlainObject(params)) {
-      return QueryHelper.processObjectParams(params);
+      return QueryHelper.processObjectParams(params, props, json);
     }
 
     return params;
@@ -153,10 +153,24 @@ export class QueryHelper {
     return data;
   }
 
-  static processObjectParams<T extends Dictionary>(params: T = {} as T): T {
+  /** With `props` (when processing data, not a condition), `undefined` keys inside JSON values are omitted instead of turned to `null`. */
+  static processObjectParams<T extends Dictionary>(
+    params: T = {} as T,
+    props?: Dictionary<EntityProperty>,
+    json?: boolean,
+  ): T {
     const ret = (Array.isArray(params) ? [...params] : { ...params }) as T;
     Utils.getObjectQueryKeys(params).forEach(k => {
-      ret[k as keyof T] = QueryHelper.processParams(params[k as keyof T]);
+      const value = params[k as keyof T];
+
+      if (json && value === undefined) {
+        delete ret[k as keyof T];
+        return;
+      }
+
+      const prop = props?.[k as string];
+      const nested = json || prop?.object || (prop?.kind === ReferenceKind.SCALAR && !!prop.customType);
+      ret[k as keyof T] = QueryHelper.processParams(value, prop?.embeddedProps, nested);
     });
 
     return ret;

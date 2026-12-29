@@ -609,6 +609,26 @@ describe.each(Utils.keys(options))('clone [%s]', type => {
       expect(cars[1].doors).toBe(4);
     });
 
+    test('TPT entity clone by a child table column', async () => {
+      orm.em.create(Car, { brand: 'Toyota', year: 2024, doors: 4 });
+      orm.em.create(Car, { brand: 'Honda', year: 2023, doors: 2 });
+      await orm.em.flush();
+      orm.em.clear();
+
+      const cloned = await orm.em.clone(Car, { doors: 2 }, { brand: 'Honda Clone' });
+      expect(cloned).toMatchObject({ brand: 'Honda Clone', year: 2023, doors: 2 });
+      await expect(orm.em.count(Car)).resolves.toBe(3);
+    });
+
+    test('throws when no row matches', async () => {
+      const author = await createAuthor({ name: 'John', email: 'john@test.com', age: 30 });
+
+      await expect(orm.em.clone(Author, { id: author.id + 1 })).rejects.toThrow('Author not found');
+      await expect(orm.em.clone(Car, { id: 1 })).rejects.toThrow('Car not found');
+      await expect(orm.em.count(Author)).resolves.toBe(1);
+      await expect(orm.em.count(Vehicle)).resolves.toBe(0);
+    });
+
     test('persist:false and formula properties are excluded from clone', async () => {
       const product = orm.em.create(Product, { name: 'Widget', price: 100 });
       await orm.em.flush();

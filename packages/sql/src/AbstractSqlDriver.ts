@@ -38,6 +38,7 @@ import {
   type LoggingOptions,
   type NativeInsertUpdateManyOptions,
   type NativeInsertUpdateOptions,
+  NotFoundError,
   type ObjectQuery,
   type Options,
   type OrderDefinition,
@@ -230,6 +231,14 @@ export abstract class AbstractSqlDriver<
     options: FindOptions<T, any, any, any> = {},
   ): Promise<AnyQueryBuilder<T>> {
     const connectionType = this.resolveConnectionType({ ctx: options.ctx, connectionType: options.connectionType });
+    // nested hints get extended with the 1:1 owners, which must not leak to the entity loader
+    const copyHints = (hints?: PopulateOptions<any>[]): any =>
+      hints?.map(hint => ({ ...hint, children: copyHints(hint.children) }));
+
+    if (this.config.get('autoJoinOneToOneOwner')) {
+      options = { ...options, populate: copyHints(options.populate as any) };
+    }
+
     const populate = this.autoJoinOneToOneOwner(
       meta,
       options.populate as unknown as PopulateOptions<T>[],
@@ -1107,11 +1116,16 @@ export abstract class AbstractSqlDriver<
     options.convertCustomTypes ??= true;
     const meta = this.metadata.get(entityName);
 
-    if (meta.inheritanceType === 'tpt' || meta.tptParent) {
-      return this.nativeCloneTPT(meta, where, overrides, options);
+    const res =
+      meta.inheritanceType === 'tpt' || meta.tptParent
+        ? await this.nativeCloneTPT(meta, where, overrides, options)
+        : await this.nativeCloneSimple(meta, where, overrides, options);
+
+    if (!res.affectedRows) {
+      throw NotFoundError.findOneFailed(meta.className, where as Dictionary);
     }
 
-    return this.nativeCloneSimple(meta, where, overrides, options);
+    return res;
   }
 
   private async nativeCloneSimple<T extends object>(
@@ -1134,6 +1148,10 @@ export abstract class AbstractSqlDriver<
     ).withSchema(this.getSchemaName(meta, options));
     selectQb.select(selectFields as any).where(where as any);
     selectQb.setAbortOptions(abort);
+
+    if (options.em) {
+      await selectQb.applyJoinedFilters(options.em, options.filters);
+    }
 
     const insertQb = this.createQueryBuilder<T>(
       meta.class,
@@ -1190,10 +1208,28 @@ export abstract class AbstractSqlDriver<
         }
       }
 
-      const sourceWhere =
-        tableMeta === rootMeta ? where : ((Utils.extractPK(where as any, tableMeta) as FilterQuery<T>) ?? where);
-
+      let sourceWhere = (Utils.extractPK(where as any, tableMeta) as FilterQuery<T>) ?? where;
       const abort = pickAbortOptions(options);
+
+      // the condition can refer to columns of the child tables, so it has to be resolved via the leaf entity
+      if (tableMeta === rootMeta) {
+        const leafQb = this.createQueryBuilder<T>(
+          leafMeta.class,
+          options.ctx,
+          'read',
+          options.convertCustomTypes,
+          options.loggerContext,
+        ).withSchema(this.getSchemaName(leafMeta, options));
+        leafQb.select(leafMeta.primaryKeys as any).where(where as any);
+        leafQb.setAbortOptions(abort);
+
+        if (options.em) {
+          await leafQb.applyJoinedFilters(options.em, options.filters);
+        }
+
+        sourceWhere = { [rootMeta.primaryKeys[0]]: { $in: leafQb.toRaw() } } as FilterQuery<T>;
+      }
+
       const selectQb = this.createQueryBuilder<T>(
         tableMeta.class as any,
         options.ctx,
@@ -1203,6 +1239,10 @@ export abstract class AbstractSqlDriver<
       ).withSchema(this.getSchemaName(tableMeta as EntityMetadata<T>, options));
       selectQb.select(selectFields as any).where(sourceWhere as any);
       selectQb.setAbortOptions(abort);
+
+      if (options.em) {
+        await selectQb.applyJoinedFilters(options.em, options.filters);
+      }
 
       const insertQb = this.createQueryBuilder<T>(
         tableMeta.class as any,
@@ -1221,6 +1261,11 @@ export abstract class AbstractSqlDriver<
 
       if (tableMeta === rootMeta) {
         rootResult = res;
+
+        if (!res.affectedRows) {
+          break;
+        }
+
         newPk = res.insertId ?? res.row?.[rootMeta.primaryKeys[0]];
       }
     }
@@ -1533,6 +1578,24 @@ export abstract class AbstractSqlDriver<
       where = (await this.applyUnionWhere(meta, where as ObjectQuery<T>, options, true)) as FilterQuery<T>;
     }
 
+    let owners: object[] = [where as object];
+
+    // the update can change the columns used in the condition, so the owners need to be resolved upfront
+    if (!options.upsert && Utils.hasObjectKeys(collections)) {
+      const qb = this.createQueryBuilder<T>(
+        entityName,
+        options.ctx,
+        'write',
+        options.convertCustomTypes,
+        options.loggerContext,
+      )
+        .withSchema(this.getSchemaName(meta, options))
+        .select(meta.primaryKeys as any)
+        .where(where as any);
+      qb.setAbortOptions(pickAbortOptions(options));
+      owners = await this.rethrow(qb.execute<T[]>('all'));
+    }
+
     if (options.upsert && meta.tptParent) {
       res = await this.nativeUpdateMany(entityName, [where], [data], options);
     } else if (Utils.hasObjectKeys(data) || (meta.inheritanceType === 'tpt' && meta.ownsVersionProperty())) {
@@ -1571,6 +1634,10 @@ export abstract class AbstractSqlDriver<
       } else {
         qb.update(data).where(where as any);
 
+        if (options.em) {
+          await qb.applyJoinedFilters(options.em, options.filters);
+        }
+
         const returning: string[] = [];
         this.getTableProps(meta)
           .filter(prop => (prop.generated && !prop.primary) || prop.version || prop.returning || isRaw(data[prop.name]))
@@ -1582,8 +1649,10 @@ export abstract class AbstractSqlDriver<
       res = await this.rethrow(qb.execute('run', false));
     }
 
-    const pk = Utils.getOrderedPrimaryKeys({ ...(where as Dictionary), ...data } as Record<string, Primary<T>>, meta);
-    await this.processManyToMany<T>(meta, pk, collections, true, options);
+    for (const owner of owners) {
+      const pk = Utils.getOrderedPrimaryKeys({ ...owner, ...data } as Record<string, Primary<T>>, meta);
+      await this.processManyToMany<T>(meta, pk, collections, true, options);
+    }
 
     return res;
   }
@@ -1890,6 +1959,10 @@ export abstract class AbstractSqlDriver<
       .delete(where)
       .withSchema(this.getSchemaName(meta, options));
     qb.setAbortOptions(pickAbortOptions(options));
+
+    if (options.em) {
+      await qb.applyJoinedFilters(options.em, options.filters);
+    }
 
     return this.rethrow(qb.execute('run', false));
   }
@@ -2547,7 +2620,7 @@ export abstract class AbstractSqlDriver<
    */
   protected autoJoinOneToOneOwner<T extends object>(
     meta: EntityMetadata<T>,
-    populate: PopulateOptions<T>[],
+    populate: PopulateOptions<T>[] = [],
     fields: readonly EntityField<T, any>[] = [],
   ): PopulateOptions<T>[] {
     if (!this.config.get('autoJoinOneToOneOwner')) {
@@ -2688,8 +2761,12 @@ export abstract class AbstractSqlDriver<
         const prop = meta.properties[propName];
         const items = collections[propName].flat() as EntityData<T>[];
 
-        if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(prop.kind) && ref) {
-          entity[propName] = items as EntityDataValue<T>;
+        if (ref) {
+          // to-one refs hold just the PK, which is the same in all rows
+          if ([ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(prop.kind)) {
+            entity[propName] = items as EntityDataValue<T>;
+          }
+
           continue;
         }
 
@@ -2865,6 +2942,10 @@ export abstract class AbstractSqlDriver<
         path = '[populate]' + path;
       }
 
+      if (hint.joinType && hint.joinType !== JoinType.innerJoin && hint.joinType !== JoinType.leftJoin) {
+        throw ValidationError.invalidJoinType(hint.joinType);
+      }
+
       const mandatoryToOneProperty =
         [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind) && !prop.nullable;
       const joinType = pivotRefJoin
@@ -2923,6 +3004,10 @@ export abstract class AbstractSqlDriver<
         : options.exclude;
 
       if (!ref && (!prop.mapToPk || hint.dataOnly)) {
+        // joined entities have no query of their own to join the 1:1 owners, the one we came from is already known
+        hint.children = this.autoJoinOneToOneOwner(meta2, hint.children as any, childExplicitFields).filter(
+          child => child.field !== `${prop.inversedBy}:ref`,
+        ) as any;
         fields.push(
           ...this.getFieldsForJoinedLoad(qb, meta2, {
             ...options,

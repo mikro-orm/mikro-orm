@@ -41,6 +41,9 @@ const PersonSchema = defineEntity({
   },
 });
 
+export class Person extends PersonSchema.class {}
+PersonSchema.setClass(Person);
+
 export const Employee = defineEntity({
   name: 'Employee',
   extends: Person,
@@ -57,9 +60,6 @@ export const Toothbrush = defineEntity({
     // ... more fields
   },
 });
-
-export class Person extends PersonSchema.class {}
-PersonSchema.setClass(Person);
 ```
 
   </TabItem>
@@ -190,6 +190,9 @@ const PersonSchema = defineEntity({
   },
 });
 
+export class Person extends PersonSchema.class {}
+PersonSchema.setClass(Person);
+
 export const Employee = defineEntity({
   name: 'Employee',
   extends: Person,
@@ -197,9 +200,6 @@ export const Employee = defineEntity({
     // ...
   },
 });
-
-export class Person extends PersonSchema.class {}
-PersonSchema.setClass(Person);
 ```
 
   </TabItem>
@@ -280,6 +280,9 @@ const PersonSchema = defineEntity({
   },
 });
 
+export class Person extends PersonSchema.class {}
+PersonSchema.setClass(Person);
+
 export const Employee = defineEntity({
   name: 'Employee',
   extends: Person,
@@ -288,9 +291,6 @@ export const Employee = defineEntity({
     // ...
   },
 });
-
-export class Person extends PersonSchema.class {}
-PersonSchema.setClass(Person);
 ```
 
   </TabItem>
@@ -374,6 +374,9 @@ const BasePersonSchema = defineEntity({
   },
 });
 
+export class BasePerson extends BasePersonSchema.class {}
+BasePersonSchema.setClass(BasePerson);
+
 export const Person = defineEntity({
   name: 'Person',
   extends: BasePerson,
@@ -389,9 +392,6 @@ export const Employee = defineEntity({
     // ...
   },
 });
-
-export class BasePerson extends BasePersonSchema.class {}
-BasePersonSchema.setClass(BasePerson);
 ```
 
   </TabItem>
@@ -479,6 +479,9 @@ const BasePersonSchema = defineEntity({
   },
 });
 
+export class BasePerson extends BasePersonSchema.class {}
+BasePersonSchema.setClass(BasePerson);
+
 export const Person = defineEntity({
   name: 'Person',
   extends: BasePerson,
@@ -496,9 +499,6 @@ export const Employee = defineEntity({
     // ...
   },
 });
-
-export class BasePerson extends BasePersonSchema.class {}
-BasePersonSchema.setClass(BasePerson);
 ```
 
   </TabItem>
@@ -624,6 +624,9 @@ const PersonSchema = defineEntity({
   },
 });
 
+export class Person extends PersonSchema.class {}
+PersonSchema.setClass(Person);
+
 export const Employee = defineEntity({
   name: 'Employee',
   extends: Person,
@@ -639,9 +642,6 @@ export const Customer = defineEntity({
     loyaltyPoints: p.integer(),
   },
 });
-
-export class Person extends PersonSchema.class {}
-PersonSchema.setClass(Person);
 ```
 
   </TabItem>
@@ -814,6 +814,9 @@ const PersonSchema = defineEntity({
   },
 });
 
+export class Person extends PersonSchema.class {}
+PersonSchema.setClass(Person);
+
 export const Employee = defineEntity({
   name: 'Employee',
   extends: Person,
@@ -829,9 +832,6 @@ export const Manager = defineEntity({
     teamSize: p.integer(),
   },
 });
-
-export class Person extends PersonSchema.class {}
-PersonSchema.setClass(Person);
 ```
 
   </TabItem>

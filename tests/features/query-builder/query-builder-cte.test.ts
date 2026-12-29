@@ -95,6 +95,19 @@ describe.each(Utils.keys(options))('CTE [%s]', type => {
     expect(rows.map((r: { n: number }) => r.n)).toEqual([1, 2, 3, 4, 5]);
   });
 
+  test('recursive CTE with where() and orderBy() on the raw CTE (#9028)', async () => {
+    const qb = orm.em
+      .createQueryBuilder(Author)
+      .withRecursive('seq', raw('select 1 as n union all select n + 1 from seq where n < ?', [5]))
+      .select('*')
+      .from('seq', 's')
+      .where({ n: { $gt: 2 } } as any)
+      .orderBy({ n: 'desc' } as any);
+
+    const rows = await qb.execute<{ n: number }[]>();
+    expect(rows.map((r: { n: number }) => r.n)).toEqual([5, 4, 3]);
+  });
+
   test('CTE with getCount()', async () => {
     const sub = orm.em
       .createQueryBuilder(Author, 'a')

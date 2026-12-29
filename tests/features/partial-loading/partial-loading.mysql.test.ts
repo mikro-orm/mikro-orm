@@ -93,10 +93,9 @@ describe('partial loading (mysql)', () => {
     const t4 = rr.favouriteBook?.author;
     const t5 = rr.favouriteBook?.title;
     const t6 = rr.favouriteBook?.double;
-    const t7 =
-      rr.favouriteBook
-        // @ts-expect-error
-        ?.publisher?.$.name;
+    const t7 = rr.favouriteBook
+      // @ts-expect-error
+      ?.publisher?.$.name;
 
     // check we can access `id` on reference properties
     expect(rr.books[0].publisher?.id).toBe(1);
