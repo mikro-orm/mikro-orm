@@ -33,7 +33,7 @@ class Book {
 For projects using the TC39 standard decorators (TypeScript 5.0+):
 
 ```typescript
-import { Entity, PrimaryKey, Property } from '@mikro-orm/decorators';
+import { Entity, PrimaryKey, Property } from '@mikro-orm/decorators/es';
 ```
 
 ### Legacy Decorators
