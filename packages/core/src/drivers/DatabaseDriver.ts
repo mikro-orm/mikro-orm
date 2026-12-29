@@ -613,19 +613,6 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
         throw CursorError.invalidCursor(meta.className, error as Error);
       }
 
-      // values with a custom order sort by their position in the list, anything outside of it sorts as null
-      const customOrder = this.platform.supportsCustomOrder() ? propMeta?.customOrder : undefined;
-      const values = customOrder?.map(value =>
-        propMeta.customType ? propMeta.customType.convertToJSValue(value, this.platform) : value,
-      );
-      const position = values?.findIndex(value => Utils.equals(value, offset)) ?? -1;
-      const unlisted = !!customOrder && !propMeta.items?.every(item => customOrder.some(value => value === item));
-      const isNull = unlisted ? { $or: [{ [prop]: null }, { [prop]: { $nin: values } }] } : { [prop]: null };
-
-      if (values && position === -1) {
-        offset = null as unknown as Dictionary;
-      }
-
       // Handle null offset (intentional null cursor value)
       if (offset === null) {
         // hasItemsAfterNull: forward + nullsFirst, or backward + nullsLast
@@ -634,12 +621,12 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
         if (eq) {
           // at-or-after a null sort key means every row when non-null rows follow the null block,
           // so the tie-breaker in the `$or` sibling can reach past it
-          return hasItemsAfterNull ? {} : isNull;
+          return hasItemsAfterNull ? {} : { [prop]: null };
         }
 
         // Strict comparison with null cursor value
         if (hasItemsAfterNull) {
-          return { [prop]: values ? { $in: values } : { $ne: null } };
+          return { [prop]: { $ne: null } };
         }
 
         // No items after null in this direction, return impossible condition
@@ -647,17 +634,11 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
       }
 
       // Non-null offset
-      let condition: Dictionary = { [prop]: { [operator + (eq ? 'e' : '')]: offset } };
-
-      if (values) {
-        const past =
-          operator === '$gt' ? values.slice(position + (eq ? 0 : 1)) : values.slice(0, position + (eq ? 1 : 0));
-        condition = { [prop]: { $in: past } };
-      }
+      const condition = { [prop]: { [operator + (eq ? 'e' : '')]: offset } };
 
       // null sort keys lie past the offset here, and no comparison ever matches them
-      if ((nullable || unlisted) && !Utils.xor(nullsFirst, inverse)) {
-        return { $or: [condition, isNull] };
+      if (nullable && !Utils.xor(nullsFirst, inverse)) {
+        return { $or: [condition, { [prop]: null }] };
       }
 
       return condition;

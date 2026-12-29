@@ -102,3 +102,12 @@ test.each([
     await expect(getIds({ orderBy, limit: 1, offset })).resolves.toEqual([ids[offset]]);
   }
 });
+
+test('cursor pagination picks pages by the raw value, same as the cursor condition', async () => {
+  const mock = mockLogger(orm);
+  await orm.em
+    .fork()
+    .findByCursor(Project, { populate: ['tasks'], strategy: 'joined', orderBy: { priority: 'asc' }, first: 1 });
+  // the first query is the count
+  expect(mock.mock.calls[1][0]).toMatch('order by min(`p0`.`priority`) asc limit 2');
+});

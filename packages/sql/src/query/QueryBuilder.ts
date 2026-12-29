@@ -562,6 +562,7 @@ export interface QBState<Entity extends object> {
   populateWhere?: ObjectQuery<Entity> | PopulateHint | `${PopulateHint}`;
   populateFilter?: ObjectQuery<Entity> | PopulateHint | `${PopulateHint}`;
   resolvedPopulateWhere?: ObjectQuery<Entity> | PopulateHint | `${PopulateHint}`;
+  cursorPagination?: boolean;
   populateMap: Dictionary<string>;
   aliasCounter: number;
   flags: Set<QueryFlag>;
@@ -4293,7 +4294,7 @@ export class QueryBuilder<
   /**
    * Resolves a `persist: false` virtual field referenced in `orderBy` (e.g. `qb.as('reviewCount')` or a
    * `raw()` fragment aliased in the select) to the alias and SQL expression it was selected under. The
-   * alias is used to order the outer query; the raw expression is inlined into `min(...)`/`max(...)` inside the
+   * alias is used to order the outer query; the raw expression is inlined into `min(...)` inside the
    * pagination sub-query, where dialects like PostgreSQL cannot reference a select alias.
    */
   protected resolveVirtualField(propName: string, fieldName: string): { alias: string; expr: string } | undefined {
@@ -4373,9 +4374,11 @@ export class QueryBuilder<
 
   /** Each root entity takes the position of its first row, which is the highest value when sorting `desc`. */
   protected getPaginateOrderExpression(column: string, direction: unknown, prop?: EntityProperty): string {
-    const expr = prop?.customOrder
-      ? this.platform.generateCustomOrder(column, prop.customOrder)
-      : `${column}${this.platform.castColumn(prop)}`;
+    // cursor conditions compare the raw values, so the page has to be picked by them too
+    const expr =
+      prop?.customOrder && !this.#state.cursorPagination
+        ? this.platform.generateCustomOrder(column, prop.customOrder)
+        : `${column}${this.platform.castColumn(prop)}`;
 
     return `${/^(desc|-1)/i.test(`${direction}`) ? 'max' : 'min'}(${expr})`;
   }
@@ -4403,7 +4406,7 @@ export class QueryBuilder<
       const orderBy = [];
 
       for (const orderMap of this.#state.orderBy) {
-        // a composite FK key holds several columns, each needs its own `min()`/`max()`
+        // a composite FK key holds several columns, each needs its own `min()`
         const entries = Utils.getObjectQueryKeys(orderMap).flatMap(key => {
           const fields = RawQueryFragment.isKnownFragmentSymbol(key) ? [key] : Utils.splitPrimaryKeys(key);
           return fields.map(field => [field, orderMap[key as EntityKey<Entity>]] as const);
@@ -4419,7 +4422,7 @@ export class QueryBuilder<
           const prop = this.helper.getProperty(f, a);
           const fieldName = this.helper.mapper(field, this.type, prop?.nullable ? null : undefined, null);
 
-          // virtual fields (e.g. `qb.as(...)`) have no column to reference inside the aggregate; inline their
+          // virtual fields (e.g. `qb.as(...)`) have no column to reference inside `min()`; inline their
           // expression instead, as a select alias is not resolvable there on some dialects (e.g. PostgreSQL)
           const virtual =
             (!prop || prop.persist === false) &&
@@ -4429,8 +4432,8 @@ export class QueryBuilder<
             !pks.includes(fieldName)
               ? this.resolveVirtualField(f, fieldName)
               : undefined;
-          const column = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
-          orderBy.push({ [raw(this.getPaginateOrderExpression(column, direction, prop))]: direction });
+          const expr = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
+          orderBy.push({ [raw(this.getPaginateOrderExpression(expr, direction, prop))]: direction });
         }
       }
 
@@ -4438,7 +4441,7 @@ export class QueryBuilder<
     }
 
     subQuery.#state.finalized = true;
-    // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by an aggregate
+    // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by `min()`
     const innerQuery = subQuery
       .as(this.mainAlias.aliasName)
       .clear('select')
@@ -4662,11 +4665,8 @@ export class QueryBuilder<
       }
 
       // `$or` is moved only as a whole, separate branches would drop rows matching a sibling branch
-      if (key === '$or') {
-        if (this.canDistributeOrBranches(value, [join])) {
-          join.cond = { $and: [join.cond, { $or: value }] };
-        }
-        continue;
+      if (key === '$or' && this.canDistributeOrBranches(value, [join])) {
+        join.cond = { $and: [join.cond, { $or: value }] };
       }
 
       // Check if this condition references the join alias
