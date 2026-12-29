@@ -1456,7 +1456,7 @@ export class QueryBuilder<
         const p = targetMeta.properties[f];
 
         if (p) {
-          fields.push(...this.driver.mapPropToFieldNames<Entity>(this, p, alias, targetMeta, schema));
+          fields.push(...this.driver.mapPropToFieldNames<Entity>(this, p, alias, targetMeta, schema, [f]));
         } else {
           fields.push(`${a}.${f} as ${a}__${f}`);
         }

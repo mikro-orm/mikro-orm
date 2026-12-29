@@ -897,10 +897,9 @@ export abstract class AbstractSqlDriver<
     root: EntityData<T>,
     map: Dictionary,
   ) {
+    // lazy properties are included too, as long as they were selected
     const targetProps = (
-      mapToPk
-        ? meta.getPrimaryProps()
-        : meta.props.filter(prop => this.platform.shouldHaveColumn(prop, (hint.children as any) || []))
+      mapToPk ? meta.getPrimaryProps() : meta.props.filter(prop => this.platform.shouldHaveColumn(prop, true))
     ).filter(prop =>
       prop.fieldNames.some(name => typeof root[`${relationAlias}__${name}` as EntityKey<T>] !== 'undefined'),
     );
@@ -2786,7 +2785,7 @@ export abstract class AbstractSqlDriver<
   protected shouldHaveColumn<T, U>(
     meta: EntityMetadata<T>,
     prop: EntityProperty<U>,
-    populate: readonly PopulateOptions<U>[],
+    populate: readonly PopulateOptions<U>[] | boolean,
     fields?: readonly InternalField<U>[],
     exclude?: readonly InternalField<U>[],
   ): boolean {
@@ -3196,21 +3195,24 @@ export abstract class AbstractSqlDriver<
     explicitFields?: readonly InternalField<T>[],
   ): InternalField<T>[] {
     if (prop.kind === ReferenceKind.EMBEDDED && !prop.object) {
-      return Object.entries(prop.embeddedProps).flatMap(([name, childProp]) => {
-        const childFields = explicitFields ? Utils.extractChildElements(explicitFields as string[], prop.name) : [];
+      // the fields are relative to the owner of the embeddable, so nested ones are not named by their flattened name
+      const key = prop.embedded?.[1] ?? prop.name;
+      const whole = !!explicitFields?.some(f => f === key);
+      const childFields = whole ? [] : Utils.extractChildElements((explicitFields ?? []) as string[], key);
 
+      return Object.entries(prop.embeddedProps).flatMap(([name, childProp]) => {
         if (
           !this.shouldHaveColumn(
             prop.targetMeta!,
             { ...childProp, name },
-            [],
+            whole || childFields.length > 0, // explicitly requested lazy properties
             childFields.length > 0 ? childFields : undefined,
           )
         ) {
           return [];
         }
 
-        return this.mapPropToFieldNames<T>(qb, childProp, tableAlias, meta, schema, childFields);
+        return this.mapPropToFieldNames<T>(qb, childProp, tableAlias, meta, schema, whole ? [name] : childFields);
       });
     }
 
