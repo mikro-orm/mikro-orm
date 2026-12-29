@@ -948,8 +948,8 @@ export class QueryBuilderHelper {
         const operand = op === '$like' ? this.#platform.getJsonPropertyTextSQL(column) : column;
         parts.push(`${operand} ${replacement} ${val}`);
 
-        // mysql compares a JSON `null` as the lowest value, so it would match these, unlike a SQL one
-        if (['$ne', '$nin', '$lt', '$lte'].includes(op) && opValue !== null) {
+        // mysql compares a JSON `null` as the lowest value and mariadb as a text, so it could match these, unlike a SQL one
+        if (['$ne', '$nin', '$lt', '$lte', '$gt', '$gte'].includes(op) && opValue !== null) {
           const notNull = this.#platform.getNullableJsonPropertySQL(column, 'true');
 
           if (notNull !== 'true') {
@@ -1593,37 +1593,14 @@ export class QueryBuilderHelper {
       return 'bigint';
     }
 
+    if (Array.isArray(value)) {
+      return this.inferJsonValueType(value.find(v => v !== null));
+    }
+
+    // the values can be nested, e.g. `{ $not: { $gt: 5 } }`, and the flag of `$exists` does not tell the type
     if (Utils.isPlainObject(value)) {
-      for (const [op, v] of Object.entries(value as Dictionary)) {
-        // the flag of `$exists` does not tell the type of the property
-        if (op === '$exists') {
-          continue;
-        }
-
-        if (typeof v === 'number') {
-          return 'number';
-        }
-
-        if (typeof v === 'boolean') {
-          return 'boolean';
-        }
-
-        if (typeof v === 'bigint') {
-          return 'bigint';
-        }
-
-        if (Array.isArray(v)) {
-          const first = v.find(i => i !== null);
-
-          if (typeof first === 'number') {
-            return 'number';
-          }
-
-          if (typeof first === 'boolean') {
-            return 'boolean';
-          }
-        }
-      }
+      const types = Object.entries(value).map(([op, v]) => (op === '$exists' ? 'string' : this.inferJsonValueType(v)));
+      return types.find(type => type !== 'string') ?? 'string';
     }
 
     return 'string';

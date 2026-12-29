@@ -50,6 +50,7 @@ class User {
 const options = {
   sqlite: { dbName: ':memory:' },
   mysql: { dbName: 'mikro_orm_test_json_operators', port: 3308 },
+  mariadb: { dbName: 'mikro_orm_test_json_operators', port: 3309 },
   postgresql: { dbName: 'mikro_orm_test_json_operators' },
 };
 
@@ -106,6 +107,8 @@ describe.each(Utils.keys(options))('operators on JSON properties [%s]', type => 
     [{ city: { $nin: ['Brno'] } }, [2]],
     [{ city: { $ne: 'Brno' } }, [2]],
     [{ city: { $lt: 'C' } }, [3]],
+    [{ city: { $gt: 'C' } }, [2]],
+    [{ city: { $gte: 'Brno' } }, [2, 3]],
     [{ city: { $like: 'Pra%' } }, [2]],
     [{ city: { $like: 'n%' } }, []],
     [{ city: /gue$/ }, [2]],
