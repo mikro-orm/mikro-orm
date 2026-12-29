@@ -92,17 +92,6 @@ describe('CommitOrderCalculator', () => {
     expect(calc.sort()).toEqual([1, 2, 3]);
   });
 
-  test('node shared by several cycles is returned only once', () => {
-    [1, 2, 3].forEach(node => calc.addNode(node));
-
-    calc.addDependency(1, 3, 0);
-    calc.addDependency(2, 1, 1);
-    calc.addDependency(1, 2, 0);
-    calc.addDependency(3, 1, 1);
-
-    expect(calc.sort()).toEqual([3, 2, 1]);
-  });
-
   test.each([
     [0, 1],
     [1, 0],

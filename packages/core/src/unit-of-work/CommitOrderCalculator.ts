@@ -112,73 +112,36 @@ export class CommitOrderCalculator {
     for (const edge of node.dependencies.values()) {
       const target = this.#nodes.get(edge.to)!;
 
-      switch (target.state) {
-        case NodeState.VISITED:
-          break; // Do nothing, since node was already visited
-        case NodeState.IN_PROGRESS:
-          this.visitOpenNode(node, target, edge);
-          break;
-        case NodeState.NOT_VISITED:
-          if (!this.closesLongerCycle(node, target, edge)) {
-            this.visit(target);
-          }
+      // a weak edge must not override the required ones, the target will be visited later, so it goes first
+      if (target.state === NodeState.NOT_VISITED && (edge.weight >= 1 || !this.requiresOpenNode(target))) {
+        this.visit(target);
       }
     }
 
-    if ((node.state as unknown) !== NodeState.VISITED) {
-      node.state = NodeState.VISITED;
-      this.#sortedNodeList.push(node.hash);
-    }
+    node.state = NodeState.VISITED;
+    this.#sortedNodeList.push(node.hash);
   }
 
   /**
-   * Visits all target's dependencies if in cycle with given node
+   * Checks if the node has to go before one we are still visiting, based on required edges only.
    */
-  private visitOpenNode(node: Node, target: Node, edge: Edge): void {
-    if (!target.dependencies.has(node.hash) || target.dependencies.get(node.hash)!.weight >= edge.weight) {
-      return;
-    }
-
-    for (const edge of target.dependencies.values()) {
-      const targetNode = this.#nodes.get(edge.to)!;
-
-      if (targetNode.state === NodeState.NOT_VISITED && !this.closesLongerCycle(target, targetNode, edge)) {
-        this.visit(targetNode);
-      }
-    }
-
-    // can be already resolved via another cycle visited above
-    if ((target.state as unknown) !== NodeState.VISITED) {
-      target.state = NodeState.VISITED;
-      this.#sortedNodeList.push(target.hash);
-    }
-  }
-
-  /**
-   * Checks if a weak edge leads to a node that has to go before one we are still visiting, based on hard edges only.
-   * Direct cycles of two nodes are resolved in `visitOpenNode()`.
-   */
-  private closesLongerCycle(node: Node, target: Node, edge: Edge): boolean {
-    if (edge.weight >= 1) {
-      return false;
-    }
-
+  private requiresOpenNode(node: Node): boolean {
     // a set can be extended while iterating
-    const required = new Set([target]);
+    const nodes = new Set([node]);
 
-    for (const current of required) {
-      for (const { to, weight } of current.dependencies.values()) {
-        const next = this.#nodes.get(to)!;
+    for (const { dependencies } of nodes) {
+      for (const { to, weight } of dependencies.values()) {
+        const target = this.#nodes.get(to)!;
 
-        if (weight < 1 || next.state === NodeState.VISITED) {
+        if (weight < 1) {
           continue;
         }
 
-        if (next.state === NodeState.IN_PROGRESS && (current !== target || next !== node)) {
+        if (target.state === NodeState.IN_PROGRESS) {
           return true;
         }
 
-        required.add(next);
+        nodes.add(target);
       }
     }
 

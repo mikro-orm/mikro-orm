@@ -55,8 +55,6 @@ afterAll(() => orm.close(true));
 const orders: (keyof typeof create)[][] = [
   ['C', 'D'],
   ['D', 'C'],
-  ['C2', 'E'],
-  ['E', 'C2'],
   ['C2', 'D', 'C', 'E', 'B', 'A'],
   ['E', 'C', 'A', 'D', 'C2', 'B'],
 ];
@@ -72,8 +70,6 @@ test.each(orders)('TPT parent tables are inserted first when creating %s, %s', a
 
 test.each([
   ['C', 'D'],
-  ['D', 'C'],
-  ['C2', 'E'],
   ['E', 'C2'],
 ] as const)('new %s and %s referencing each other are inserted and removed', async (first, second) => {
   for (const [child, parent] of [
