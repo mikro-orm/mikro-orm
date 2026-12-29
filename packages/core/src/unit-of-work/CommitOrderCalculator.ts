@@ -53,10 +53,11 @@ export class CommitOrderCalculator {
   }
 
   /**
-   * Adds a new dependency (edge) to the graph using their hashes.
+   * Adds a new dependency (edge) to the graph using their hashes. The highest weight wins for repeated edges.
    */
   addDependency(from: Hash, to: Hash, weight: number): void {
-    this.#nodes.get(from)!.dependencies.set(to, { from, to, weight });
+    const { dependencies } = this.#nodes.get(from)!;
+    dependencies.set(to, { from, to, weight: Math.max(weight, dependencies.get(to)?.weight ?? 0) });
   }
 
   discoverProperty(prop: EntityProperty, entityName: Hash): void {
@@ -118,7 +119,9 @@ export class CommitOrderCalculator {
           this.visitOpenNode(node, target, edge);
           break;
         case NodeState.NOT_VISITED:
-          this.visit(target);
+          if (!this.closesLongerCycle(node, target, edge)) {
+            this.visit(target);
+          }
       }
     }
 
@@ -139,12 +142,46 @@ export class CommitOrderCalculator {
     for (const edge of target.dependencies.values()) {
       const targetNode = this.#nodes.get(edge.to)!;
 
-      if (targetNode.state === NodeState.NOT_VISITED) {
+      if (targetNode.state === NodeState.NOT_VISITED && !this.closesLongerCycle(target, targetNode, edge)) {
         this.visit(targetNode);
       }
     }
 
-    target.state = NodeState.VISITED;
-    this.#sortedNodeList.push(target.hash);
+    // can be already resolved via another cycle visited above
+    if ((target.state as unknown) !== NodeState.VISITED) {
+      target.state = NodeState.VISITED;
+      this.#sortedNodeList.push(target.hash);
+    }
+  }
+
+  /**
+   * Checks if a weak edge leads to a node that has to go before one we are still visiting, based on hard edges only.
+   * Direct cycles of two nodes are resolved in `visitOpenNode()`.
+   */
+  private closesLongerCycle(node: Node, target: Node, edge: Edge): boolean {
+    if (edge.weight >= 1) {
+      return false;
+    }
+
+    // a set can be extended while iterating
+    const required = new Set([target]);
+
+    for (const current of required) {
+      for (const { to, weight } of current.dependencies.values()) {
+        const next = this.#nodes.get(to)!;
+
+        if (weight < 1 || next.state === NodeState.VISITED) {
+          continue;
+        }
+
+        if (next.state === NodeState.IN_PROGRESS && (current !== target || next !== node)) {
+          return true;
+        }
+
+        required.add(next);
+      }
+    }
+
+    return false;
   }
 }
