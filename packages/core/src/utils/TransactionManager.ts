@@ -9,6 +9,9 @@ import type { Transaction } from '../connections/Connection.js';
 import { helper } from '../entity/wrap.js';
 import type { Dictionary, EntityProperty } from '../typings.js';
 
+/** The nested transaction currently running on each parent transaction. */
+const running = new WeakMap<Transaction, { em: EntityManager; promise: Promise<unknown> }>();
+
 /**
  * Manages transaction lifecycle and propagation for EntityManager.
  */
@@ -314,15 +317,42 @@ export class TransactionManager {
     const propagateToUpperContext = this.shouldPropagateToUpperContext(em);
     const eventBroadcaster = new TransactionEventBroadcaster(fork, undefined);
 
-    return TransactionContext.create(fork, () =>
+    const { ctx } = options;
+    let sibling = running.get(ctx!);
+
+    // savepoints are a stack, rolling back one discards the newer ones too, so siblings have to run one after another,
+    // except when started from the callback of the running one, as that can be waiting for it
+    while (sibling && !TransactionContext.isInside(sibling.em)) {
+      await sibling.promise.catch(() => undefined);
+      sibling = running.get(ctx!);
+    }
+
+    const promise = TransactionContext.create(fork, () =>
       fork.getConnection().transactional(
         async (trx: Transaction) => {
           fork.setTransactionContext(trx);
-          return this.executeTransactionFlow(fork, cb, propagateToUpperContext, em);
+
+          try {
+            return await this.executeTransactionFlow(fork, cb, propagateToUpperContext, em);
+          } finally {
+            // a failed `Promise.all()` leaves nested transactions behind, they must not outlive this savepoint
+            while (ctx && running.has(trx)) {
+              await running.get(trx)!.promise.catch(() => undefined);
+            }
+          }
         },
         { sessionContext: fork.getTransactionSessionContext(), ...options, eventBroadcaster },
       ),
     );
+
+    if (!ctx || sibling) {
+      return promise;
+    }
+
+    const current = promise.finally(() => running.delete(ctx));
+    running.set(ctx, { em: fork, promise: current });
+
+    return current;
   }
 
   /**
