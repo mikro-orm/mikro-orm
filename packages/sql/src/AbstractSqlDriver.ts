@@ -1131,6 +1131,10 @@ export abstract class AbstractSqlDriver<
     selectQb.select(selectFields as any).where(where as any);
     selectQb.setAbortOptions(abort);
 
+    if (options.em) {
+      await selectQb.applyJoinedFilters(options.em, options.filters);
+    }
+
     const insertQb = this.createQueryBuilder<T>(
       meta.class,
       options.ctx,
@@ -1200,6 +1204,11 @@ export abstract class AbstractSqlDriver<
         ).withSchema(this.getSchemaName(leafMeta, options));
         leafQb.select(leafMeta.primaryKeys as any).where(where as any);
         leafQb.setAbortOptions(abort);
+
+        if (options.em) {
+          await leafQb.applyJoinedFilters(options.em, options.filters);
+        }
+
         sourceWhere = { [rootMeta.primaryKeys[0]]: { $in: leafQb.toRaw() } } as FilterQuery<T>;
       }
 
@@ -1212,6 +1221,10 @@ export abstract class AbstractSqlDriver<
       ).withSchema(this.getSchemaName(tableMeta as EntityMetadata<T>, options));
       selectQb.select(selectFields as any).where(sourceWhere as any);
       selectQb.setAbortOptions(abort);
+
+      if (options.em) {
+        await selectQb.applyJoinedFilters(options.em, options.filters);
+      }
 
       const insertQb = this.createQueryBuilder<T>(
         tableMeta.class as any,
@@ -1603,6 +1616,10 @@ export abstract class AbstractSqlDriver<
       } else {
         qb.update(data).where(where as any);
 
+        if (options.em) {
+          await qb.applyJoinedFilters(options.em, options.filters);
+        }
+
         const returning: string[] = [];
         this.getTableProps(meta)
           .filter(prop => (prop.generated && !prop.primary) || prop.version || prop.returning || isRaw(data[prop.name]))
@@ -1950,6 +1967,10 @@ export abstract class AbstractSqlDriver<
       .delete(where)
       .withSchema(this.getSchemaName(meta, options));
     qb.setAbortOptions(pickAbortOptions(options));
+
+    if (options.em) {
+      await qb.applyJoinedFilters(options.em, options.filters);
+    }
 
     return this.rethrow(qb.execute('run', false));
   }
@@ -2923,6 +2944,10 @@ export abstract class AbstractSqlDriver<
 
       if (!options.parentJoinPath && populateWhereAll && !hint.filter && !path.startsWith('[populate]')) {
         path = '[populate]' + path;
+      }
+
+      if (hint.joinType && hint.joinType !== JoinType.innerJoin && hint.joinType !== JoinType.leftJoin) {
+        throw ValidationError.invalidJoinType(hint.joinType);
       }
 
       const mandatoryToOneProperty =
