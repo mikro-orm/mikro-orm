@@ -1,4 +1,4 @@
-import { MikroORM, PrimaryKeyProp } from '@mikro-orm/sqlite';
+import { MikroORM, PrimaryKeyProp, Type } from '@mikro-orm/sqlite';
 import { Entity, ManyToOne, PrimaryKey, Property, ReflectMetadataProvider } from '@mikro-orm/decorators/legacy';
 import { mockLogger } from '../../helpers.js';
 
@@ -45,6 +45,31 @@ class Thread {
   inbox!: Inbox;
 }
 
+class PrefixedType extends Type<string, string> {
+  override convertToDatabaseValue(value?: string) {
+    return value?.replace(/^tag:/, '') as string;
+  }
+
+  override convertToJSValue(value: string) {
+    return `tag:${value}`;
+  }
+
+  override getColumnType() {
+    return 'text';
+  }
+}
+
+@Entity()
+class Tag {
+  [PrimaryKeyProp]?: ['id', 'organization'];
+
+  @PrimaryKey({ type: PrefixedType, defaultRaw: '(lower(hex(randomblob(16))))' })
+  id!: string;
+
+  @ManyToOne(() => Organization, { primary: true })
+  organization!: Organization;
+}
+
 @Entity()
 class Message {
   @PrimaryKey({ type: 'number' })
@@ -58,6 +83,9 @@ class Message {
 
   @ManyToOne(() => Thread, { nullable: true })
   thread?: Thread | null;
+
+  @ManyToOne(() => Tag, { nullable: true })
+  tag?: Tag | null;
 }
 
 let orm: MikroORM;
@@ -66,7 +94,7 @@ beforeAll(async () => {
   orm = await MikroORM.init({
     metadataProvider: ReflectMetadataProvider,
     dbName: ':memory:',
-    entities: [Organization, Inbox, InboxItem, Thread, Message],
+    entities: [Organization, Inbox, InboxItem, Thread, Tag, Message],
   });
   await orm.schema.create();
 });
@@ -121,6 +149,22 @@ test('composite FK targeting a nested composite PK', async () => {
   await expect(
     em.execute('select thread_id, thread_inbox_id, thread_inbox_organization_id from message'),
   ).resolves.toEqual([{ thread_id: thread.id, thread_inbox_id: inbox.id, thread_inbox_organization_id: 'org-1' }]);
+
+  const mock = mockLogger(orm);
+  await em.flush();
+  expect(mock).not.toHaveBeenCalled();
+});
+
+test('composite FK targeting a generated PK with a custom type', async () => {
+  const em = orm.em.fork();
+  const tag = em.create(Tag, { organization: 'org-1' });
+  em.create(Message, { subject: 'm1', tag });
+  await em.flush();
+
+  expect(tag.id).toMatch(/^tag:/);
+  await expect(em.execute('select tag_id, tag_organization_id from message')).resolves.toEqual([
+    { tag_id: tag.id.substring(4), tag_organization_id: 'org-1' },
+  ]);
 
   const mock = mockLogger(orm);
   await em.flush();
