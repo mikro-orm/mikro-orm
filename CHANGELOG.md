@@ -3,6 +3,21 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.6.22](https://github.com/mikro-orm/mikro-orm/compare/v6.6.21...v6.6.22) (2026-12-29)
+
+
+### Bug Fixes
+
+* **core:** include all relation filters in the result cache key ([#9057](https://github.com/mikro-orm/mikro-orm/issues/9057)) ([a0b9a8d](https://github.com/mikro-orm/mikro-orm/commit/a0b9a8da6a48b1c6f62895cb2d67ba6b31d763b2))
+* **core:** reject queued flushes when the running flush fails ([#9047](https://github.com/mikro-orm/mikro-orm/issues/9047)) ([66d8182](https://github.com/mikro-orm/mikro-orm/commit/66d8182d5d0aca8fec092366cc7ad4987b6f3141)), closes [#9017](https://github.com/mikro-orm/mikro-orm/issues/9017) [#9016](https://github.com/mikro-orm/mikro-orm/issues/9016)
+* **core:** respect filters registered in request context for relations ([#9052](https://github.com/mikro-orm/mikro-orm/issues/9052)) ([1843072](https://github.com/mikro-orm/mikro-orm/commit/1843072376451fb5bcd980e187f4d373f2b277f4))
+* **sql:** apply filters of joined relations in native queries ([#9059](https://github.com/mikro-orm/mikro-orm/issues/9059)) ([250a08a](https://github.com/mikro-orm/mikro-orm/commit/250a08a0b0a6f1876dd14c96d1494c9a8dc11b01))
+* **sql:** validate `joinType` in populate hints ([#9056](https://github.com/mikro-orm/mikro-orm/issues/9056)) ([b3f417c](https://github.com/mikro-orm/mikro-orm/commit/b3f417cd24ad66e3a1941465c5925cb03633e17e))
+
+
+
+
+
 ## [6.6.21](https://github.com/mikro-orm/mikro-orm/compare/v6.6.20...v6.6.21) (2026-12-16)
 
 

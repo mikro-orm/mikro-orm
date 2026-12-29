@@ -3,6 +3,18 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [6.6.22](https://github.com/mikro-orm/mikro-orm/compare/v6.6.21...v6.6.22) (2026-12-29)
+
+
+### Bug Fixes
+
+* **sql:** apply filters of joined relations in native queries ([#9059](https://github.com/mikro-orm/mikro-orm/issues/9059)) ([250a08a](https://github.com/mikro-orm/mikro-orm/commit/250a08a0b0a6f1876dd14c96d1494c9a8dc11b01))
+* **sql:** validate `joinType` in populate hints ([#9056](https://github.com/mikro-orm/mikro-orm/issues/9056)) ([b3f417c](https://github.com/mikro-orm/mikro-orm/commit/b3f417cd24ad66e3a1941465c5925cb03633e17e))
+
+
+
+
+
 ## [6.6.21](https://github.com/mikro-orm/mikro-orm/compare/v6.6.20...v6.6.21) (2026-12-16)
 
 **Note:** Version bump only for package @mikro-orm/knex
