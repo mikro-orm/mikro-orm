@@ -1559,6 +1559,24 @@ export abstract class AbstractSqlDriver<
       where = (await this.applyUnionWhere(meta, where as ObjectQuery<T>, options, true)) as FilterQuery<T>;
     }
 
+    let owners: object[] = [where as object];
+
+    // the update can change the columns used in the condition, so the owners need to be resolved upfront
+    if (!options.upsert && Utils.hasObjectKeys(collections)) {
+      const qb = this.createQueryBuilder<T>(
+        entityName,
+        options.ctx,
+        'write',
+        options.convertCustomTypes,
+        options.loggerContext,
+      )
+        .withSchema(this.getSchemaName(meta, options))
+        .select(meta.primaryKeys as any)
+        .where(where as any);
+      qb.setAbortOptions(pickAbortOptions(options));
+      owners = await this.rethrow(qb.execute<T[]>('all'));
+    }
+
     if (options.upsert && meta.tptParent) {
       res = await this.nativeUpdateMany(entityName, [where], [data], options);
     } else if (Utils.hasObjectKeys(data) || (meta.inheritanceType === 'tpt' && meta.ownsVersionProperty())) {
@@ -1612,8 +1630,10 @@ export abstract class AbstractSqlDriver<
       res = await this.rethrow(qb.execute('run', false));
     }
 
-    const pk = Utils.getOrderedPrimaryKeys({ ...(where as Dictionary), ...data } as Record<string, Primary<T>>, meta);
-    await this.processManyToMany<T>(meta, pk, collections, true, options);
+    for (const owner of owners) {
+      const pk = Utils.getOrderedPrimaryKeys({ ...owner, ...data } as Record<string, Primary<T>>, meta);
+      await this.processManyToMany<T>(meta, pk, collections, true, options);
+    }
 
     return res;
   }
