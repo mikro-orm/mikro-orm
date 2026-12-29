@@ -231,14 +231,19 @@ export abstract class AbstractSqlDriver<
     options: FindOptions<T, any, any, any> = {},
   ): Promise<AnyQueryBuilder<T>> {
     const connectionType = this.resolveConnectionType({ ctx: options.ctx, connectionType: options.connectionType });
-    const hints = this.autoJoinNestedOneToOneOwners(
+    // nested hints get extended with the 1:1 owners, which must not leak to the entity loader
+    const copyHints = (hints?: PopulateOptions<any>[]): any =>
+      hints?.map(hint => ({ ...hint, children: copyHints(hint.children) }));
+
+    if (this.config.get('autoJoinOneToOneOwner')) {
+      options = { ...options, populate: copyHints(options.populate as any) };
+    }
+
+    const populate = this.autoJoinOneToOneOwner(
       meta,
       options.populate as unknown as PopulateOptions<T>[],
-      this.normalizeFields((options.fields as string[]) ?? []),
-      options.strategy,
+      options.fields,
     );
-    options = { ...options, populate: hints as any };
-    const populate = this.autoJoinOneToOneOwner(meta, hints, options.fields);
     const joinedProps = this.joinedProps(meta, populate, options);
     const schema = this.getSchemaName(meta, options);
     const qb = this.createQueryBuilder(
@@ -2584,7 +2589,7 @@ export abstract class AbstractSqlDriver<
    */
   protected autoJoinOneToOneOwner<T extends object>(
     meta: EntityMetadata<T>,
-    populate: PopulateOptions<T>[],
+    populate: PopulateOptions<T>[] = [],
     fields: readonly EntityField<T, any>[] = [],
   ): PopulateOptions<T>[] {
     if (!this.config.get('autoJoinOneToOneOwner')) {
@@ -2604,44 +2609,6 @@ export abstract class AbstractSqlDriver<
       .map(prop => ({ field: `${prop.name}:ref` as any, strategy: LoadStrategy.JOINED }));
 
     return [...populate, ...toPopulate];
-  }
-
-  /**
-   * Entities loaded via populate joins need their 1:1 owners joined too, as there is no separate query to do so
-   */
-  private autoJoinNestedOneToOneOwners<T extends object>(
-    meta: EntityMetadata<T>,
-    populate: PopulateOptions<T>[],
-    fields: string[],
-    strategy?: Options['loadStrategy'],
-  ): PopulateOptions<T>[] {
-    if (!this.config.get('autoJoinOneToOneOwner')) {
-      return populate;
-    }
-
-    const joinedProps = this.joinedProps(meta, populate, { strategy });
-
-    return populate.map(hint => {
-      const [propName, ref] = hint.field.split(':', 2) as [EntityKey<T>, string | undefined];
-      const prop = meta.properties[propName];
-
-      // children of a polymorphic hint are shared by all its targets, so they cannot carry target specific relations
-      if (ref || !joinedProps.includes(hint) || prop.polymorphic || (prop.mapToPk && !hint.dataOnly)) {
-        return hint;
-      }
-
-      const targetMeta = prop.targetMeta as EntityMetadata<any>;
-      const childFields = Utils.extractChildElements(fields, propName);
-      const children = this.autoJoinOneToOneOwner(targetMeta, (hint.children ?? []) as any[], childFields).filter(
-        // the owner we came from is already known
-        child => hint.children?.includes(child as any) || child.field !== `${prop.inversedBy}:ref`,
-      );
-
-      return {
-        ...hint,
-        children: this.autoJoinNestedOneToOneOwners(targetMeta, children, childFields, strategy) as any,
-      };
-    });
   }
 
   /**
@@ -3006,6 +2973,10 @@ export abstract class AbstractSqlDriver<
         : options.exclude;
 
       if (!ref && (!prop.mapToPk || hint.dataOnly)) {
+        // joined entities have no query of their own to join the 1:1 owners, the one we came from is already known
+        hint.children = this.autoJoinOneToOneOwner(meta2, hint.children as any, childExplicitFields).filter(
+          child => child.field !== `${prop.inversedBy}:ref`,
+        ) as any;
         fields.push(
           ...this.getFieldsForJoinedLoad(qb, meta2, {
             ...options,
