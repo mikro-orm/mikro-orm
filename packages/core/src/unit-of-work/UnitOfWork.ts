@@ -24,7 +24,7 @@ import { ChangeSet, ChangeSetType } from './ChangeSet.js';
 import { ChangeSetComputer } from './ChangeSetComputer.js';
 import { ChangeSetPersister } from './ChangeSetPersister.js';
 import { CommitOrderCalculator } from './CommitOrderCalculator.js';
-import { cloneData } from '../utils/clone.js';
+import { clone } from '../utils/clone.js';
 import { Utils } from '../utils/Utils.js';
 import { QueryHelper } from '../utils/QueryHelper.js';
 import type { EntityManager } from '../EntityManager.js';
@@ -185,7 +185,7 @@ export class UnitOfWork {
         data[key] = new Date(data[key]) as EntityDataValue<T>;
       } else if (prop.kind === ReferenceKind.EMBEDDED && prop.object) {
         // the same goes for dates and JSON values nested in object embeddables
-        data[key] = cloneData(data[key]);
+        data[key] = clone(data[key]);
       }
 
       if (forceUndefined) {
