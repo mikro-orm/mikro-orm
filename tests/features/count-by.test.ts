@@ -260,3 +260,10 @@ test('em.countBy falls back to the raw column name when grouping by a non-proper
   const counts = await em.countBy(Book, 'author_id' as any);
   expect(counts).toEqual({ '1': 2, '2': 1, '3': 3 });
 });
+
+test('loadCount via dataloader (composite owner PK)', async () => {
+  const em = orm.em.fork();
+  const authors = await em.find(TenantAuthor, {}, { orderBy: { tenant: 'asc', id: 'asc' } });
+  const counts = await Promise.all(authors.map(author => author.books.loadCount({ dataloader: true })));
+  expect(counts).toEqual([2, 1, 1]);
+});
