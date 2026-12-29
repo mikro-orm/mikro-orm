@@ -440,7 +440,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
         const match = columnDefinitions[col.name].definition.match(re);
 
         if (match) {
-          generated = `${match[2]} ${storage}`;
+          generated = `(${match[2]}) ${storage}`;
         }
       }
 

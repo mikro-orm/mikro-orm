@@ -78,7 +78,7 @@ describe('introspection of the first column [sqlite]', () => {
     `);
     const dump = (await orm.entityGenerator.generate({ entityDefinition: 'decorators' })).join('\n');
     expect(dump).toContain("@PrimaryKey({ length: 26, collation: 'NOCASE' })");
-    expect(dump).toContain('generated: \'lower("name") virtual\'');
+    expect(dump).toContain('generated: \'(lower("name")) virtual\'');
     await orm.close(true);
   });
 });

@@ -8,6 +8,7 @@ const UserV0 = defineEntity({
     name: p.string(),
     label: p.string().generated(`(name || '!') stored`).nullable(),
     phone: p.string().nullable(),
+    upper: p.string().generated(`(upper(name)) stored`).nullable(),
   },
   triggers: [
     {
@@ -45,8 +46,8 @@ test('safe schema update keeps removed columns and triggers when the table is re
   await orm.em.insert(UserV1, { id: 2 });
 
   await expect(orm.em.execute('select * from user')).resolves.toEqual([
-    { id: 1, name: 'n1', label: 'n1?', phone: '123' },
-    { id: 2, name: null, label: null, phone: '123' },
+    { id: 1, name: 'n1', label: 'n1?', phone: '123', upper: 'N1' },
+    { id: 2, name: null, label: null, phone: '123', upper: null },
   ]);
 });
 
