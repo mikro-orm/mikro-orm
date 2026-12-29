@@ -569,7 +569,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       activeFilters.forEach(f => active.add(f.name));
     };
     push(this.config.get('filters'));
-    push(this.filters);
+    push(this.getContext(false).filters);
     push(meta.filters);
 
     if (filters.length === 0) {
