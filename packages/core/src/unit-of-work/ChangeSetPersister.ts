@@ -434,6 +434,7 @@ export class ChangeSetPersister {
    * After INSERT + hydration, sync all EntityIdentifier placeholders in composite PK arrays
    * with the real values now present on the entity. This is needed because `mapPrimaryKey`
    * only handles the first PK column, but any scalar PK in a composite key may be auto-generated.
+   * Relations without a placeholder of their own get their value from the inserted payload.
    */
   private syncCompositeIdentifiers<T extends object>(changeSet: ChangeSet<T>): void {
     const wrapped = helper(changeSet.entity);
@@ -447,7 +448,10 @@ export class ChangeSetPersister {
     for (let i = 0; i < pks.length; i++) {
       const ident = wrapped.__identifier[i];
 
-      if (ident instanceof EntityIdentifier && pks[i].kind === ReferenceKind.SCALAR) {
+      if (!(ident instanceof EntityIdentifier)) {
+        // `undefined` for a relation whose PK was known upfront, a nested array for one with a composite PK
+        wrapped.__identifier[i] = new EntityIdentifier(changeSet.payload[pks[i].name] as IPrimaryKeyValue);
+      } else if (pks[i].kind === ReferenceKind.SCALAR) {
         ident.setValue(changeSet.entity[pks[i].name] as IPrimaryKeyValue);
       }
     }
