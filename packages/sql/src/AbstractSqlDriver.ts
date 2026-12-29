@@ -16,6 +16,7 @@ import {
   type EntityDataValue,
   type EntityDictionary,
   type EntityField,
+  EntityHelper,
   type EntityKey,
   EntityManagerType,
   type EntityMetadata,
@@ -2024,35 +2025,44 @@ export abstract class AbstractSqlDriver<
       }
 
       if (coll.property.kind === ReferenceKind.ONE_TO_MANY) {
-        const cols = coll.property.referencedColumnNames;
-        const qb = this.createQueryBuilder(coll.property.targetMeta!.class, options?.ctx, 'write').withSchema(
-          this.getSchemaName(meta, options),
-        );
+        const { mappedBy, where, orphanRemoval, referencedColumnNames: pkNames } = coll.property;
+        const targetMeta = coll.property.targetMeta!;
+        const pk = pkNames.join(Utils.PK_SEPARATOR);
+        const ownerProp = targetMeta.properties[mappedBy];
+
+        // an owner without a target key has no items, and must not match the rows without an owner
+        if (snap === undefined && ownerProp.targetKey && (coll.owner as Dictionary)[ownerProp.targetKey] == null) {
+          continue;
+        }
+
+        const ownerKey = ownerProp.targetKey ? EntityHelper.getForeignKeyValue(coll.owner, ownerProp, meta) : pks;
+        const schemaName = this.getSchemaName(meta, options);
+        const qb = this.createQueryBuilder(targetMeta.class, options?.ctx, 'write').withSchema(schemaName);
         qb.setAbortOptions(pickAbortOptions(options));
 
-        if (coll.getSnapshot() === undefined) {
-          if (coll.property.orphanRemoval) {
-            const query = qb
-              .delete({ [coll.property.mappedBy]: pks })
-              .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } });
+        if (snap === undefined) {
+          const query = orphanRemoval ? qb.delete() : qb.update({ [mappedBy]: null });
+          query.where({ [mappedBy]: ownerKey }).andWhere({ [pk]: { $nin: insertDiff } });
 
-            await this.rethrow(query.execute());
-            continue;
+          if (where) {
+            // the condition can use the table alias or a join, so it needs a select
+            const matching = this.createQueryBuilder(targetMeta.class, options?.ctx, 'write', true)
+              .withSchema(schemaName)
+              .select(targetMeta.primaryKeys)
+              .where(where)
+              .unsetFlag(QueryFlag.CONVERT_CUSTOM_TYPES)
+              .andWhere({ [mappedBy]: ownerKey });
+            matching.setAbortOptions(pickAbortOptions(options));
+            const rows = await this.rethrow(matching.execute<Dictionary[]>('all', false));
+            query.andWhere({ [pk]: { $in: rows.map(row => pkNames.map(name => row[name])) } });
           }
-
-          const query = qb
-            .update({ [coll.property.mappedBy]: null })
-            .where({ [coll.property.mappedBy]: pks })
-            .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } });
 
           await this.rethrow(query.execute());
           continue;
         }
 
         /* v8 ignore next */
-        const query = qb
-          .update({ [coll.property.mappedBy]: pks })
-          .where({ [cols.join(Utils.PK_SEPARATOR)]: { $in: insertDiff } });
+        const query = qb.update({ [mappedBy]: ownerKey }).where({ [pk]: { $in: insertDiff } });
 
         await this.rethrow(query.execute());
         continue;
