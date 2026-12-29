@@ -50,7 +50,7 @@
     "@mikro-orm/sql": "^7.2.17"
   },
   "peerDependencies": {
-    "@mikro-orm/sql": "7.2.16",
+    "@mikro-orm/sql": "7.2.17",
     "knex": "^3.0.0"
   },
   "engines": {

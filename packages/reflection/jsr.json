@@ -1,6 +1,6 @@
 {
   "name": "@mikro-orm/reflection",
-  "version": "7.2.16",
+  "version": "7.2.17",
   "exports": {
     ".": "./src/index.ts"
   },
@@ -8,7 +8,7 @@
     "exclude": ["dist/", "node_modules/", "tests/"]
   },
   "imports": {
-    "ts-morph": "npm:ts-morph@28.0.0",
-    "@mikro-orm/core": "jsr:@mikro-orm/core@7.2.16"
+    "ts-morph": "npm:ts-morph@29.1.1",
+    "@mikro-orm/core": "jsr:@mikro-orm/core@7.2.17"
   }
 }

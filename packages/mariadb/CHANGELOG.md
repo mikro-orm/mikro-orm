@@ -7,9 +7,8 @@ See [Conventional Commits](https://conventionalcommits.org) for commit guideline
 
 ### Bug Fixes
 
-* **sql:** handle JSON `null` and `$like` when querying JSON properties ([#9025](https://github.com/mikro-orm/mikro-orm/issues/9025)) ([817db68](https://github.com/mikro-orm/mikro-orm/commit/817db681a06fbd5cbad23de4a8860a44d193e3ec))
-* **sql:** respect `$or` conditions and descending or custom order when paginating ([#9062](https://github.com/mikro-orm/mikro-orm/issues/9062)) ([967988a](https://github.com/mikro-orm/mikro-orm/commit/967988a9a2125dde389d398100245c1388b1625f)), closes [#9037](https://github.com/mikro-orm/mikro-orm/issues/9037) [#9030](https://github.com/mikro-orm/mikro-orm/issues/9030) [#9031](https://github.com/mikro-orm/mikro-orm/issues/9031)
-
+- **sql:** handle JSON `null` and `$like` when querying JSON properties ([#9025](https://github.com/mikro-orm/mikro-orm/issues/9025)) ([817db68](https://github.com/mikro-orm/mikro-orm/commit/817db681a06fbd5cbad23de4a8860a44d193e3ec))
+- **sql:** respect `$or` conditions and descending or custom order when paginating ([#9062](https://github.com/mikro-orm/mikro-orm/issues/9062)) ([967988a](https://github.com/mikro-orm/mikro-orm/commit/967988a9a2125dde389d398100245c1388b1625f)), closes [#9037](https://github.com/mikro-orm/mikro-orm/issues/9037) [#9030](https://github.com/mikro-orm/mikro-orm/issues/9030) [#9031](https://github.com/mikro-orm/mikro-orm/issues/9031)
 
 ## [7.2.16](https://github.com/mikro-orm/mikro-orm/compare/v7.2.15...v7.2.16) (2026-12-18)
 
