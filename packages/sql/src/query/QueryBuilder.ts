@@ -4174,7 +4174,10 @@ export class QueryBuilder<
   private canDistributeOrBranches(branches: Dictionary[], joins: JoinOptions[]): boolean {
     const aliases = this.getOrBranchAliases(branches);
     const targeted = joins.filter(j => aliases.has(j.alias));
-    const flat = branches.every(branch => Object.keys(branch).every(k => !Utils.isOperator(k)));
+    // raw fragments (symbol keys) can reference any alias
+    const flat = branches.every(branch =>
+      Utils.getObjectQueryKeys(branch).every(k => !RawQueryFragment.isKnownFragmentSymbol(k) && !Utils.isOperator(k)),
+    );
 
     return aliases.size === 1 && targeted.length === 1 && flat;
   }
