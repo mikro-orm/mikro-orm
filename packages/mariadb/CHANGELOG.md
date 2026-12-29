@@ -3,6 +3,14 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [7.2.17](https://github.com/mikro-orm/mikro-orm/compare/v7.2.16...v7.2.17) (2026-12-29)
+
+### Bug Fixes
+
+* **sql:** handle JSON `null` and `$like` when querying JSON properties ([#9025](https://github.com/mikro-orm/mikro-orm/issues/9025)) ([817db68](https://github.com/mikro-orm/mikro-orm/commit/817db681a06fbd5cbad23de4a8860a44d193e3ec))
+* **sql:** respect `$or` conditions and descending or custom order when paginating ([#9062](https://github.com/mikro-orm/mikro-orm/issues/9062)) ([967988a](https://github.com/mikro-orm/mikro-orm/commit/967988a9a2125dde389d398100245c1388b1625f)), closes [#9037](https://github.com/mikro-orm/mikro-orm/issues/9037) [#9030](https://github.com/mikro-orm/mikro-orm/issues/9030) [#9031](https://github.com/mikro-orm/mikro-orm/issues/9031)
+
+
 ## [7.2.16](https://github.com/mikro-orm/mikro-orm/compare/v7.2.15...v7.2.16) (2026-12-18)
 
 ### Bug Fixes
