@@ -1541,7 +1541,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       em.#entityFactory.assignDefaultValues(entity, meta);
       data = em.#comparator.prepareEntity(entity);
     } else {
-      data = Utils.copy(QueryHelper.processParams(data));
+      data = Utils.copy(QueryHelper.processParams(data, meta.properties));
       where = Utils.extractPK(data, meta) as FilterQuery<Entity>;
 
       if (where && !this.config.get('upsertManaged')) {
@@ -1576,7 +1576,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       where,
       this.getPlatform(),
     ).where;
-    data = QueryHelper.processObjectParams(data);
+    data = QueryHelper.processObjectParams(data, meta.properties);
     validateParams(data, 'insert data');
 
     if (em.eventManager.hasListeners(EventType.beforeUpsert, meta)) {
@@ -1827,7 +1827,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
         em.#entityFactory.assignDefaultValues(entity, meta);
         row = em.#comparator.prepareEntity(entity);
       } else {
-        row = data[i] = Utils.copy(QueryHelper.processParams(row));
+        row = data[i] = Utils.copy(QueryHelper.processParams(row, meta.properties));
         where = Utils.extractPK(row, meta) as FilterQuery<Entity>;
 
         if (where && !this.config.get('upsertManaged')) {
@@ -1868,7 +1868,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
         metadata: this.metadata,
         platform: this.getPlatform(),
       });
-      row = QueryHelper.processObjectParams(row);
+      row = QueryHelper.processObjectParams(row, meta.properties);
 
       // hooks and the result merging need `data[i]` to be the same object as the processed row
       if (!Utils.isEntity(data[i])) {
@@ -2301,14 +2301,10 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     }
 
     const source = data as Dictionary;
-    data = QueryHelper.processObjectParams(data);
+    const meta = em.metadata.get(entityName);
+    data = QueryHelper.processObjectParams(data, meta.properties);
     validateParams(data, 'insert data');
-    const insertData = em.withReferencedValues(
-      em.metadata.get(entityName),
-      data as EntityData<Entity>,
-      source,
-      options.schema,
-    );
+    const insertData = em.withReferencedValues(meta, data as EntityData<Entity>, source, options.schema);
     const res = await em.withSessionContext(options.ctx ?? em.#transactionContext, ctx =>
       em.driver.nativeInsert<Entity>(entityName, insertData, { ...options, ctx }),
     );
@@ -2421,9 +2417,9 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     }
 
     const sources = data as Dictionary[];
-    data = data.map(row => QueryHelper.processObjectParams(row));
-    data.forEach(row => validateParams(row, 'insert data'));
     const meta = em.metadata.get(entityName);
+    data = data.map(row => QueryHelper.processObjectParams(row, meta.properties));
+    data.forEach(row => validateParams(row, 'insert data'));
     const insertData = (data as EntityData<Entity>[]).map((row, idx) =>
       em.withReferencedValues(meta, row, sources[idx], options.schema),
     );
@@ -2453,7 +2449,8 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     await em.processUnionWhere(entityName, options, 'update');
 
     const source = data as Dictionary;
-    data = QueryHelper.processObjectParams(data);
+    const meta = em.metadata.get(entityName);
+    data = QueryHelper.processObjectParams(data, meta.properties);
     where = await em.processWhere(
       entityName,
       where,
@@ -2463,16 +2460,11 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     validateParams(data, 'update data');
     validateParams(where, 'update condition');
     const res = await em.withSessionContext(options.ctx ?? em.#transactionContext, ctx =>
-      em.driver.nativeUpdate(
-        entityName,
-        where,
-        em.withReferencedValues(em.metadata.get(entityName), data, source, options.schema),
-        {
-          em,
-          ...options,
-          ctx,
-        } as NativeInsertUpdateOptions<Entity>,
-      ),
+      em.driver.nativeUpdate(entityName, where, em.withReferencedValues(meta, data, source, options.schema), {
+        em,
+        ...options,
+        ctx,
+      } as NativeInsertUpdateOptions<Entity>),
     );
 
     return res.affectedRows;

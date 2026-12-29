@@ -740,7 +740,7 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
           );
         }
 
-        if (stringifyJsonArrays && prop.array && !object) {
+        if (stringifyJsonArrays && !object && (prop.array || data[prop.fieldNames[0]] != null)) {
           data[prop.fieldNames[0]] = this.platform.convertJsonToDatabaseValue(data[prop.fieldNames[0]]);
         }
 
