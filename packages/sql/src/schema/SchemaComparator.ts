@@ -1487,7 +1487,7 @@ export class SchemaComparator {
 
   /** Functions and keywords can be printed back in a different case, but in a string literal it makes a different default. */
   private lowerCaseDefault(val: string): string {
-    return val.replace(/('(?:[^'\\]|\\.)*')|[^']+/gs, (part, literal?: string) => literal ?? part.toLowerCase());
+    return val.replace(/('(?:[^'\\]|\\.)*'?)|[^']+/gs, (part, literal?: string) => literal ?? part.toLowerCase());
   }
 
   hasSameDefaultValue(from: Column, to: Column): boolean {
