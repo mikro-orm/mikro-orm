@@ -1191,14 +1191,14 @@ export class DatabaseTable {
       return !['0', 'false', 'f', 'n', 'no', 'off'].includes('' + column.default);
     }
 
-    if (propType === 'number' && !raw) {
+    if (propType === 'number' && !raw && Number.isFinite(+defaultValue)) {
       return +defaultValue;
     }
 
-    // unquote string defaults if `raw = false`
+    // unquote string defaults if `raw = false`, a string is not a valid initializer for a `Date` or JSON property
     const match = /^'(.*)'$/s.exec('' + val);
 
-    if (!raw && match) {
+    if (!raw && match && !['Date', 'any'].includes(propType)) {
       return schemaHelper.unescapeDefault(match[1]);
     }
 

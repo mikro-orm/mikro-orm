@@ -62,6 +62,9 @@ test.each<Column>([
   ['Date', 'timestamptz', `now()::date`],
   ['Date', 'timestamp', `timezone('utc', now())`],
   ['Date', 'date', `to_date('2020', 'YYYY')`],
+  ['number', 'int', `-5`],
+  ['number', 'float8', `-0.1`],
+  ['number', 'numeric(10,2)', `-1.5`],
 ])('default expression of a %s (%s) column does not produce a diff after create: %s', async (...column) => {
   await expect(diffAfterCreate(column)).resolves.toBe('');
 });
@@ -70,6 +73,7 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['string', 'text', `upper('x')`, `upper('y')`],
   ['string', 'text', `upper('a b')`, `upper('ab')`],
   ['string', 'text', `upper('x')`, `lower('x')`],
+  ['string', 'text', `'Draft'`, `'draft'`],
   ['string', 'text', `upper('x')`, `concat('x', 'y')`],
   ['string', 'text', `concat('a', '::text')`, `concat('a', '::int')`],
   ['string', 'text', `a.gen()`, `b.gen()`],
@@ -80,6 +84,7 @@ test.each<[type: string, columnType: string, from: string, to: string]>([
   ['number', 'int', `1000`, `1000000`],
   ['number', 'int', `123`, `123123`],
   ['number', 'float8', `1000`, `1000000`],
+  ['number', 'float8', `-0.1`, `0.1`],
   ['number', 'int', `2 * 3`, `23`],
   ['Date', 'timestamptz', `date_trunc('day', now())`, `date_trunc('hour', now())`],
   ['Date', 'timestamptz', `now()::date`, `now()::timestamp`],

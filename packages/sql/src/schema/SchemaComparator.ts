@@ -10,6 +10,8 @@ import {
   JsonType,
   type Logger,
   parseJsonSafe,
+  StringType,
+  TextType,
   Utils,
 } from '@mikro-orm/core';
 import type {
@@ -1507,7 +1509,9 @@ export class SchemaComparator {
       const defaultValueFrom = this.parseJsonDefault(from.default);
       const defaultValueTo = this.parseJsonDefault(to.default);
 
-      return Utils.equals(defaultValueFrom, defaultValueTo);
+      return (
+        Utils.equals(defaultValueFrom, defaultValueTo) || this.#helper.isSameDefaultExpression(from.default, to.default)
+      );
     }
 
     if (to.mappedType instanceof DateTimeType && from.default && to.default) {
@@ -1546,8 +1550,12 @@ export class SchemaComparator {
       const defaultValueFrom = from.default.toString();
       const defaultValueTo = to.default.toString();
 
+      // functions and keywords can be printed back in a different case, but in a string it makes a different default
+      const isString = to.mappedType instanceof StringType || to.mappedType instanceof TextType;
+      const normalize = (val: string) => (isString && val.startsWith("'") ? val : val.toLowerCase());
+
       return (
-        defaultValueFrom.toLowerCase() === defaultValueTo.toLowerCase() ||
+        normalize(defaultValueFrom) === normalize(defaultValueTo) ||
         this.#helper.isSameDefaultExpression(defaultValueFrom, defaultValueTo)
       );
     }

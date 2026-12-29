@@ -1881,8 +1881,9 @@ export class PostgreSqlSchemaHelper extends SchemaHelper {
     const match = /^'(.*)'::(.*)$/s.exec(defaultValue);
 
     if (match) {
-      if (match[2] === 'integer') {
-        return +match[1];
+      // negative numbers are printed as a string with a cast, e.g. `'-0.1'::numeric`
+      if (/^(integer|bigint|numeric)$/.test(match[2]) && Number.isFinite(+match[1])) {
+        return match[1];
       }
 
       return `'${match[1]}'`;
