@@ -687,6 +687,16 @@ describe('check typings', () => {
     }
   });
 
+  test('Loaded<T, Hint> is assignable to itself with a generic hint (#8965)', async () => {
+    function find<Hint extends string = never>() {
+      return {} as Loaded<Book2, Hint>;
+    }
+
+    function findWrapper<Hint extends string = never>(): Loaded<Book2, Hint> {
+      return find<Hint>();
+    }
+  });
+
   function createEntity<T>(): T {
     const ret = {} as any;
     ret.__helper = ret;

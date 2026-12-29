@@ -178,4 +178,35 @@ describe('populateHints', () => {
     expect(sql).toMatch(/inner join `book`/);
     expect(sql).toMatch(/left join `country`/);
   });
+
+  test.each([['cross join'], ['nested left join'], ['INNER JOIN'], [['inner join']], [1]])(
+    'unsupported joinType %j is rejected',
+    async joinType => {
+      const mock = mockLogger(orm, ['query']);
+      const em = orm.em.fork();
+      const message = /^Invalid 'joinType' value .+, expected 'inner join' or 'left join'\.$/;
+
+      const populateHints = { books: { joinType } } as any;
+      await expect(em.find(Author, {}, { populate: ['books'], strategy: 'joined', populateHints })).rejects.toThrow(
+        message,
+      );
+
+      const populate = [{ field: 'books', strategy: 'joined', joinType }] as any;
+      await expect(em.find(Author, {}, { populate })).rejects.toThrow(message);
+      await expect(em.findOne(Author, { name: 'Albert Camus' }, { populate })).rejects.toThrow(message);
+
+      const nested = [{ field: 'country' }, { field: 'books', children: [{ field: 'author', joinType }] }] as any;
+      await expect(em.find(Author, {}, { populate: nested, strategy: 'joined' })).rejects.toThrow(message);
+
+      expect(mock).not.toHaveBeenCalled();
+    },
+  );
+
+  test.each(['inner join', 'left join'])('object populate hint respects %j', async joinType => {
+    const mock = mockLogger(orm, ['query']);
+    const populate = [{ field: 'books', strategy: 'joined', joinType }] as any;
+    const authors = await orm.em.fork().find(Author, {}, { populate });
+    expect(authors[0].books).toHaveLength(2);
+    expect(mock.mock.calls[0][0]).toContain(`${joinType} \`book\``);
+  });
 });

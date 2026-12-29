@@ -319,7 +319,7 @@ export class ObjectCriteriaNode<T extends object> extends CriteriaNode<T> {
         const key = this.getChildKey(k as EntityKey, prop, childAlias, alias);
         this.inlineCondition(key, o, payload[k]);
       } else {
-        o[this.aliased(k, childAlias)] = payload[k];
+        this.inlineCondition(this.aliased(k, childAlias), o, payload[k]);
       }
     }
   }

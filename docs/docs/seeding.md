@@ -168,9 +168,9 @@ export class AuthorFactory extends Factory<Author> {
 
   definition(): Partial<Author> {
     return {
-      name: faker.person.findName(),
+      name: faker.person.fullName(),
       email: faker.internet.email(),
-      age: faker.random.number(18, 99),
+      age: faker.number.int({ min: 18, max: 99 }),
     };
   }
 }
@@ -276,11 +276,11 @@ export class AuthorFactory extends Factory<
 > {
   model = AuthorEntity;
 
-  async definition(
+  definition(
     params?: EntityData<AuthorEntity> & { booksCount?: number }
   ): EntityData<AuthorEntity> {
-    const name = params.name ?? faker.person.findName();
-    const books = params.books ?? (
+    const name = params?.name ?? faker.person.fullName();
+    const books = params?.books ?? (
       [...Array(params?.booksCount ?? 0)].map((v, i) =>
         new BookFactory(this.em).makeEntity({
           title: `${name} Trilogy - Part ${i + 1}`
@@ -296,7 +296,7 @@ export class AuthorFactory extends Factory<
 }
 
 // Finally
-new AuthorFactory(em).createOne({ booksCount: 4 })
+await new AuthorFactory(em).createOne({ booksCount: 4 });
 ```
 
 ## Use with CLI

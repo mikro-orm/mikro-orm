@@ -29,6 +29,11 @@ export function validateProperty<T extends object>(prop: EntityProperty, givenVa
 function getValue(o: Dictionary, prop: EntityProperty) {
   if (prop.embedded && prop.embedded[0] in o) {
     const embeddable = o[prop.embedded[0]];
+
+    if (Array.isArray(embeddable)) {
+      return undefined;
+    }
+
     const variantProp = embeddable?.__meta?.properties[prop.embedded[1]];
     // a same-named property of a different kind in another polymorphic variant
     return variantProp && !Utils.isSameKind(variantProp, prop) ? undefined : embeddable?.[prop.embedded[1]];

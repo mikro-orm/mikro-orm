@@ -2712,11 +2712,13 @@ type LoadedKeys<T, Hints extends string> = [Hints] extends [never]
       ? Exclude<keyof T, symbol>
       : keyof T & (Prefix<T, Hints> | PrimaryProperty<T>);
 
+type LoadedPick<T, Keys extends keyof T, L extends string, F extends string, E extends string> = {
+  [K in Keys]: LoadedProp<NonNullable<T[K]>, Suffix<K, L>, Suffix<K, F>, Suffix<K, E>> | AddOptional<T[K]>;
+};
+
 // Distributes over `T`, as a populated relation can exist only on some members of a union (polymorphic relations)
 type LoadedProps<T, L extends string, F extends string, E extends string> = T extends unknown
-  ? LoadedKeys<T, ExpandHint<T, L>> extends infer Keys extends keyof T
-    ? { [K in Keys]: LoadedProp<NonNullable<T[K]>, Suffix<K, L>, Suffix<K, F>, Suffix<K, E>> | AddOptional<T[K]> }
-    : never
+  ? LoadedPick<T, LoadedKeys<T, ExpandHint<T, L>>, L, F, E>
   : never;
 
 type LoadedInternal<T, L extends string = never, F extends string = '*', E extends string = never> = [F] extends ['*']
