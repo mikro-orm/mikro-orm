@@ -32,8 +32,7 @@ Most custom drivers will target an SQL database. In that case, extend the abstra
 The connection is responsible for establishing the database link and providing a Kysely dialect. Extend `AbstractSqlConnection` and implement the `createKyselyDialect()` method:
 
 ```ts
-import { AbstractSqlConnection } from '@mikro-orm/sql';
-import type { Dictionary } from '@mikro-orm/core';
+import { AbstractSqlConnection, type Dictionary } from '@mikro-orm/sql';
 import type { Dialect } from 'kysely';
 
 export class MyConnection extends AbstractSqlConnection {
