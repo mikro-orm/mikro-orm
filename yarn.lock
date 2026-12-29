@@ -1422,7 +1422,7 @@ __metadata:
     "@mikro-orm/core": "npm:^7.2.16"
     "@mikro-orm/sql": "npm:7.2.16"
     kysely: "npm:0.29.10"
-    postgres-array: "npm:3.0.4"
+    postgres-array: "npm:4.0.1"
     postgres-date: "npm:2.1.2"
     postgres-interval: "npm:4.2.0"
   peerDependencies:
@@ -1440,7 +1440,7 @@ __metadata:
     pg: "npm:8.23.1"
     pg-connection-string: "npm:2.14.1"
     pg-cursor: "npm:2.22.1"
-    postgres-array: "npm:3.0.4"
+    postgres-array: "npm:4.0.1"
     postgres-date: "npm:2.1.2"
     postgres-interval: "npm:4.2.0"
   peerDependencies:
@@ -7528,10 +7528,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"postgres-array@npm:3.0.4":
-  version: 3.0.4
-  resolution: "postgres-array@npm:3.0.4"
-  checksum: 10/9d0fed9f8a4674cbc31a4e568dc5d068f6e32b4b5c62deae2c4908c75303be0c5aef023fc04dfb8feaf6d63af1a17257e528ef606e8128bffe1f9d6844ad8ffa
+"postgres-array@npm:4.0.1":
+  version: 4.0.1
+  resolution: "postgres-array@npm:4.0.1"
+  checksum: 10/6d17a449ae1e3ca3791f10eae14b446de4bdbc3b9b44ad5ed43e49c2099c86a71bac4f4f75add686b2ff6dc33e3557cebdf3fa4c0fc8ca774501a6a538b9e7e9
   languageName: node
   linkType: hard
 

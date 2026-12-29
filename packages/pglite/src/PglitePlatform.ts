@@ -37,7 +37,7 @@ export class PglitePlatform extends BasePostgreSqlPlatform {
   }
 
   override unmarshallArray(value: string): string[] {
-    return array.parse(value);
+    return array.parse(value) as string[];
   }
 
   /**
