@@ -260,6 +260,10 @@ export class ValidationError<T extends AnyEntity = AnyEntity> extends Error {
       `Invalid '${option}' value ${inspect(value)}, expected a number or a string with a non-negative integer.`,
     );
   }
+
+  static invalidJoinType(joinType: unknown): ValidationError {
+    return new ValidationError(`Invalid 'joinType' value ${inspect(joinType)}, expected 'inner join' or 'left join'.`);
+  }
 }
 
 /** Error thrown when cursor-based pagination encounters missing or invalid cursor values. */

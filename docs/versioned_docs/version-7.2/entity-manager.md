@@ -786,6 +786,24 @@ await em.upsert(Document, {
 });
 ```
 
+### Upsert and filters
+
+[Filters](./filters.md) are not applied to `em.upsert()` and `em.upsertMany()`. The conflicting row is found by the database based on the primary key or a unique constraint, so an existing row is updated and returned even if an enabled filter (e.g. a tenant or a soft delete one) would hide it from `em.find()`.
+
+If the uniqueness is meant to be scoped, make the discriminating column part of the unique constraint:
+
+```ts
+@Entity()
+@Unique({ properties: ['tenant', 'email'] })
+export class User { ... }
+
+await em.upsert(User, { tenant: currentTenant, email: 'foo@bar.com', age: 33 }, {
+  onConflictFields: ['tenant', 'email'],
+});
+```
+
+When the data comes from a user, do not pass the primary key to `em.upsert()` without checking that the user can access the given row. The `onConflictWhere` option is not a replacement for such a check: it can prevent the update, but the existing row is still loaded and returned, and not all drivers support it.
+
 ## Cloning entities
 
 `em.clone()` copies rows at the database level via `INSERT ... SELECT`, without round-tripping the data through Node.js. It returns a hydrated entity that is already registered in the identity map.

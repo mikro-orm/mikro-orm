@@ -2738,7 +2738,12 @@ export class MetadataDiscovery {
     if (prop.customType) {
       prop.customType.platform = this.#platform;
       prop.customType.meta = meta;
-      prop.customType.prop = prop;
+
+      // a relation shares the type instance with the target property, which needs to stay bound to that one
+      if ([ReferenceKind.SCALAR, ReferenceKind.EMBEDDED].includes(prop.kind) || !prop.customType.prop) {
+        prop.customType.prop = prop;
+      }
+
       prop.columnTypes ??= [prop.customType.getColumnType(prop, this.#platform)];
       prop.hasConvertToJSValueSQL =
         !!prop.customType.convertToJSValueSQL && prop.customType.convertToJSValueSQL('', this.#platform) !== '';
