@@ -134,7 +134,7 @@ export class ChangeSetComputer {
       type === ChangeSetType.CREATE &&
       entity[prop.name] === undefined
     ) {
-      entity[prop.name] = prop.default as EntityValue<T>;
+      entity[prop.name] = Utils.copy(prop.default) as EntityValue<T>;
     }
 
     if (prop.onUpdate && type === ChangeSetType.UPDATE) {

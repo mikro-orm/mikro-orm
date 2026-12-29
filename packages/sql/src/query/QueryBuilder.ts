@@ -3289,10 +3289,16 @@ export class QueryBuilder<
 
     // For TPT inheritance, owning relations (M:1 and owning 1:1) may have FK columns in a parent table
     // Resolve the correct alias for the table that owns the FK column
-    const ownerAlias =
-      prop.kind === ReferenceKind.MANY_TO_ONE || (prop.kind === ReferenceKind.ONE_TO_ONE && prop.owner)
-        ? this.helper.getTPTAliasForProperty(fromField, fromAlias)
-        : fromAlias;
+    let ownerAlias = fromAlias;
+
+    if (prop.kind === ReferenceKind.MANY_TO_ONE || (prop.kind === ReferenceKind.ONE_TO_ONE && prop.owner)) {
+      if (meta.tptParent?.properties[fromField]) {
+        // the parent table has no alias until it is joined
+        this.ensureTPTJoins();
+      }
+
+      ownerAlias = this.helper.getTPTAliasForProperty(fromField, fromAlias);
+    }
 
     this.createAlias(prop.targetMeta!.class, alias);
     cond = QueryHelper.processWhere({
@@ -4411,12 +4417,13 @@ export class QueryBuilder<
 
           const [a, f] = this.helper.splitField<Entity>(field);
           const prop = this.helper.getProperty(f, a);
-          const fieldName = this.helper.mapper(field, this.type, undefined, null);
+          const fieldName = this.helper.mapper(field, this.type, prop?.nullable ? null : undefined, null);
 
           // virtual fields (e.g. `qb.as(...)`) have no column to reference inside the aggregate; inline their
           // expression instead, as a select alias is not resolvable there on some dialects (e.g. PostgreSQL)
           const virtual =
             (!prop || prop.persist === false) &&
+            !prop?.embedded &&
             !prop?.formula &&
             !prop?.hasConvertToJSValueSQL &&
             !pks.includes(fieldName)

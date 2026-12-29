@@ -357,7 +357,10 @@ export abstract class Platform {
     }
 
     const base = Math.pow(10, scale);
-    return Math.round((+value + Number.EPSILON) * base) / base;
+    const scaled = Math.abs(+value) * base;
+    // round halves away from zero like the databases do, the epsilon would shift large values that are already exact
+    const rounded = Number.isInteger(scaled) ? scaled : Math.round(scaled * (1 + Number.EPSILON));
+    return (+value < 0 ? -rounded : rounded) / base;
   }
 
   getUuidTypeDeclarationSQL(column: { length?: number }): string {
@@ -594,7 +597,9 @@ export abstract class Platform {
     }
 
     if (Utils.isPlainObject(value) && Object.keys(value).every(k => Utils.isOperator(k))) {
-      return this.getJsonValueType(Object.values(value)[0]);
+      // neither `null` nor the flag of `$exists` tells the type of the property
+      const op = Object.keys(value).find(op => op !== '$exists' && value[op] !== null);
+      return this.getJsonValueType(op ? value[op] : null);
     }
 
     return typeof value;

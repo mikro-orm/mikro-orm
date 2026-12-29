@@ -83,6 +83,32 @@ test('formatting and sub-scale differences of string decimals are not detected a
   expect(mock.mock.calls[1][0]).toMatch(/update `wallet` set `balance` = '10.5000000000000000005'/);
 });
 
+test('negative string decimals at half-scale are detected as changed', async () => {
+  const em = orm.em.fork();
+  const wallet = em.create(Wallet, { balance: '0', total: '0', price: '-1.00', fee: 0 });
+  await em.flush();
+
+  wallet.price = '-1.004';
+  const mock = mockLogger(orm, ['query', 'query-params']);
+  await em.flush();
+  expect(mock).not.toHaveBeenCalled();
+
+  wallet.price = '-1.005';
+  await em.flush();
+  expect(mock.mock.calls[1][0]).toMatch(/update `wallet` set `price` = '-1\.005'/);
+});
+
+test.each([
+  ['-1.004', 2, -1],
+  ['-1.005', 2, -1.01],
+  ['2.135', 2, 2.14],
+  ['9007199254740990', 0, 9007199254740990],
+  ['9007199254740991', 0, 9007199254740991],
+  ['-45035996273704.97', 2, -45035996273704.97],
+])('formatDecimal(%s, %i) returns %d', (value, scale, expected) => {
+  expect(orm.em.getPlatform().formatDecimal(value, scale)).toBe(expected);
+});
+
 test('number mode decimals keep the numeric comparison', async () => {
   const em = orm.em.fork();
   const wallet = em.create(Wallet, { balance: '1', total: '1', price: '1', fee: '1.000000000000000001' as any });

@@ -147,7 +147,8 @@ export class QueryBuilderHelper {
     }
 
     if (Raw.isKnownFragmentSymbol(field)) {
-      return Raw.getKnownFragment(field)!;
+      const fragment = Raw.getKnownFragment(field)!;
+      return value === null ? raw(this.#platform.getNullableJsonPropertySQL(fragment.sql), fragment.params) : fragment;
     }
 
     /* v8 ignore next */
@@ -215,7 +216,8 @@ export class QueryBuilderHelper {
     const noPrefix = prop?.persist === false;
 
     if (prop?.fieldNameRaw) {
-      return raw(this.prefix(field, isTableNameAliasRequired));
+      const sql = this.prefix(field, isTableNameAliasRequired);
+      return raw(value === null ? this.#platform.getNullableJsonPropertySQL(sql) : sql);
     }
 
     if (prop?.formula) {
@@ -710,7 +712,8 @@ export class QueryBuilderHelper {
 
     if (this.isSimpleRegExp(cond[key])) {
       const escape = /[!%_]/.test(cond[key].source) ? ` escape '!'` : '';
-      parts.push(`${this.#platform.quoteIdentifier(this.mapper(key, type))} like ?${escape}`);
+      const column = this.#platform.quoteIdentifier(this.mapper(key, type));
+      parts.push(`${this.#platform.getJsonPropertyTextSQL(column)} like ?${escape}`);
       params.push(this.getRegExpParam(cond[key]));
       return { sql: parts.join(' and '), params };
     }
@@ -749,7 +752,7 @@ export class QueryBuilderHelper {
     const op = cond[key] === null ? 'is' : '=';
 
     if (Raw.isKnownFragmentSymbol(key)) {
-      const raw = Raw.getKnownFragment(key)!;
+      const raw = this.mapper(key, type, cond[key]) as unknown as Raw;
       const sql = this.replaceAliases(raw.sql);
       const value = Utils.asArray(cond[key]);
       params.push(...raw.params);
@@ -898,8 +901,8 @@ export class QueryBuilderHelper {
     } else if (['$in', '$nin'].includes(op) && Array.isArray(value[op]) && value[op].length === 0) {
       parts.push(`1 = ${op === '$in' ? 0 : 1}`);
     } else if (op === '$re') {
-      const mappedKey = this.mapper(key, type, value[op], null);
-      const processed = this.#platform.mapRegExpCondition(mappedKey, value);
+      const column = this.#platform.quoteIdentifier(this.mapper(key, type, value[op], null));
+      const processed = this.#platform.mapRegExpCondition(raw(this.#platform.getJsonPropertyTextSQL(column)), value);
       parts.push(processed.sql);
       params.push(...processed.params);
     } else {
@@ -941,7 +944,18 @@ export class QueryBuilderHelper {
         const mappedKey = this.mapper(key, type, opValue, null);
         const val = this.getValueReplacement(fields, opValue, params, op, prop, rowValues);
 
-        parts.push(`${this.#platform.quoteIdentifier(mappedKey)} ${replacement} ${val}`);
+        const column = this.#platform.quoteIdentifier(mappedKey);
+        const operand = op === '$like' ? this.#platform.getJsonPropertyTextSQL(column) : column;
+        parts.push(`${operand} ${replacement} ${val}`);
+
+        // mysql compares a JSON `null` as the lowest value and mariadb as a text, so it could match these, unlike a SQL one
+        if (['$ne', '$nin', '$lt', '$lte', '$gt', '$gte'].includes(op) && opValue !== null) {
+          const notNull = this.#platform.getNullableJsonPropertySQL(column, 'true');
+
+          if (notNull !== 'true') {
+            parts.push(notNull);
+          }
+        }
       }
     }
 
@@ -1084,8 +1098,8 @@ export class QueryBuilderHelper {
       const order = typeof direction === 'number' ? QueryOrderNumeric[direction] : direction;
 
       if (Raw.isKnownFragmentSymbol(key)) {
-        const raw = Raw.getKnownFragment(key)!;
-        ret.push(...this.#platform.getOrderByExpression(this.#platform.quoteIdentifier(raw), order, collation));
+        const column = this.mapper(key, type, /nulls/i.test(order) ? null : undefined);
+        ret.push(...this.#platform.getOrderByExpression(this.#platform.quoteIdentifier(column), order, collation));
         continue;
       }
 
@@ -1096,7 +1110,9 @@ export class QueryBuilderHelper {
 
         const prop = this.getProperty(field, alias);
         const noPrefix = (prop?.persist === false && !prop.formula && !prop.embedded) || Raw.isKnownFragment(f);
-        const column = this.mapper(noPrefix ? field : `${alias}.${field}`, type, undefined, null);
+        // the `null` value is for nullable JSON properties, so a JSON `null` is ordered together with a missing key
+        const value = prop?.nullable ? null : undefined;
+        const column = this.mapper(noPrefix ? field : `${alias}.${field}`, type, value, null);
         /* v8 ignore next */
         const rawColumn =
           typeof column === 'string'
@@ -1577,32 +1593,14 @@ export class QueryBuilderHelper {
       return 'bigint';
     }
 
+    if (Array.isArray(value)) {
+      return this.inferJsonValueType(value.find(v => v !== null));
+    }
+
+    // the values can be nested, e.g. `{ $not: { $gt: 5 } }`, and the flag of `$exists` does not tell the type
     if (Utils.isPlainObject(value)) {
-      for (const v of Object.values(value as Dictionary)) {
-        if (typeof v === 'number') {
-          return 'number';
-        }
-
-        if (typeof v === 'boolean') {
-          return 'boolean';
-        }
-
-        if (typeof v === 'bigint') {
-          return 'bigint';
-        }
-
-        if (Array.isArray(v)) {
-          const first = v.find(i => i !== null);
-
-          if (typeof first === 'number') {
-            return 'number';
-          }
-
-          if (typeof first === 'boolean') {
-            return 'boolean';
-          }
-        }
-      }
+      const types = Object.entries(value).map(([op, v]) => (op === '$exists' ? 'string' : this.inferJsonValueType(v)));
+      return types.find(type => type !== 'string') ?? 'string';
     }
 
     return 'string';

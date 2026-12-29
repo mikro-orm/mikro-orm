@@ -418,7 +418,7 @@ describe('QueryBuilder - Pivot', () => {
         "where `uuid_pk` = 'b47f1cca-90ca-11ec-99e0-42010a5d800c' " +
         'and (`meta` is null ' +
         'or `meta` is null ' +
-        "or json_extract(`meta`, '$.time') < 1646147306)",
+        "or json_extract(`meta`, '$.time') < 1646147306 and if(json_type(json_extract(`meta`, '$.time')) = 'NULL', null, true))",
     );
   });
 

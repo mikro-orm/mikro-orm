@@ -64,7 +64,10 @@ export function clone<T>(parent: T, respectCustomCloneMethod = true): T {
     let child: unknown;
     let proto;
 
-    if (parent instanceof Map) {
+    // perf: plain objects are the most common, skip the type checks below
+    if (Object.getPrototypeOf(parent) === Object.prototype) {
+      child = {};
+    } else if (parent instanceof Map) {
       child = new Map();
     } else if (parent instanceof Set) {
       child = new Set();

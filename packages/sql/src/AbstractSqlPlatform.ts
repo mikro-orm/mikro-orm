@@ -185,6 +185,22 @@ export abstract class AbstractSqlPlatform extends Platform {
   }
 
   /**
+   * Returns the SQL that evaluates to `result` (the JSON property itself by default), or to null when the property is a JSON `null`.
+   * @internal
+   */
+  getNullableJsonPropertySQL(sql: string, result: string = sql): string {
+    return result;
+  }
+
+  /**
+   * Returns the SQL of a string JSON property without the quotes, for pattern matching.
+   * @internal
+   */
+  getJsonPropertyTextSQL(sql: string): string {
+    return sql;
+  }
+
+  /**
    * Quotes a key for use inside a JSON path expression (e.g. `$.key`).
    * Simple alphanumeric keys are left unquoted; others are wrapped in double quotes
    * with embedded `\` and `"` escaped per the JSON path string syntax.

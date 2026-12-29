@@ -396,9 +396,8 @@ export class DataloaderUtils {
       const resultsMap = new Map(await Promise.all(promises));
 
       return collsWithOpts.map(([col], i) => {
-        const pk = helper(col.owner).getPrimaryKey();
         const counts = resultsMap.get(keys[i]);
-        return counts?.[String(pk)] ?? 0;
+        return counts?.[helper(col.owner).getSerializedPrimaryKey()] ?? 0;
       });
     };
   }

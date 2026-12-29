@@ -38,11 +38,11 @@ export class MariaDbQueryBuilder<
 
           const [a, f] = this.helper.splitField(field as EntityKey<Entity>);
           const prop = this.helper.getProperty(f, a);
-          const fieldName = this.helper.mapper(field, this.type, undefined, null);
+          const fieldName = this.helper.mapper(field, this.type, prop?.nullable ? null : undefined, null);
 
           // virtual fields (e.g. `qb.as(...)`) have no column to reference inside the aggregate; inline their expression
           const virtual =
-            (!prop || prop.persist === false) && !prop?.formula && !pks.includes(fieldName)
+            (!prop || prop.persist === false) && !prop?.embedded && !prop?.formula && !pks.includes(fieldName)
               ? this.resolveVirtualField(f, fieldName)
               : undefined;
           const column = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);

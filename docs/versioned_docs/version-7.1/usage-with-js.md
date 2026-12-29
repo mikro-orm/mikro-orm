@@ -24,7 +24,7 @@ export const Author = defineEntity({
     born: p.date().nullable(),
     createdAt: p.datetime().onCreate(() => new Date()),
     updatedAt: p.datetime().onCreate(() => new Date()).onUpdate(() => new Date()),
-    books: () => p.oneToMany(Book, { mappedBy: 'author' }),
+    books: () => p.oneToMany(Book).mappedBy('author'),
     favouriteBook: () => p.manyToOne(Book).nullable(),
   },
 });

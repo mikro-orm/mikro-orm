@@ -163,10 +163,6 @@ import { MikroORM } from '@mikro-orm/core';
   const updateDump = await orm.schema.getUpdateSchemaSQL();
   console.log(updateDump);
 
-  // there is also `generate()` method that returns drop + create queries
-  const dropAndCreateDump = await orm.schema.generate();
-  console.log(dropAndCreateDump);
-
   // or you can run those queries directly, but be sure to check them first!
   await orm.schema.drop();
   await orm.schema.create();

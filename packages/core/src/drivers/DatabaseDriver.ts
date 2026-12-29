@@ -725,11 +725,23 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
       }
 
       if (prop.embeddedProps && !prop.object && !object) {
-        const copy = data[k];
+        let copy = data[k];
+        // same as when flushing, custom types never see the `null` of a missing embeddable
+        const convert = convertCustomTypes && copy !== null;
+
+        // null has no properties to walk, so clear every column the inlined embeddable owns
+        if (copy === null) {
+          const props = Object.keys(prop.embeddedProps).filter(name => {
+            const { persist, generated } = prop.embeddedProps[name];
+            return persist !== false && !generated;
+          });
+          copy = Object.fromEntries(props.map(name => [name, null]));
+        }
+
         delete data[k];
         Object.assign(
           data,
-          this.mapDataToFieldNames(copy, stringifyJsonArrays, this.variantProps(prop, copy), convertCustomTypes),
+          this.mapDataToFieldNames(copy, stringifyJsonArrays, this.variantProps(prop, copy), convert),
         );
 
         return;
