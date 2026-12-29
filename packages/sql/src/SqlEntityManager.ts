@@ -221,6 +221,8 @@ export class SqlEntityManager<Driver extends AbstractSqlDriver = AbstractSqlDriv
       qb.withSchema(countOptions.schema);
     }
 
+    await qb.applyJoinedFilters(em, options.filters);
+
     const rows: any[] = await qb.execute('all', { mapResults: false });
     const results: Dictionary<number> = {};
 

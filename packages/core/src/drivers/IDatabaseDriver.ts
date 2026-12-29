@@ -474,7 +474,7 @@ export interface NativeInsertUpdateManyOptions<T> extends NativeInsertUpdateOpti
 /** Options for `em.upsert()`, controlling conflict resolution behavior. */
 export interface UpsertOptions<Entity, Fields extends string = never> extends Omit<
   NativeInsertUpdateOptions<Entity>,
-  'upsert'
+  'upsert' | 'filters'
 > {
   onConflictFields?: (keyof Entity)[] | Raw;
   onConflictAction?: 'ignore' | 'merge';

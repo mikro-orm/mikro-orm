@@ -50,6 +50,10 @@ const res = await em.find(Book, { ... }, { cache: ['book-cache-key', 60_000] });
 await em.clearCache('book-cache-key');
 ```
 
+The cache key is based on the entity, the query condition and options, the filter params set via `em.setFilterParams()`, and the filters registered via `em.addFilter()`.
+
+> The key does not reflect values that the filter callback of a related entity gets from elsewhere. This applies to a callback shared by all requests that reads the current tenant from `AsyncLocalStorage`, and to a callback that takes `args` but also uses a variable from its closure. Use a named cache key that includes such a value, e.g. ``cache: [`categories-${tenantId}`, 5000]``.
+
 Custom cache adapters need to implement `CacheAdapter` interface.
 
 ```ts
