@@ -399,6 +399,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     options.populateFilter = await this.getJoinedFilters(meta, options);
     const stream = em.driver.stream(entityName, where, {
       ctx: em.#transactionContext,
+      em,
       mapResults: false,
       ...options,
     } as StreamOptions<Entity>);
