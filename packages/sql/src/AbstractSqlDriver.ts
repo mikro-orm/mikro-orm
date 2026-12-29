@@ -2899,6 +2899,10 @@ export abstract class AbstractSqlDriver<
         path = '[populate]' + path;
       }
 
+      if (hint.joinType && hint.joinType !== JoinType.innerJoin && hint.joinType !== JoinType.leftJoin) {
+        throw ValidationError.invalidJoinType(hint.joinType);
+      }
+
       const mandatoryToOneProperty =
         [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind) && !prop.nullable;
       const joinType = pivotRefJoin
