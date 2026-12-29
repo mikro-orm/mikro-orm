@@ -3619,13 +3619,8 @@ export abstract class AbstractSqlDriver<
             [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind) &&
             Utils.isPlainObject(childOrder)
           ) {
-            for (const childField of Utils.getObjectQueryKeys(childOrder as Dictionary)) {
-              const idx = prop.referencedPKs.indexOf(childField as EntityKey);
-              const order = (childOrder as Dictionary)[childField as string];
-
-              if (idx !== -1 && order) {
-                orderBy.push({ [`${parentAlias}.${prop.joinColumns[idx]}` as EntityKey]: order } as QueryOrderMap<T>);
-              }
+            for (const [column, order] of this.getJoinColumnsOrder(prop, childOrder as Dictionary)) {
+              orderBy.push({ [`${parentAlias}.${column}` as EntityKey]: order } as QueryOrderMap<T>);
             }
           }
 
@@ -3670,6 +3665,34 @@ export abstract class AbstractSqlDriver<
     }
 
     return orderBy;
+  }
+
+  /**
+   * Maps the primary key fields in the sort of a to-one relation to its local FK columns, other fields are skipped.
+   * A primary key that is a relation can hold a nested sort instead of a direction, which is mapped the same way.
+   */
+  private getJoinColumnsOrder(
+    prop: EntityProperty,
+    orderBy: Dictionary,
+  ): [column: string, order: QueryOrderMap<any>][] {
+    return Utils.getObjectQueryKeys(orderBy).flatMap(field => {
+      const idx = prop.referencedPKs.indexOf(field as EntityKey);
+      const order = orderBy[field as string];
+
+      if (idx === -1 || !order) {
+        return [];
+      }
+
+      if (!Utils.isPlainObject(order)) {
+        return [[prop.joinColumns[idx], order]];
+      }
+
+      const pk = prop.targetMeta!.properties[field as EntityKey];
+
+      return this.getJoinColumnsOrder(pk, order).map(([column, childOrder]) => {
+        return [prop.joinColumns[prop.referencedColumnNames.indexOf(column)], childOrder];
+      });
+    });
   }
 
   protected buildJoinedPropsOrderBy<T extends object>(
