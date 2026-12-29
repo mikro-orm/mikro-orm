@@ -1346,6 +1346,17 @@ export class EntityLoader {
       return false;
     }
 
+    const prop = wrapped.__meta.properties[f];
+
+    // inlined embeddables are tracked via their flattened children, object embeddables as a whole
+    if (prop?.kind === ReferenceKind.EMBEDDED) {
+      const child = prop.embeddedProps[r[0]];
+
+      return prop.object
+        ? wrapped.__loadedProperties.has(f)
+        : !!child && this.isPropertyLoaded(entity, [child.name, ...r.slice(1)].join('.'));
+    }
+
     /* v8 ignore next */
     if (!wrapped.__loadedProperties.has(f) || !wrapped.__meta.properties[f]?.targetMeta) {
       return false;

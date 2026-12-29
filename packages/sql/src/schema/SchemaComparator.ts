@@ -1247,63 +1247,66 @@ export class SchemaComparator {
         return str;
       }
 
-      return (
-        this.#helper
-          .normalizeExpression(str)
-          // lookbehind: only strip a real charset introducer, never an underscore inside a literal like 'a_b'
-          .replace(/(?<![\w'])_\w+'(.*?)'/g, '$1')
-          .replace(/!=/g, '<>')
-          // `\b` keeps this from firing inside identifiers like `min(...)`
-          .replace(/\bnot\s+in\s*\((.*?)\)/gi, '<> all (array[$1])')
-          .replace(/\bin\s*\((.*?)\)/gi, '= any (array[$1])')
-          // MySQL normalizes count(*) to count(0)
-          .replace(/\bcount\s*\(\s*0\s*\)/gi, 'count(*)')
-          // multi word type names in casts, the generic `::\w+` below only covers single word ones
-          // the precision is kept, so `timestamptz(3)` and `timestamp(3) with time zone` leave the same residue
-          .replace(
-            /::\s*(?:character\s+varying|bit\s+varying|double\s+precision|(?:timestamp|time)\b(\s*\(\d+\))?(?:\s+with(?:out)?\s+time\s+zone)?)/gi,
-            '$1',
-          )
-          // Protect dots inside string literals before the quote strip below, or the alias-prefix normalization
-          // would mangle literal contents — `current_setting('app.tenant')` and `current_setting('req.tenant')`
-          // must not both collapse to `current_settingtenant`
-          // numbers are left alone, postgres quotes the negative ones (`'-1.5'::numeric`)
-          .replace(/'([^']*)'/g, (m, inner: string) =>
-            /^-?\d+(\.\d+)?$/.test(inner) ? m : `'${inner.replaceAll('.', '\u0000')}'`,
-          )
-          // Remove quotes first so we can process identifiers
-          .replace(/['"`]/g, '')
-          // MySQL adds table/alias prefixes to columns (e.g., a.name or table_name.column vs just column)
-          // Strip these prefixes - match word.word patterns and keep only the last part
-          .replace(/\b(?!\d)\w+\.(\w+)/g, '$1')
-          // PostgreSQL rewrites `x [not] between a and b` to `x >= a and x <= b` (`x < a or x > b`), cast targets are skipped
-          .replace(/(?<!::\s*)\b(?!not\b)(\w+)\s+(not\s+)?between\s+(\S+)\s+and\s+(\S+)/gi, (_, x, not, a, b) =>
-            not ? `${x} < ${a} or ${x} > ${b}` : `${x} >= ${a} and ${x} <= ${b}`,
-          )
-          // Normalize JOIN syntax: inner join -> join (equivalent in SQL)
-          .replace(/\binner\s+join\b/gi, 'join')
-          // PostgreSQL names an unaliased bare function call after the function itself,
-          // so `max(created_at)` comes back as `max(created_at) AS max`
-          // the lookahead skips table function column alias lists like `unnest(a) AS unnest(c)`, which are meaningful
-          .replace(/\b(\w+)\s*\(((?:[^()]|\([^()]*\))*)\)\s+as\s+\1\b(?!\s*\()/gi, '$1($2)')
-          // Remove redundant column aliases like `title AS title` -> `title`
-          .replace(/\b(\w+)\s+as\s+\1\b/gi, '$1')
-          // Remove AS keyword (optional in SQL, MySQL may add/remove it)
-          .replace(/\bas\b/gi, '')
-          // Remove remaining special chars, parentheses, type casts, asterisks, and normalize whitespace
-          // tabs and CRs included — the schema generator trims every line before executing the DDL,
-          // so indentation and CRLF endings can never come back from introspection
-          .replace(/[()\n\r\t[\]*]|::\w+| +/g, '')
-          .replace(/anyarray\[(.*)]/gi, '$1')
-          .toLowerCase()
-          // PostgreSQL adds default aliases to aggregate functions (e.g., count(*) AS count)
-          // After removing AS and whitespace, this results in duplicate adjacent words
-          // Remove these duplicates: "countcount" -> "count", "minmin" -> "min"
-          // Use lookahead to match repeated patterns of 3+ chars (avoid false positives on short sequences)
-          .replace(/(\w{3,})\1/g, '$1')
-          // Remove trailing semicolon (PostgreSQL adds it to view definitions)
-          .replace(/;$/, '')
-      );
+      return this.#helper
+        .normalizeExpression(str)
+        // lookbehind: only strip a real charset introducer, never an underscore inside a literal like 'a_b'
+        .replace(/(?<![\w'])_\w+'(.*?)'/g, '$1')
+        .replace(/!=/g, '<>')
+        // PostgreSQL prints `[not] like`, `[not] ilike` and `[not] similar to` back as operators
+        .replace(/!(?=~~|~ similar_to_escape)/g, 'not ')
+        .replace(/~~\*/g, 'ilike')
+        .replace(/~~/g, 'like')
+        .replace(/~ similar_to_escape/g, 'similar to')
+        // `\b` keeps this from firing inside identifiers like `min(...)`
+        .replace(/\bnot\s+in\s*\((.*?)\)/gi, '<> all (array[$1])')
+        .replace(/\bin\s*\((.*?)\)/gi, '= any (array[$1])')
+        // MySQL normalizes count(*) to count(0)
+        .replace(/\bcount\s*\(\s*0\s*\)/gi, 'count(*)')
+        // multi word type names in casts, the generic `::\w+` below only covers single word ones
+        // the precision is kept, so `timestamptz(3)` and `timestamp(3) with time zone` leave the same residue
+        .replace(
+          /::\s*(?:character\s+varying|bit\s+varying|double\s+precision|(?:timestamp|time)\b(\s*\(\d+\))?(?:\s+with(?:out)?\s+time\s+zone)?)/gi,
+          '$1',
+        )
+        // Protect dots inside string literals before the quote strip below, or the alias-prefix normalization
+        // would mangle literal contents — `current_setting('app.tenant')` and `current_setting('req.tenant')`
+        // must not both collapse to `current_settingtenant`
+        // numbers are left alone, postgres quotes the negative ones (`'-1.5'::numeric`)
+        .replace(/'([^']*)'/g, (m, inner: string) =>
+          /^-?\d+(\.\d+)?$/.test(inner) ? m : `'${inner.replaceAll('.', '\u0000')}'`,
+        )
+        // Remove quotes first so we can process identifiers
+        .replace(/['"`]/g, '')
+        // MySQL adds table/alias prefixes to columns (e.g., a.name or table_name.column vs just column)
+        // Strip these prefixes - match word.word patterns and keep only the last part
+        .replace(/\b(?!\d)\w+\.(\w+)/g, '$1')
+        // PostgreSQL rewrites `x [not] between a and b` to `x >= a and x <= b` (`x < a or x > b`), cast targets are skipped
+        .replace(/(?<!::\s*)\b(?!not\b)(\w+)\s+(not\s+)?between\s+(\S+)\s+and\s+(\S+)/gi, (_, x, not, a, b) =>
+          not ? `${x} < ${a} or ${x} > ${b}` : `${x} >= ${a} and ${x} <= ${b}`,
+        )
+        // Normalize JOIN syntax: inner join -> join (equivalent in SQL)
+        .replace(/\binner\s+join\b/gi, 'join')
+        // PostgreSQL names an unaliased bare function call after the function itself,
+        // so `max(created_at)` comes back as `max(created_at) AS max`
+        // the lookahead skips table function column alias lists like `unnest(a) AS unnest(c)`, which are meaningful
+        .replace(/\b(\w+)\s*\(((?:[^()]|\([^()]*\))*)\)\s+as\s+\1\b(?!\s*\()/gi, '$1($2)')
+        // Remove redundant column aliases like `title AS title` -> `title`
+        .replace(/\b(\w+)\s+as\s+\1\b/gi, '$1')
+        // Remove AS keyword (optional in SQL, MySQL may add/remove it)
+        .replace(/\bas\b/gi, '')
+        // Remove remaining special chars, parentheses, type casts, asterisks, and normalize whitespace
+        // tabs and CRs included — the schema generator trims every line before executing the DDL,
+        // so indentation and CRLF endings can never come back from introspection
+        .replace(/[()\n\r\t[\]*]|::\w+| +/g, '')
+        .replace(/anyarray\[(.*)]/gi, '$1')
+        .toLowerCase()
+        // PostgreSQL adds default aliases to aggregate functions (e.g., count(*) AS count)
+        // After removing AS and whitespace, this results in duplicate adjacent words
+        // Remove these duplicates: "countcount" -> "count", "minmin" -> "min"
+        // Use lookahead to match repeated patterns of 3+ chars (avoid false positives on short sequences)
+        .replace(/(\w{3,})\1/g, '$1')
+        // Remove trailing semicolon (PostgreSQL adds it to view definitions)
+        .replace(/;$/, '');
     };
     return simplify(expr1) !== simplify(expr2);
   }

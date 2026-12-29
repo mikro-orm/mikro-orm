@@ -24,6 +24,7 @@ import { ChangeSet, ChangeSetType } from './ChangeSet.js';
 import { ChangeSetComputer } from './ChangeSetComputer.js';
 import { ChangeSetPersister } from './ChangeSetPersister.js';
 import { CommitOrderCalculator } from './CommitOrderCalculator.js';
+import { clone } from '../utils/clone.js';
 import { Utils } from '../utils/Utils.js';
 import { QueryHelper } from '../utils/QueryHelper.js';
 import type { EntityManager } from '../EntityManager.js';
@@ -182,6 +183,9 @@ export class UnitOfWork {
       // the hydrator assigns this very instance to the entity, an in-place mutation would otherwise go unnoticed
       if (data[key] instanceof Date) {
         data[key] = new Date(data[key]) as EntityDataValue<T>;
+      } else if (prop.kind === ReferenceKind.EMBEDDED && prop.object) {
+        // the same goes for dates and JSON values nested in object embeddables
+        data[key] = clone(data[key]);
       }
 
       if (forceUndefined) {
@@ -1836,16 +1840,7 @@ export class UnitOfWork {
 
           // a TPT subclass delete has only a leaf change set that also removes the target row; weak edge so it can't break insert order
           for (const targetMeta of this.#metadata.find(prop.targetMeta.class)!.allTPTDescendants ?? []) {
-            let parent = targetMeta.tptParent;
-
-            while (parent && parent._id !== meta._id && metaById.has(parent._id)) {
-              parent = parent.tptParent;
-            }
-
-            // an own subclass linked via scheduled parent tables already goes after this one, an edge back would be a cycle
-            if (parent?._id !== meta._id) {
-              calc.discoverProperty({ ...prop, targetMeta, nullable: true }, meta._id);
-            }
+            calc.discoverProperty({ ...prop, targetMeta, nullable: true }, meta._id);
           }
         } else {
           calc.discoverProperty(prop, meta._id);

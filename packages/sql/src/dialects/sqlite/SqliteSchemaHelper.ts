@@ -440,7 +440,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
         const match = columnDefinitions[col.name].definition.match(re);
 
         if (match) {
-          generated = `${match[2]} ${storage}`;
+          generated = `(${match[2]}) ${storage}`;
         }
       }
 
@@ -731,6 +731,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
     const [schemaName, tableName] = this.splitTableName(diff.name);
 
     if (
+      Utils.hasObjectKeys(diff.addedChecks) ||
       Utils.hasObjectKeys(diff.removedChecks) ||
       Utils.hasObjectKeys(diff.changedChecks) ||
       (this.options.createForeignKeyConstraints && Utils.hasObjectKeys(diff.changedForeignKeys)) ||
@@ -743,7 +744,7 @@ export class SqliteSchemaHelper extends SchemaHelper {
       // sqlite can only add or change a primary key by rebuilding the table
       [...Object.values(diff.addedIndexes), ...Object.values(diff.changedIndexes)].some(index => index.primary)
     ) {
-      return this.getAlterTempTableSQL(diff);
+      return this.getAlterTempTableSQL(diff, safe);
     }
 
     for (const index of Object.values(diff.removedIndexes)) {
@@ -763,11 +764,8 @@ export class SqliteSchemaHelper extends SchemaHelper {
       this.append(ret, this.getAddColumnsSQL(diff.toTable, Object.values(diff.addedColumns), diff));
     }
 
-    if (
-      (this.options.createForeignKeyConstraints && Utils.hasObjectKeys(diff.addedForeignKeys)) ||
-      Utils.hasObjectKeys(diff.addedChecks)
-    ) {
-      return this.getAlterTempTableSQL(diff);
+    if (this.options.createForeignKeyConstraints && Utils.hasObjectKeys(diff.addedForeignKeys)) {
+      return this.getAlterTempTableSQL(diff, safe);
     }
 
     for (const [oldColumnName, column] of Object.entries(diff.renamedColumns)) {
@@ -879,20 +877,22 @@ export class SqliteSchemaHelper extends SchemaHelper {
   }
 
   private parseTriggerDDL(sql: string, name: string): SqlTriggerDef | null {
-    // Split at the last top-level BEGIN to separate header from body,
-    // so that a WHEN clause containing the word "begin" in a string literal doesn't confuse parsing.
-    const beginIdx = sql.search(/\bbegin\b(?=[^]*$)/i);
+    // Mask quoted strings/identifiers and comments so keywords inside them don't confuse parsing.
+    const masked = sql.replace(
+      /'(?:''|[^'])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g,
+      m => ' '.repeat(m.length),
+    );
+    const beginMatch = /\bbegin\b/i.exec(masked);
+    const endMatch = [...masked.matchAll(/\bend\b/gi)].pop();
 
     /* v8 ignore next 3 */
-    if (beginIdx === -1) {
+    if (!beginMatch || !endMatch || !/^\s*;?\s*$/.test(masked.slice(endMatch.index + endMatch[0].length))) {
       return null;
     }
 
-    const header = sql.slice(0, beginIdx);
-    const bodyPart = sql.slice(beginIdx);
-
+    const header = sql.slice(0, beginMatch.index);
     const headerMatch =
-      /create\s+trigger\s+["`]?\w+["`]?\s+(before|after|instead\s+of)\s+(insert|update|delete)\s+on\s+["`]?\w+["`]?\s*(?:for\s+each\s+(row|statement))?\s*(?:when\s+([\s\S]*?))?\s*$/i.exec(
+      /create\s+trigger\s+(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|\w+)\s+(before|after|instead\s+of)\s+(insert|update|delete)\s+on\s+(?:"[^"]+"|`[^`]+`|\[[^\]]+\]|\w+)\s*(?:for\s+each\s+(row|statement))?\s*(?:when\s+([\s\S]*?))?\s*$/i.exec(
         header,
       );
 
@@ -901,18 +901,14 @@ export class SqliteSchemaHelper extends SchemaHelper {
       return null;
     }
 
-    const bodyMatch = /^begin\s+([\s\S]*?)\s*end/i.exec(bodyPart);
-
-    /* v8 ignore next 3 */
-    if (!bodyMatch) {
-      return null;
-    }
-
     const timing = headerMatch[1].toLowerCase() as SqlTriggerDef['timing'];
     const event = headerMatch[2].toLowerCase() as SqlTriggerDef['events'][number];
     const forEach = (headerMatch[3]?.toLowerCase() ?? 'row') as SqlTriggerDef['forEach'];
     const when = headerMatch[4]?.trim() || undefined;
-    const body = bodyMatch[1].trim().replace(/;\s*$/, '');
+    const body = sql
+      .slice(beginMatch.index + beginMatch[0].length, endMatch.index)
+      .trim()
+      .replace(/;\s*$/, '');
 
     return {
       name,
@@ -924,7 +920,18 @@ export class SqliteSchemaHelper extends SchemaHelper {
     };
   }
 
-  private getAlterTempTableSQL(changedTable: TableDifference): string[] {
+  private getAlterTempTableSQL(changedTable: TableDifference, safe?: boolean): string[] {
+    if (safe) {
+      // the old table gets dropped, so the new one has to take over what the safe mode keeps
+      for (const column of Object.values(changedTable.removedColumns)) {
+        if (!changedTable.toTable.hasColumn(column.name)) {
+          changedTable.toTable.addColumn({ ...column, primary: false, autoincrement: false });
+        }
+      }
+
+      changedTable.toTable.getTriggers().push(...Object.values(changedTable.removedTriggers));
+    }
+
     const tempName = `${changedTable.toTable.name}__temp_alter`;
     const quotedName = this.quote(changedTable.toTable.name);
     const quotedTempName = this.quote(tempName);
