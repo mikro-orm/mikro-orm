@@ -33,6 +33,7 @@ const Author = defineEntity({
     id: p.integer().primary(),
     name: p.string(),
     stats: () => p.embedded(Stats),
+    home: () => p.embedded(Geo).object(),
   },
 });
 
@@ -52,7 +53,12 @@ beforeAll(async () => {
     entities: [Author, Book, Stats, Geo],
   });
   await orm.schema.create();
-  orm.em.create(Author, { id: 1, name: 'Austen', stats: { note: 'classic', geo: { lat: 51.5, secret: 'x' } } });
+  orm.em.create(Author, {
+    id: 1,
+    name: 'Austen',
+    stats: { note: 'classic', geo: { lat: 51.5, secret: 'x' } },
+    home: { lat: 48.2, secret: 'y' },
+  });
   orm.em.create(Book, { id: 10, author: 1 });
   await orm.em.flush();
 });
@@ -74,6 +80,14 @@ test('a nested field of an inlined embeddable on a joined relation is loaded by 
   const [book] = await orm.em.find(Book, {}, { fields: ['author.stats.geo.lat'], strategy: 'joined' });
 
   expect(book.author.stats.geo.lat).toBe(51.5);
+  expect(mock.mock.calls).toHaveLength(1);
+});
+
+test('a field of an object embeddable on a joined relation is loaded by the find query alone', async () => {
+  const mock = mockLogger(orm);
+  const [book] = await orm.em.find(Book, {}, { fields: ['author.home.lat'], strategy: 'joined' });
+
+  expect(book.author.home.lat).toBe(48.2);
   expect(mock.mock.calls).toHaveLength(1);
 });
 
