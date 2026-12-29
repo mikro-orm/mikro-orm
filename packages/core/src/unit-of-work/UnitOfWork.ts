@@ -873,6 +873,7 @@ export class UnitOfWork {
 
     // hashes of the inserts' PKs and unique values per type, built lazily, so matching a removed entity is a set lookup
     const insertHashes: Dictionary<Set<string | null>> = {};
+    const earlyDeletes = new Set<AnyEntity>();
 
     for (const entity of this.#removeStack) {
       const wrapped = helper(entity);
@@ -904,6 +905,29 @@ export class UnitOfWork {
       const type = early ? ChangeSetType.DELETE_EARLY : ChangeSetType.DELETE;
 
       this.computeChangeSet(entity, type);
+
+      if (early) {
+        earlyDeletes.add(entity);
+      }
+    }
+
+    // other removed rows can block the early deletes via FK, so they need to go early too, repeat to cover deeper levels
+    for (let size = 0; size < earlyDeletes.size;) {
+      size = earlyDeletes.size;
+
+      for (const cs of this.#changeSets.values()) {
+        const isBlocking = (prop: EntityProperty) =>
+          (prop.kind === ReferenceKind.MANY_TO_ONE || prop.owner) &&
+          prop.createForeignKeyConstraint &&
+          prop.deleteRule !== 'set null' &&
+          prop.deferMode !== DeferMode.INITIALLY_DEFERRED &&
+          earlyDeletes.has(Reference.unwrapReference(cs.entity[prop.name]));
+
+        if (cs.type === ChangeSetType.DELETE && cs.meta.relations.some(isBlocking)) {
+          cs.type = ChangeSetType.DELETE_EARLY;
+          earlyDeletes.add(cs.entity);
+        }
+      }
     }
   }
 
