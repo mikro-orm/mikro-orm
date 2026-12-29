@@ -14,6 +14,9 @@ import { AbstractSqlPlatform } from '../../AbstractSqlPlatform.js';
 import type { IndexDef } from '../../typings.js';
 import { MySqlNativeQueryBuilder } from './MySqlNativeQueryBuilder.js';
 
+/** JSON property in the form `getSearchJsonPropertyKey()` generates it, other raw fragments are left as they are. */
+const JSON_PROPERTY_RE = /^json_extract\((?:`[^`]+`\.?)+, '(?:[^'\\]|\\.|'')+'\)$/s;
+
 export class BaseMySqlPlatform extends AbstractSqlPlatform {
   protected override readonly schemaHelper: MySqlSchemaHelper = new MySqlSchemaHelper(this);
   protected override readonly exceptionConverter: MySqlExceptionConverter = new MySqlExceptionConverter();
@@ -21,7 +24,7 @@ export class BaseMySqlPlatform extends AbstractSqlPlatform {
     string: 'text',
     number: 'double',
     bigint: 'bigint',
-    boolean: 'unsigned',
+    boolean: 'tinyint',
   };
   readonly #enumItemEscapes: Record<string, string> = {
     '\0': '\\0',
@@ -110,6 +113,16 @@ export class BaseMySqlPlatform extends AbstractSqlPlatform {
     }
 
     return JSON.stringify(value);
+  }
+
+  /** `json_extract()` returns a JSON `null` as a value, which is not null in SQL. */
+  override getNullableJsonPropertySQL(sql: string, result: string = sql): string {
+    return JSON_PROPERTY_RE.test(sql) ? `if(json_type(${sql}) = 'NULL', null, ${result})` : result;
+  }
+
+  /** `json_extract()` keeps the quotes of a string, so `like 'a%'` would never match. */
+  override getJsonPropertyTextSQL(sql: string): string {
+    return JSON_PROPERTY_RE.test(sql) ? this.getNullableJsonPropertySQL(sql, `json_unquote(${sql})`) : sql;
   }
 
   override getJsonIndexDefinition(index: IndexDef): string[] {

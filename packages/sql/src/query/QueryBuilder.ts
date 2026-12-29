@@ -4406,12 +4406,13 @@ export class QueryBuilder<
           const [a, f] = this.helper.splitField<Entity>(field);
           const prop = this.helper.getProperty(f, a);
           const type = this.platform.castColumn(prop);
-          const fieldName = this.helper.mapper(field, this.type, undefined, null);
+          const fieldName = this.helper.mapper(field, this.type, prop?.nullable ? null : undefined, null);
 
           // virtual fields (e.g. `qb.as(...)`) have no column to reference inside `min()`; inline their
           // expression instead, as a select alias is not resolvable there on some dialects (e.g. PostgreSQL)
           const virtual =
             (!prop || prop.persist === false) &&
+            !prop?.embedded &&
             !prop?.formula &&
             !prop?.hasConvertToJSValueSQL &&
             !pks.includes(fieldName)
