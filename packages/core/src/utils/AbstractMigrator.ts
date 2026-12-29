@@ -155,16 +155,8 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     let toRollup: RunnableMigration[];
 
     if (migrations && migrations.length > 0) {
-      const requested = new Set(migrations.map(m => this.getMigrationFilename(m)));
+      const requested = new Set(this.resolveNames(migrations, all));
       toRollup = all.filter(m => requested.has(m.name));
-
-      const found = new Set(toRollup.map(m => m.name));
-      const notFound = [...requested].filter(name => !found.has(name));
-
-      if (notFound.length > 0) {
-        throw new Error(`Migrations not found: ${notFound.join(', ')}`);
-      }
-
       const notExecuted = toRollup.filter(m => !executedSet.has(m.name));
 
       if (notExecuted.length > 0) {
@@ -611,26 +603,22 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     let pending = all.filter(m => !executed.has(m.name));
 
     if (options.migrations) {
-      const set = new Set(options.migrations);
+      const set = new Set(this.resolveNames(options.migrations, all));
       return pending.filter(m => set.has(m.name));
     }
 
     if (options.from) {
-      const idx = all.findIndex(m => m.name === options.from);
-
-      if (idx >= 0) {
-        const names = new Set(all.slice(idx + 1).map(m => m.name));
-        pending = pending.filter(m => names.has(m.name));
-      }
+      const [from] = this.resolveNames([options.from], all);
+      const idx = all.findIndex(m => m.name === from);
+      const names = new Set(all.slice(idx + 1).map(m => m.name));
+      pending = pending.filter(m => names.has(m.name));
     }
 
     if (options.to && typeof options.to === 'string') {
-      const idx = all.findIndex(m => m.name === options.to);
-
-      if (idx >= 0) {
-        const names = new Set(all.slice(0, idx + 1).map(m => m.name));
-        pending = pending.filter(m => names.has(m.name));
-      }
+      const [to] = this.resolveNames([options.to], all);
+      const idx = all.findIndex(m => m.name === to);
+      const names = new Set(all.slice(0, idx + 1).map(m => m.name));
+      pending = pending.filter(m => names.has(m.name));
     }
 
     return pending;
@@ -643,13 +631,17 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
   ): RunnableMigration[] {
     const migrationMap = new Map(all.map(m => [m.name, m]));
     const executedReversed = [...executed].reverse();
+    const known = executed.map(name => ({ name }));
 
     if (options.migrations) {
-      const set = new Set(options.migrations);
-      return executedReversed
-        .filter(name => set.has(name))
-        .map(name => migrationMap.get(name)!)
-        .filter(Boolean);
+      const set = new Set(this.resolveNames(options.migrations, known));
+      const missing = [...set].filter(name => !migrationMap.has(name));
+
+      if (missing.length > 0) {
+        throw new Error(`Migrations not found: ${missing.join(', ')}`);
+      }
+
+      return executedReversed.filter(name => set.has(name)).map(name => migrationMap.get(name)!);
     }
 
     if (options.to === 0) {
@@ -657,10 +649,11 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     }
 
     if (options.to) {
+      const [to] = this.resolveNames([options.to], known);
       const result: RunnableMigration[] = [];
 
       for (const name of executedReversed) {
-        if (name === String(options.to)) {
+        if (name === to) {
           break;
         }
 
@@ -683,9 +676,50 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     return [];
   }
 
-  private getMigrationFilename(name: string): string {
-    name = name.replace(/\.[jt]s$/, '');
-    return /^\d{14}$/.exec(name) ? this.options.fileName!(name) : name;
+  /** Resolves requested names to the known ones, a (partial) timestamp matches by prefix. */
+  private resolveNames(requested: string[], known: { name: string }[]): string[] {
+    const names = new Set(known.map(m => m.name));
+    const notFound: string[] = [];
+    const resolved = requested.map(input => {
+      const name = input.replace(/\.[jt]s$/, '');
+
+      if (names.has(name)) {
+        return name;
+      }
+
+      const isTimestamp = /^\d{1,14}$/.test(name);
+      const fileName = isTimestamp ? this.getTimestampPrefix(name) : name;
+
+      if (names.has(fileName)) {
+        return fileName;
+      }
+
+      const matches = isTimestamp ? [...names].filter(n => n.startsWith(fileName)) : [];
+
+      if (matches.length > 1) {
+        throw new Error(`Migration name '${name}' is ambiguous, it matches: ${matches.sort().join(', ')}`);
+      }
+
+      if (matches.length === 0) {
+        notFound.push(fileName);
+      }
+
+      return matches[0];
+    });
+
+    if (notFound.length > 0) {
+      throw new Error(`Migrations not found: ${notFound.join(', ')}`);
+    }
+
+    return resolved;
+  }
+
+  private getTimestampPrefix(timestamp: string): string {
+    // custom `fileName` can require the name or use a default one, so provide it and cut everything after the timestamp
+    const fileName = this.options.fileName!(timestamp, 'name');
+    const idx = fileName.lastIndexOf(timestamp);
+
+    return idx === -1 ? this.options.fileName!(timestamp) : fileName.slice(0, idx + timestamp.length);
   }
 
   private prefix<T extends string | string[] | MigrateOptions>(options?: T): NormalizedMigrateOptions {
@@ -696,7 +730,7 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     }
 
     if (typeof options === 'string' || Array.isArray(options)) {
-      return { ...base, migrations: Utils.asArray(options).map(name => this.getMigrationFilename(name)) };
+      return { ...base, migrations: Utils.asArray(options) };
     }
 
     if (!options) {
@@ -706,15 +740,15 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     const result: NormalizedMigrateOptions = base;
 
     if (options.migrations) {
-      result.migrations = options.migrations.map(name => this.getMigrationFilename(name));
+      result.migrations = options.migrations;
     }
 
     if (options.from) {
-      result.from = this.getMigrationFilename(String(options.from));
+      result.from = String(options.from);
     }
 
     if (options.to && options.to !== 0) {
-      result.to = this.getMigrationFilename(String(options.to));
+      result.to = String(options.to);
     } else if (options.to === 0) {
       result.to = 0;
     }

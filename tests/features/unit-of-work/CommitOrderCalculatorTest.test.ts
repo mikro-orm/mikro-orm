@@ -71,7 +71,36 @@ describe('CommitOrderCalculator', () => {
     calc.addDependency(5, 3, 1);
 
     const sorted = calc.sort();
-    const correctOrder = [2, 3, 1, 4, 5];
+    const correctOrder = [4, 5, 3, 1, 2];
     expect(sorted).toEqual(correctOrder);
+  });
+
+  test.each([
+    [1, 2, 3],
+    [1, 3, 2],
+    [2, 1, 3],
+    [2, 3, 1],
+    [3, 1, 2],
+    [3, 2, 1],
+  ])('weak edge is ignored when it closes a longer cycle (visiting %i, %i, %i)', (...nodes) => {
+    nodes.forEach(node => calc.addNode(node));
+
+    calc.addDependency(1, 2, 1);
+    calc.addDependency(2, 3, 1);
+    calc.addDependency(3, 1, 0);
+
+    expect(calc.sort()).toEqual([1, 2, 3]);
+  });
+
+  test.each([
+    [0, 1],
+    [1, 0],
+  ])('repeated edge keeps the highest weight (%i, %i)', (...weights) => {
+    [1, 2].forEach(node => calc.addNode(node));
+
+    weights.forEach(weight => calc.addDependency(2, 1, weight));
+    calc.addDependency(1, 2, 0);
+
+    expect(calc.sort()).toEqual([2, 1]);
   });
 });

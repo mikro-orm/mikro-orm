@@ -53,10 +53,11 @@ export class CommitOrderCalculator {
   }
 
   /**
-   * Adds a new dependency (edge) to the graph using their hashes.
+   * Adds a new dependency (edge) to the graph using their hashes. The highest weight wins for repeated edges.
    */
   addDependency(from: Hash, to: Hash, weight: number): void {
-    this.#nodes.get(from)!.dependencies.set(to, { from, to, weight });
+    const { dependencies } = this.#nodes.get(from)!;
+    dependencies.set(to, { from, to, weight: Math.max(weight, dependencies.get(to)?.weight ?? 0) });
   }
 
   discoverProperty(prop: EntityProperty, entityName: Hash): void {
@@ -111,40 +112,39 @@ export class CommitOrderCalculator {
     for (const edge of node.dependencies.values()) {
       const target = this.#nodes.get(edge.to)!;
 
-      switch (target.state) {
-        case NodeState.VISITED:
-          break; // Do nothing, since node was already visited
-        case NodeState.IN_PROGRESS:
-          this.visitOpenNode(node, target, edge);
-          break;
-        case NodeState.NOT_VISITED:
-          this.visit(target);
+      // a weak edge must not override the required ones, the target will be visited later, so it goes first
+      if (target.state === NodeState.NOT_VISITED && (edge.weight >= 1 || !this.requiresOpenNode(target))) {
+        this.visit(target);
       }
     }
 
-    if ((node.state as unknown) !== NodeState.VISITED) {
-      node.state = NodeState.VISITED;
-      this.#sortedNodeList.push(node.hash);
-    }
+    node.state = NodeState.VISITED;
+    this.#sortedNodeList.push(node.hash);
   }
 
   /**
-   * Visits all target's dependencies if in cycle with given node
+   * Checks if the node has to go before one we are still visiting, based on required edges only.
    */
-  private visitOpenNode(node: Node, target: Node, edge: Edge): void {
-    if (!target.dependencies.has(node.hash) || target.dependencies.get(node.hash)!.weight >= edge.weight) {
-      return;
-    }
+  private requiresOpenNode(node: Node): boolean {
+    // a set can be extended while iterating
+    const nodes = new Set([node]);
 
-    for (const edge of target.dependencies.values()) {
-      const targetNode = this.#nodes.get(edge.to)!;
+    for (const { dependencies } of nodes) {
+      for (const { to, weight } of dependencies.values()) {
+        const target = this.#nodes.get(to)!;
 
-      if (targetNode.state === NodeState.NOT_VISITED) {
-        this.visit(targetNode);
+        if (weight < 1) {
+          continue;
+        }
+
+        if (target.state === NodeState.IN_PROGRESS) {
+          return true;
+        }
+
+        nodes.add(target);
       }
     }
 
-    target.state = NodeState.VISITED;
-    this.#sortedNodeList.push(target.hash);
+    return false;
   }
 }
