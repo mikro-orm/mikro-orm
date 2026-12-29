@@ -3,6 +3,7 @@ import {
   type AbortQueryOptions,
   type AnyEntity,
   Connection,
+  createAsyncContext,
   type Dictionary,
   type EntityData,
   EventType,
@@ -43,10 +44,21 @@ function extractAbortOptions(loggerContext?: LoggingOptions): {
   };
 }
 
+/** A nested transaction whose callback started the current async context. */
+interface NestedScope {
+  trx: Dictionary;
+  outer?: NestedScope;
+  ended: boolean;
+}
+
+const nestedScopes = createAsyncContext<NestedScope>();
+
 /** Base class for SQL database connections, built on top of Kysely. */
 export abstract class AbstractSqlConnection extends Connection {
   declare protected platform: AbstractSqlPlatform;
   #client?: Kysely<any>;
+  /** Settles when the nested transaction that was started last on the given parent ends. */
+  readonly #lastNested = new WeakMap<object, Promise<unknown>>();
 
   /** Creates a Kysely dialect instance with driver-specific configuration. */
   abstract createKyselyDialect(overrides: Dictionary): MaybePromise<Dialect>;
@@ -173,6 +185,59 @@ export abstract class AbstractSqlConnection extends Connection {
       sessionContext?: SessionContext;
     } = {},
   ): Promise<T> {
+    if (!options.ctx) {
+      return this.runTransaction(cb, options);
+    }
+
+    // Savepoints are a stack on a single connection, so rolling back to one also discards the work of every savepoint
+    // created after it. Nested transactions of the same parent therefore run one after another, in the order they started.
+    const ctx = this.findNestedParent(options.ctx);
+    const run = () => this.runTransaction(trx => this.runNested(cb, trx), { ...options, ctx });
+    const current = this.#lastNested.get(ctx)?.then(run) ?? run();
+    this.#lastNested.set(
+      ctx,
+      current.catch(() => undefined),
+    );
+
+    return current;
+  }
+
+  /**
+   * The callback of a nested transaction can start another one on the parent transaction and wait for it. Queueing that one
+   * behind the transaction whose callback is waiting would be a deadlock, so it is nested in that transaction instead.
+   */
+  private findNestedParent(ctx: ControlledTransaction<any>): ControlledTransaction<any> {
+    let scope = nestedScopes.getStore();
+
+    while (scope && (scope.ended || !scope.trx.ancestors.includes(ctx))) {
+      scope = scope.outer;
+    }
+
+    return (scope?.trx as ControlledTransaction<any>) ?? ctx;
+  }
+
+  /** Runs the callback of a nested transaction, and waits for the ones it started to end. */
+  private async runNested<T>(
+    cb: (trx: Transaction<ControlledTransaction<any, any>>) => Promise<T>,
+    trx: ControlledTransaction<any, any>,
+  ): Promise<T> {
+    const scope: NestedScope = { trx, outer: nestedScopes.getStore(), ended: false };
+
+    try {
+      return await nestedScopes.run(scope, () => cb(trx));
+    } finally {
+      scope.ended = true;
+      // `Promise.all()` in the callback rejects while other nested transactions are still running or waiting. Ending this
+      // savepoint before theirs would leave their writes in the outer transaction.
+      await this.#lastNested.get(trx);
+    }
+  }
+
+  /** Begins the transaction right away, without waiting for others with the same parent. */
+  private async runTransaction<T>(
+    cb: (trx: Transaction<ControlledTransaction<any, any>>) => Promise<T>,
+    options: Parameters<AbstractSqlConnection['begin']>[0] & {},
+  ): Promise<T> {
     const trx = await this.begin(options);
 
     try {
@@ -221,6 +286,7 @@ export abstract class AbstractSqlConnection extends Connection {
       const trx = await options.ctx.savepoint(savepointName as never).execute();
       Reflect.defineProperty(trx, 'index', { value: ctx.index + 1 });
       Reflect.defineProperty(trx, 'savepointName', { value: savepointName });
+      Reflect.defineProperty(trx, 'ancestors', { value: [...(ctx.ancestors ?? []), ctx] });
       this.logQuery(this.platform.getSavepointSQL(savepointName), options.loggerContext);
       await options.eventBroadcaster?.dispatchEvent(EventType.afterTransactionStart, trx);
 

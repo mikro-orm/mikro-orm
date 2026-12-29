@@ -1,6 +1,7 @@
 export * from './Configuration.js';
 export * from './Cursor.js';
 export * from './Utils.js';
+export * from './AsyncContext.js';
 export * from './RequestContext.js';
 export * from './TransactionContext.js';
 export * from './TransactionManager.js';
