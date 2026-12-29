@@ -38,16 +38,15 @@ export class MariaDbQueryBuilder<
 
           const [a, f] = this.helper.splitField(field as EntityKey<Entity>);
           const prop = this.helper.getProperty(f, a);
-          const type = this.platform.castColumn(prop);
           const fieldName = this.helper.mapper(field, this.type, undefined, null);
 
-          // virtual fields (e.g. `qb.as(...)`) have no column to reference inside `min()`; inline their expression
+          // virtual fields (e.g. `qb.as(...)`) have no column to reference inside the aggregate; inline their expression
           const virtual =
             (!prop || prop.persist === false) && !prop?.formula && !pks.includes(fieldName)
               ? this.resolveVirtualField(f, fieldName)
               : undefined;
-          const expr = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
-          orderBy.push({ [raw(`min(${expr}${type})`) as any]: direction });
+          const column = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
+          orderBy.push({ [raw(this.getPaginateOrderExpression(column, direction, prop)) as any]: direction });
         }
       }
 
@@ -55,7 +54,7 @@ export class MariaDbQueryBuilder<
     }
 
     subQuery.state.finalized = true;
-    // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by `min()`
+    // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by an aggregate
     const innerQuery = subQuery.as(this.mainAlias.aliasName).clear('select').clear('distinct').select(pks);
 
     // multiple sub-queries are needed to get around mysql limitations with order by + limit + where in + group by (o.O)

@@ -4362,6 +4362,15 @@ export class QueryBuilder<
     });
   }
 
+  /** Each root entity takes the position of its first row, which is the highest value when sorting `desc`. */
+  protected getPaginateOrderExpression(column: string, direction: unknown, prop?: EntityProperty): string {
+    const expr = prop?.customOrder
+      ? this.platform.generateCustomOrder(column, prop.customOrder)
+      : `${column}${this.platform.castColumn(prop)}`;
+
+    return `${/^(desc|-1)/i.test(`${direction}`) ? 'max' : 'min'}(${expr})`;
+  }
+
   protected wrapPaginateSubQuery(meta: EntityMetadata): void {
     const schema = this.getSchema(this.mainAlias);
     const pks = this.prepareFields(meta.primaryKeys, 'sub-query', schema) as string[];
@@ -4399,7 +4408,6 @@ export class QueryBuilder<
 
           const [a, f] = this.helper.splitField<Entity>(field);
           const prop = this.helper.getProperty(f, a);
-          const type = this.platform.castColumn(prop);
           const fieldName = this.helper.mapper(field, this.type, undefined, null);
 
           // virtual fields (e.g. `qb.as(...)`) have no column to reference inside the aggregate; inline their
@@ -4412,12 +4420,7 @@ export class QueryBuilder<
               ? this.resolveVirtualField(f, fieldName)
               : undefined;
           const column = virtual ? virtual.expr : this.platform.quoteIdentifier(fieldName);
-          const expr = prop?.customOrder
-            ? this.platform.generateCustomOrder(column, prop.customOrder)
-            : `${column}${type}`;
-          // each root entity takes the position of its first row, which is the highest value when sorting `desc`
-          const aggregate = /^(desc|-1)/i.test(`${direction}`) ? 'max' : 'min';
-          orderBy.push({ [raw(`${aggregate}(${expr})`)]: direction });
+          orderBy.push({ [raw(this.getPaginateOrderExpression(column, direction, prop))]: direction });
         }
       }
 
