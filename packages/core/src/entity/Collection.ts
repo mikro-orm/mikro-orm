@@ -651,12 +651,16 @@ export class Collection<T extends object, O extends object = object> {
 
   /** Replaces all items in the collection with the given items. */
   set(items: Iterable<T | Reference<T>>): void {
-    if (!this.#initialized) {
+    const wasInitialized = this.#initialized;
+
+    if (!wasInitialized) {
       this.#initialized = true;
       this.#snapshot = undefined;
     }
 
     if (this.compare(Utils.asArray(items).map(item => Reference.unwrapReference(item)))) {
+      // the database can still have items that were never loaded
+      this.#dirty ||= !wasInitialized;
       return;
     }
 
