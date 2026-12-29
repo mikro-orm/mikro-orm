@@ -79,6 +79,123 @@ describe('em.clone() applies filters', () => {
   });
 });
 
+const Author = defineEntity({
+  name: 'Author',
+  filters: {
+    tenant: { name: 'tenant', cond: (args: { tenant: number }) => ({ tenant: args.tenant }), default: true },
+  },
+  properties: {
+    id: p.integer().primary(),
+    tenant: p.integer(),
+    name: p.string(),
+    articles: () => p.oneToMany(Article).mappedBy('author'),
+  },
+});
+
+const Article = defineEntity({
+  name: 'Article',
+  properties: {
+    id: p.integer().primary(),
+    title: p.string(),
+    author: () => p.manyToOne(Author),
+    comments: () => p.oneToMany(Comment).mappedBy('article'),
+  },
+});
+
+const Comment = defineEntity({
+  name: 'Comment',
+  filters: {
+    visible: { name: 'visible', cond: { hidden: false }, default: true },
+  },
+  properties: {
+    id: p.integer().primary(),
+    text: p.string(),
+    hidden: p.boolean(),
+    article: () => p.manyToOne(Article),
+  },
+});
+
+const Media = defineEntity({
+  name: 'Media',
+  inheritance: 'tpt',
+  properties: {
+    id: p.integer().primary(),
+    title: p.string(),
+  },
+});
+
+const Video = defineEntity({
+  name: 'Video',
+  extends: Media,
+  properties: {
+    length: p.integer(),
+    author: () => p.manyToOne(Author),
+  },
+});
+
+describe('em.clone() applies filters of joined relations', () => {
+  let orm: MikroORM;
+
+  beforeAll(async () => {
+    orm = await MikroORM.init({ entities: [Author, Article, Comment, Media, Video], dbName: ':memory:' });
+    await orm.schema.create();
+  });
+
+  beforeEach(async () => {
+    await orm.schema.clear();
+    const em = orm.em.fork();
+    em.create(Author, { id: 1, tenant: 1, name: 'foo' });
+    em.create(Author, { id: 2, tenant: 2, name: 'foo' });
+    em.create(Author, { id: 3, tenant: 1, name: 'bar' });
+    em.create(Article, { id: 1, title: 'a1', author: 1 });
+    em.create(Article, { id: 2, title: 'a2', author: 2 });
+    em.create(Article, { id: 3, title: 'a3', author: 3 });
+    em.create(Comment, { id: 1, text: 'hey', hidden: true, article: 1 });
+    em.create(Comment, { id: 2, text: 'hey', hidden: false, article: 2 });
+    em.create(Video, { id: 1, title: 'v1', length: 10, author: 1 });
+    em.create(Video, { id: 2, title: 'v2', length: 20, author: 2 });
+    em.create(Video, { id: 3, title: 'v3', length: 30, author: 3 });
+    await em.flush();
+  });
+
+  afterAll(() => orm.close(true));
+
+  test.each([
+    ['to-one relation', { author: { name: 'foo' } }],
+    ['to-many relation', { comments: { text: 'hey' } }],
+    ['collection operator', { comments: { $some: { text: 'hey' } } }],
+  ])('%s', async (_, where) => {
+    const em = orm.em.fork();
+    em.setFilterParams('tenant', { tenant: 2 });
+
+    await expect(em.clone(Article, where)).resolves.toMatchObject({ title: 'a2' });
+    await expect(em.count(Article, {}, { filters: false })).resolves.toBe(4);
+  });
+
+  test('no visible related row', async () => {
+    const em = orm.em.fork();
+    em.setFilterParams('tenant', { tenant: 2 });
+
+    await expect(em.clone(Article, { author: { name: 'bar' } })).rejects.toThrow('Article not found');
+    await expect(em.count(Article, {}, { filters: false })).resolves.toBe(3);
+
+    const cloned = await em.clone(Article, { author: { name: 'bar' } }, {}, { filters: false });
+    expect(cloned).toMatchObject({ title: 'a3' });
+  });
+
+  test('TPT entity', async () => {
+    const em = orm.em.fork();
+    em.setFilterParams('tenant', { tenant: 2 });
+
+    await expect(em.clone(Video, { author: { name: 'bar' } })).rejects.toThrow('Video not found');
+    await expect(em.count(Media, {}, { filters: false })).resolves.toBe(3);
+
+    const cloned = await em.clone(Video, { author: { name: 'foo' } });
+    expect(cloned).toMatchObject({ title: 'v2', length: 20 });
+    await expect(em.count(Video, {}, { filters: false })).resolves.toBe(4);
+  });
+});
+
 const Base = defineEntity({
   name: 'Base',
   inheritance: 'tpt',
