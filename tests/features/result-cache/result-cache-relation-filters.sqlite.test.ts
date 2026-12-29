@@ -238,3 +238,145 @@ test('queries with disabled filters share the cache entry across filter params',
   await fork(2).find(Category, {}, { cache: true, filters: false });
   expect(mock.mock.calls).toHaveLength(1);
 });
+
+describe.each(['value', 'callback', 'callback with args: false'])('filters registered via em.addFilter() (%s)', type => {
+  const cache = { cache: true } as const;
+  const p1 = { name: 'p1' };
+
+  function forkWithFilter(tenant: number) {
+    const em = orm.em.fork();
+    const entity: [typeof Author, typeof Product] = [Author, Product];
+
+    if (type === 'value') {
+      em.addFilter('tenant', { tenant }, entity);
+    } else if (type === 'callback') {
+      em.addFilter('tenant', () => ({ tenant }), entity);
+    } else {
+      em.addFilter('tenant', _ => ({ tenant }), entity, { args: false });
+    }
+
+    return em;
+  }
+
+  test.each(['select-in', 'joined'] as const)('populated relation (%s)', async strategy => {
+    const options = { ...cache, populate: ['products'], strategy } as const;
+    const [c1] = await forkWithFilter(1).find(Category, { name: 'c1' }, { ...options });
+    const [c2] = await forkWithFilter(2).find(Category, { name: 'c1' }, { ...options });
+    expect(c1.products.getItems().map(i => i.name)).toEqual(['p1']);
+    expect(c2.products.getItems().map(i => i.name)).toEqual(['p2']);
+  });
+
+  test('to-one relation without a populate hint', async () => {
+    const b1 = await forkWithFilter(1).find(Book, {}, { ...cache });
+    const b2 = await forkWithFilter(2).find(Book, {}, { ...cache });
+    expect(b1.map(b => b.title)).toEqual(['b1']);
+    expect(b2.map(b => b.title)).toEqual(['b2', 'b3']);
+
+    await expect(forkWithFilter(2).findOne(Book, 2, { ...cache })).resolves.toMatchObject({ title: 'b2' });
+    await expect(forkWithFilter(1).findOne(Book, 2, { ...cache })).resolves.toBeNull();
+  });
+
+  test('relation used only in the condition', async () => {
+    const where = { products: p1 };
+    await expect(forkWithFilter(1).find(Category, where, { ...cache })).resolves.toHaveLength(1);
+    await expect(forkWithFilter(2).find(Category, where, { ...cache })).resolves.toHaveLength(0);
+    await expect(forkWithFilter(1).count(Category, where, { ...cache })).resolves.toBe(1);
+    await expect(forkWithFilter(2).count(Category, where, { ...cache })).resolves.toBe(0);
+  });
+
+  test('disabled filters share the cache entry', async () => {
+    const mock = mockLogger(orm, ['query']);
+    const options = { ...cache, populate: ['products'], filters: false } as const;
+    const [c1] = await forkWithFilter(1).find(Category, { name: 'c1' }, { ...options });
+    const queries = mock.mock.calls.length;
+    const [c2] = await forkWithFilter(2).find(Category, { name: 'c1' }, { ...options });
+    expect(mock.mock.calls).toHaveLength(queries);
+    expect(c1.products.getItems().map(i => i.name)).toEqual(['p1', 'p2']);
+    expect(c2.products.getItems().map(i => i.name)).toEqual(['p1', 'p2']);
+  });
+});
+
+describe('cache entries with filters registered via em.addFilter()', () => {
+  const options = { cache: true, populate: ['products'] } as const;
+  const names = (categories: { products: { getItems(): { name: string }[] } }[]) =>
+    categories.map(c => c.products.getItems().map(i => i.name));
+
+  test('same value shares the cache entry', async () => {
+    const find = (tenant: number) => {
+      const em = orm.em.fork();
+      em.addFilter('tenant', { tenant }, Product);
+      return em.find(Category, {}, { ...options });
+    };
+    const mock = mockLogger(orm, ['query']);
+    await find(1);
+    const queries = mock.mock.calls.length;
+    await find(1);
+    expect(mock.mock.calls).toHaveLength(queries);
+  });
+
+  test('same callback shares the cache entry', async () => {
+    const cond = () => ({ tenant: 1 });
+    const find = () => {
+      const em = orm.em.fork();
+      em.addFilter('tenant', cond, Product);
+      return em.find(Category, {}, { ...options });
+    };
+    const mock = mockLogger(orm, ['query']);
+    await find();
+    const queries = mock.mock.calls.length;
+    await find();
+    expect(mock.mock.calls).toHaveLength(queries);
+  });
+
+  test('callback with params shares the cache entry for the same params', async () => {
+    const find = (tenant: number) => {
+      const em = orm.em.fork();
+      em.addFilter('tenant', args => ({ tenant: args.tenant }), Product);
+      em.setFilterParams('tenant', { tenant });
+      return em.find(Category, { name: 'c1' }, { ...options });
+    };
+    const mock = mockLogger(orm, ['query']);
+    expect(names(await find(1))).toEqual([['p1']]);
+    const queries = mock.mock.calls.length;
+    expect(names(await find(1))).toEqual([['p1']]);
+    expect(mock.mock.calls).toHaveLength(queries);
+    expect(names(await find(2))).toEqual([['p2']]);
+  });
+
+  test('filter not enabled by default', async () => {
+    const find = (name: string, filters: Record<string, boolean>) => {
+      const em = orm.em.fork();
+      em.addFilter('byName', { name }, Product, false);
+      return em.find(Category, { name: 'c1' }, { ...options, filters: { tenant: false, ...filters } });
+    };
+    expect(names(await find('p1', {}))).toEqual([['p1', 'p2']]);
+    expect(names(await find('p2', {}))).toEqual([['p1', 'p2']]);
+    expect(names(await find('p1', { byName: true }))).toEqual([['p1']]);
+    expect(names(await find('p2', { byName: true }))).toEqual([['p2']]);
+    expect(names(await find('p2', { byName: false }))).toEqual([['p1', 'p2']]);
+  });
+
+  test('same filter registered for different entities', async () => {
+    const find = (entity: typeof Author | typeof Product) => {
+      const em = orm.em.fork();
+      em.addFilter('byName', { name: 'p1' }, entity.name);
+      return em.find(Category, { name: 'c1' }, { ...options, filters: { tenant: false } });
+    };
+    expect(names(await find(Author))).toEqual([['p1', 'p2']]);
+    expect(names(await find(Product))).toEqual([['p1']]);
+  });
+
+  test('bigint value', async () => {
+    const find = (tenant: bigint) => {
+      const em = orm.em.fork();
+      em.addFilter('tenant', { tenant }, Product);
+      return em.find(Category, { name: 'c1' }, { ...options });
+    };
+    expect(names(await find(1n))).toEqual([['p1']]);
+    expect(names(await find(2n))).toEqual([['p2']]);
+  });
+
+  test('cache key without registered filters and params', () => {
+    expect(orm.em.fork().cacheKey('Category', {}, 'em.find', {})).toHaveLength(4);
+  });
+});
