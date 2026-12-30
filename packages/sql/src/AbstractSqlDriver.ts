@@ -1583,6 +1583,11 @@ export abstract class AbstractSqlDriver<
         .select(meta.primaryKeys as any)
         .where(where as any);
       qb.setAbortOptions(pickAbortOptions(options));
+
+      if (options.em) {
+        await qb.applyJoinedFilters(options.em, options.filters);
+      }
+
       owners = await this.rethrow(qb.execute<T[]>('all'));
     }
 
