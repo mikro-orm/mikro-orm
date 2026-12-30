@@ -100,6 +100,19 @@ describe('QueryHelper', () => {
     ).toEqual({ identities: { $all: ['foo', 'bar'] } });
   });
 
+  test('mergeOrderBy merges nested order maps instead of dropping later sources', async () => {
+    expect(
+      QueryHelper.mergeOrderBy({ author: { name: 'asc' } } as any, { author: { id: 'desc' }, title: 'asc' } as any),
+    ).toEqual([{ author: { name: 'asc', id: 'desc' } }, { title: 'asc' }]);
+
+    // first-seen leaf still wins, and inputs are not mutated
+    const first = { author: { name: 'asc' } } as any;
+    expect(QueryHelper.mergeOrderBy(first, { author: { name: 'desc', id: 'desc' } } as any)).toEqual([
+      { author: { name: 'asc', id: 'desc' } },
+    ]);
+    expect(first).toEqual({ author: { name: 'asc' } });
+  });
+
   test('mergePropertyFilters', async () => {
     expect(QueryHelper.mergePropertyFilters(undefined, undefined)).toEqual(undefined);
     expect(QueryHelper.mergePropertyFilters(false, true)).toEqual(true);

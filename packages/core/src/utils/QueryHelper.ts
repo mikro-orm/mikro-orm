@@ -875,11 +875,26 @@ export class QueryHelper {
 
   /**
    * Merges multiple orderBy sources with key-level deduplication (first-seen key wins).
+   * Nested order maps (e.g. ordering by a relation) are merged recursively, so
+   * `{ author: { name: 'asc' } }` and `{ author: { id: 'desc' } }` combine instead
+   * of the second source being dropped entirely.
    * RawQueryFragment symbol keys are never deduped (each is unique).
    */
   static mergeOrderBy<T>(...sources: (QueryOrderMap<T> | QueryOrderMap<T>[] | undefined)[]): QueryOrderMap<T>[] {
     const result: QueryOrderMap<T>[] = [];
-    const seenKeys = new Set<string>();
+    const seen = new Map<string, Dictionary>();
+
+    const mergeNested = (target: Dictionary, source: Dictionary): void => {
+      for (const key of Utils.getObjectQueryKeys(source)) {
+        const value = source[key as string];
+
+        if (Utils.isPlainObject(target[key as string]) && Utils.isPlainObject(value)) {
+          mergeNested(target[key as string], value);
+        } else if (!(key in target)) {
+          target[key as string] = Utils.isPlainObject(value) ? Utils.copy(value) : value;
+        }
+      }
+    };
 
     for (const source of sources) {
       if (source == null) {
@@ -890,9 +905,20 @@ export class QueryHelper {
         for (const key of Utils.getObjectQueryKeys(item)) {
           if (typeof key === 'symbol') {
             result.push({ [key]: item[key as EntityKey] } as QueryOrderMap<T>);
-          } else if (!seenKeys.has(key)) {
-            seenKeys.add(key);
-            result.push({ [key]: item[key] } as QueryOrderMap<T>);
+            continue;
+          }
+
+          const value = item[key];
+          const existing = seen.get(key);
+
+          if (!existing) {
+            const entry: Dictionary = {
+              [key]: Utils.isPlainObject(value) ? Utils.copy(value) : value,
+            };
+            seen.set(key, entry);
+            result.push(entry as QueryOrderMap<T>);
+          } else if (Utils.isPlainObject(existing[key]) && Utils.isPlainObject(value)) {
+            mergeNested(existing[key], value);
           }
         }
       }
