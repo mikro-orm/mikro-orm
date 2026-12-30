@@ -113,6 +113,7 @@ module.exports = {
         'events',
         'cascading',
         'serializing',
+        'encryption',
         'caching',
         'dataloaders',
         'streaming',

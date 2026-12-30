@@ -9,6 +9,7 @@ import { ReferenceKind } from '../enums.js';
 import type { EntityFactory } from '../entity/EntityFactory.js';
 import { Raw } from '../utils/RawQueryFragment.js';
 import { ValidationError } from '../errors.js';
+import { EncryptedType } from '../encryption/EncryptedType.js';
 
 type EntityHydrator<T extends object> = (
   entity: T,
@@ -124,10 +125,15 @@ export class ObjectHydrator extends Hydrator {
       method: 'convertToDatabaseValue' | 'convertToJSValue',
       context: Map<string, any>,
     ) => {
-      context.set(`${method}_${convertorKey}`, (val: any) => {
+      context.set(`${method}_${convertorKey}`, (val: any, owner?: unknown) => {
         /* v8 ignore next */
         if (Raw.isKnownFragment(val)) {
           return val;
+        }
+
+        // remember the ciphertext the value was loaded with, so it is reused while the value stays the same
+        if (method === 'convertToJSValue' && prop.customType instanceof EncryptedType) {
+          return prop.customType.decryptFor(owner, val);
         }
 
         return prop.customType![method](val, this.platform, { mode: 'serialization' });
@@ -169,9 +175,18 @@ export class ObjectHydrator extends Hydrator {
         registerCustomType(prop, convertorKey, 'convertToJSValue', context);
         registerCustomType(prop, convertorKey, 'convertToDatabaseValue', context);
 
+        // an encrypted value is remembered for the object that holds it
+        const owner =
+          prop.customType instanceof EncryptedType
+            ? `, entity${path
+                .slice(0, -1)
+                .map(k => this.wrap(k))
+                .join('')}`
+            : '';
+
         ret.push(
           `    if (convertCustomTypes) {`,
-          `      const value = convertToJSValue_${convertorKey}(data${dataKey});`,
+          `      const value = convertToJSValue_${convertorKey}(data${dataKey}${owner});`,
         );
 
         if (prop.customType.ensureComparable(meta, prop)) {
@@ -425,7 +440,7 @@ export class ObjectHydrator extends Hydrator {
       } else {
         const notNull = cond ?? (prop.nullable ? '!= null' : '!== undefined');
         meta.props
-          .filter(p => p.embedded?.[0] === prop.name)
+          .filter(p => p.embedded?.[0] === prop.name && !p.blindIndexOf)
           .forEach(p => {
             if (p.kind === ReferenceKind.EMBEDDED && !p.object && !p.array) {
               conds.push(...createCond(p, dataKey + this.wrap(p.embedded![1]), cond));
@@ -475,7 +490,7 @@ export class ObjectHydrator extends Hydrator {
           ret.push(`      }`);
 
           meta.props
-            .filter(p => p.embedded?.[0] === prop.name)
+            .filter(p => p.embedded?.[0] === prop.name && !p.blindIndexOf)
             .forEach(childProp => {
               const childDataKey = prop.object
                 ? dataKey + this.wrap(childProp.embedded![1])
@@ -513,7 +528,7 @@ export class ObjectHydrator extends Hydrator {
         ret.push(`    }`);
 
         meta.props
-          .filter(p => p.embedded?.[0] === prop.name)
+          .filter(p => p.embedded?.[0] === prop.name && !p.blindIndexOf)
           .forEach(childProp => {
             const childDataKey = prop.object ? dataKey + this.wrap(childProp.embedded![1]) : this.wrap(childProp.name);
             ret.push(

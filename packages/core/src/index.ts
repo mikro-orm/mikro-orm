@@ -162,6 +162,7 @@ export * from './drivers/index.js';
 export * from './connections/index.js';
 export * from './platforms/index.js';
 export * from './types/index.js';
+export * from './encryption/index.js';
 export * from './naming-strategy/index.js';
 export * from './metadata/index.js';
 export * from './cache/index.js';

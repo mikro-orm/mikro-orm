@@ -163,6 +163,7 @@ export class ChangeSetPersister {
         !prop.onCreate &&
         !prop.generated &&
         !prop.embedded &&
+        !prop.blindIndexOf &&
         ![ReferenceKind.ONE_TO_MANY, ReferenceKind.MANY_TO_MANY].includes(prop.kind) &&
         !(
           prop.kind === ReferenceKind.EMBEDDED &&

@@ -1381,6 +1381,15 @@ export abstract class AbstractSqlDriver<
     options.convertCustomTypes ??= true;
     const entityMeta = this.metadata.get(entityName);
     const meta = entityMeta.inheritanceType === 'tpt' ? entityMeta : entityMeta.root;
+
+    if (options.convertCustomTypes) {
+      data = data.map(row => {
+        row = { ...row };
+        QueryHelper.inlineBlindIndexes(row, meta.properties);
+        return row;
+      });
+    }
+
     const collections = options.processCollections ? data.map(d => this.extractManyToMany(meta, d)) : [];
     const pks = this.getPrimaryKeyFields(meta);
     const set = new Set<EntityKey<T>>();
@@ -1722,6 +1731,14 @@ export abstract class AbstractSqlDriver<
     options.processCollections ??= true;
     options.convertCustomTypes ??= true;
     const meta = this.metadata.get<T>(entityName);
+
+    if (options.convertCustomTypes) {
+      data = data.map(row => {
+        row = { ...row };
+        QueryHelper.inlineBlindIndexes(row, meta.properties);
+        return row;
+      });
+    }
 
     if (options.upsert) {
       if (meta.tptParent) {

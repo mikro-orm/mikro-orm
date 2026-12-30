@@ -26,6 +26,8 @@ import { colors } from '../logging/colors.js';
 import { raw, Raw } from '../utils/RawQueryFragment.js';
 import type { Logger } from '../logging/Logger.js';
 import { BaseEntity } from '../entity/BaseEntity.js';
+import { EncryptedType } from '../encryption/EncryptedType.js';
+import { BlindIndexType } from '../encryption/BlindIndexType.js';
 
 /** Relations of all discovered entities grouped by the class name of their target. */
 type ReferencingPropertiesIndex = {
@@ -211,6 +213,7 @@ export class MetadataDiscovery {
       filtered.forEach(meta => Object.values(meta.properties).forEach(prop => cb(meta, prop)));
     };
 
+    filtered.forEach(meta => this.initEncryptedProperties(meta));
     forEachProp((m, p) => this.initFactoryField(m, p));
     forEachProp((m, p) => this.initPolymorphicRelation(m, p, filtered));
     forEachProp((_m, p) => this.initRelation(p));
@@ -1893,6 +1896,14 @@ export class MetadataDiscovery {
       // STI column tracking between the variants does not apply to the owner's columns
       delete meta.properties[name].stiFieldNames;
       meta.properties[name].embedded = [embeddedProp.name, prop.name];
+
+      // the blind index and its encrypted property refer to each other by name, which is prefixed in the owner
+      for (const key of ['blindIndex', 'blindIndexOf'] as const) {
+        if (prop[key]) {
+          meta.properties[name][key] = name.substring(0, name.length - prop.name.length) + prop[key];
+        }
+      }
+
       meta.propertyOrder.set(name, (order += 0.01));
       embeddedProp.embeddedProps[conflict ? name : prop.name] = meta.properties[name];
       meta.properties[name].persist ??= embeddedProp.persist;
@@ -2896,6 +2907,22 @@ export class MetadataDiscovery {
       prop.type = prop.customType.name;
     }
 
+    if (prop.encrypted && prop.kind === ReferenceKind.SCALAR && !(prop.customType instanceof EncryptedType)) {
+      prop.customType = new EncryptedType(prop.customType, prop.runtimeType);
+      prop.customType.platform = this.#platform;
+      prop.customType.meta = meta;
+      prop.customType.prop = prop;
+      prop.type = prop.customType.name;
+      // the database value is always a string, the runtime type of the property is handled by the type itself
+      prop.runtimeType = 'string';
+      prop.columnTypes = [prop.customType.getColumnType(prop, this.#platform)];
+      prop.hasConvertToJSValueSQL = prop.hasConvertToDatabaseValueSQL = false;
+      // the database cannot validate the ciphertext against the enum items
+      prop.enum = false;
+      delete prop.items;
+      delete prop.nativeEnumName;
+    }
+
     if (
       !prop.customType &&
       [ReferenceKind.ONE_TO_ONE, ReferenceKind.MANY_TO_ONE].includes(prop.kind) &&
@@ -2937,6 +2964,111 @@ export class MetadataDiscovery {
       if (!Object.values(t).some(type => type === mappedType.constructor)) {
         prop.customType ??= mappedType;
       }
+    }
+  }
+
+  /**
+   * Validates the encrypted properties and defines the properties holding their blind indexes.
+   */
+  private initEncryptedProperties(meta: EntityMetadata): void {
+    const props = Object.values(meta.properties).filter(prop => prop.encrypted && prop.persist !== false);
+
+    for (const prop of props) {
+      const unsupported = (
+        [
+          ['primary', prop.primary],
+          ['version', prop.version],
+          ['concurrencyCheck', prop.concurrencyCheck],
+          ['default', prop.default !== undefined || prop.defaultRaw !== undefined],
+          ['generated', prop.generated],
+          ['check', meta.checks.some(check => check.property === prop.name)],
+          ['autoincrement', prop.autoincrement],
+        ] as const
+      ).find(([, used]) => used)?.[0];
+
+      if (prop.kind !== ReferenceKind.SCALAR) {
+        throw MetadataError.encryptedPropertyNotScalar(meta, prop);
+      }
+
+      if (unsupported) {
+        throw MetadataError.encryptedPropertyOption(meta, prop, unsupported);
+      }
+
+      const options = typeof prop.encrypted === 'object' ? prop.encrypted : {};
+
+      if (!options.blindIndex) {
+        if (prop.unique || prop.index) {
+          throw MetadataError.encryptedPropertyOption(meta, prop, prop.unique ? 'unique' : 'index', true);
+        }
+
+        continue;
+      }
+
+      const name = `${prop.name}BlindIndex` as EntityKey;
+
+      if (meta.properties[name] && meta.properties[name].blindIndexOf !== prop.name) {
+        throw MetadataError.duplicateBlindIndexProperty(meta, prop, name);
+      }
+
+      const fieldName = typeof options.blindIndex === 'object' ? options.blindIndex.fieldName : undefined;
+      const blindIndex = {
+        name,
+        kind: ReferenceKind.SCALAR,
+        type: BlindIndexType,
+        runtimeType: 'string',
+        blindIndexOf: prop.name,
+        hidden: true,
+        hydrate: false,
+        userDefined: false,
+        // rows that are not encrypted yet have no blind index
+        nullable: prop.nullable || this.#config.get('encryption').allowPlaintext,
+        lazy: prop.lazy,
+        unique: prop.unique,
+        index: prop.index,
+        inherited: prop.inherited,
+      } as unknown as EntityProperty;
+
+      if (fieldName) {
+        blindIndex.fieldNames = [fieldName];
+      } else if (prop.fieldNames) {
+        blindIndex.fieldNames = [`${prop.fieldNames[0]}_blind_index`];
+      }
+
+      prop.blindIndex = name;
+      delete prop.unique;
+      delete prop.index;
+      meta.properties[name] = blindIndex;
+      meta.propertyOrder.set(name, meta.propertyOrder.get(prop.name)! + 0.001);
+    }
+
+    // indexes and unique constraints can cover only the blind index, the ciphertext differs for every row
+    for (const index of [...meta.indexes, ...meta.uniques]) {
+      const names = Utils.asArray(index.properties);
+
+      if (names.length === 0) {
+        continue;
+      }
+
+      const mapped = names.map(name => {
+        const prop = meta.properties[name as EntityKey];
+
+        if (!prop?.encrypted || prop.persist === false) {
+          return name;
+        }
+
+        if (!prop.blindIndex) {
+          throw MetadataError.encryptedPropertyOption(
+            meta,
+            prop,
+            meta.indexes.includes(index) ? 'index' : 'unique',
+            true,
+          );
+        }
+
+        return prop.blindIndex;
+      });
+
+      index.properties = (Array.isArray(index.properties) ? mapped : mapped[0]) as typeof index.properties;
     }
   }
 

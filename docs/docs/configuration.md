@@ -714,6 +714,22 @@ A few things to be aware of:
 - Queries with raw SQL fragments or subqueries in their own condition or options, locking, cursor pagination, `groupBy`/`having`, `unionWhere`, `populateFilter`, `overfetch`, a `populateWhere` condition or `populateWhere: 'infer'`, or the result cache always take the regular path, as well as queries of virtual entities, conditions and filter conditions with values other than scalars, dates and lists of them (e.g. a `RegExp`, a `Buffer` or a query builder), and everything when `populateWhere: 'infer'` or the global result cache is configured.
 - Changing the configuration via `config.set()` or `config.reset()` drops all cached queries. Options changed in place on the configuration object are not detected, and neither is entity metadata changed after the ORM was initialized.
 
+## Encryption
+
+Properties marked as `encrypted` are encrypted with the keys provided via the `encryption` option:
+
+```ts
+MikroORM.init({
+  encryption: {
+    keys: { 1: process.env.ENCRYPTION_KEY }, // indexed by a key identifier, can be also an (async) function
+    currentKey: 1, // key used for encrypting, defaults to the last one
+    allowPlaintext: false, // allow reading values that are not encrypted yet
+  },
+});
+```
+
+Read more about this in [Encrypted Properties](./encryption.md) section.
+
 ## Metadata Cache
 
 Metadata discovery results are cached only when the metadata cache is enabled, which is the default with `TsMorphMetadataProvider` and `TypeScriptMetadataProvider`. You can enable or disable caching, or adjust how it works. Following example shows all possible options and their defaults (with `TsMorphMetadataProvider`):

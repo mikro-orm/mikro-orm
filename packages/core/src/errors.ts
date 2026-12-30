@@ -686,7 +686,36 @@ export class MetadataError<T extends AnyEntity = AnyEntity> extends ValidationEr
   private static fromMessage(meta: EntityMetadata, prop: EntityProperty, message: string): MetadataError {
     return new MetadataError(`${meta.className}.${prop.name} ${message}`);
   }
+
+  static encryptedPropertyNotScalar(meta: EntityMetadata, prop: EntityProperty): MetadataError {
+    return new MetadataError(
+      `${meta.className}.${prop.name} cannot be encrypted, only scalar properties are supported.`,
+    );
+  }
+
+  static encryptedPropertyOption(
+    meta: EntityMetadata,
+    prop: EntityProperty,
+    option: string,
+    needsBlindIndex = false,
+  ): MetadataError {
+    const hint = needsBlindIndex
+      ? `without a blind index, use \`encrypted: { blindIndex: true }\``
+      : `on an encrypted property`;
+    return new MetadataError(
+      `${meta.className}.${prop.name} uses the '${option}' option, which is not supported ${hint}.`,
+    );
+  }
+
+  static duplicateBlindIndexProperty(meta: EntityMetadata, prop: EntityProperty, name: string): MetadataError {
+    return new MetadataError(
+      `${meta.className}.${prop.name} needs the '${name}' property for its blind index, but the entity already defines it.`,
+    );
+  }
 }
+
+/** Error thrown when a value of an encrypted property cannot be encrypted or decrypted. */
+export class EncryptionError<T extends AnyEntity = AnyEntity> extends ValidationError<T> {}
 
 /** Error thrown when an entity lookup fails to find the expected result. */
 export class NotFoundError<T extends AnyEntity = AnyEntity> extends ValidationError<T> {

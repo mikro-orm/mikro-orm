@@ -1010,6 +1010,8 @@ Maybe you want to check, or regenerate your yarn.lock or package-lock.json file?
       'database:import',
       'seeder:run',
       'seeder:create',
+      'encryption:generate-key',
+      'encryption:reencrypt',
       'schema:create',
       'schema:drop',
       'schema:update',

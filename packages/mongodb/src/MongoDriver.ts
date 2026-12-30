@@ -13,11 +13,13 @@ import {
   type EntityMetadata,
   type EntityName,
   type EntityProperty,
+  EncryptedType,
   type FilterQuery,
   type FindByCursorOptions,
   type FindOneOptions,
   type FindOptions,
   GroupOperator,
+  isRaw,
   type NativeInsertUpdateManyOptions,
   type NativeInsertUpdateOptions,
   PolymorphicRef,
@@ -78,7 +80,7 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
       options.exclude as any,
     );
     where = this.renameFields(entityName, where as T, true);
-    const orderBy = Utils.asArray(options.orderBy).map(orderBy => this.renameFields(entityName, orderBy as T, true));
+    const orderBy = this.renameOrderBy(entityName, options.orderBy);
     const res = this.getConnection('read').stream(entityName, where, {
       orderBy,
       limit: options.limit,
@@ -132,7 +134,7 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
       const meta = this.metadata.find<T>(entityName)!;
       const { orderBy: newOrderBy, where: newWhere } = this.processCursorOptions(meta, options, options.orderBy!);
       const newWhereConverted = this.renameFields(entityName, newWhere as T, true);
-      const orderBy = Utils.asArray(newOrderBy).map(order => this.renameFields(entityName, order as T, true));
+      const orderBy = this.renameOrderBy(entityName, newOrderBy);
       const res = await this.rethrow(
         this.getConnection('read').find(entityName, andWhere(where, newWhereConverted), {
           orderBy,
@@ -152,7 +154,7 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
       return res.map(r => this.mapResult<T>(r, this.metadata.find<T>(entityName))!);
     }
 
-    const orderBy = Utils.asArray(options.orderBy).map(orderBy => this.renameFields(entityName, orderBy as T, true));
+    const orderBy = this.renameOrderBy(entityName, options.orderBy);
     const partitionLimit = (options as Dictionary)._partitionLimit as PartitionLimit | undefined;
 
     if (partitionLimit) {
@@ -278,7 +280,7 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
       options.exclude as any[],
     );
     where = this.renameFields(entityName, where as T, true);
-    const orderBy = Utils.asArray(options.orderBy).map(orderBy => this.renameFields(entityName, orderBy as T, true));
+    const orderBy = this.renameOrderBy(entityName, options.orderBy);
     const res = await this.rethrow(
       this.getConnection('read').find(entityName, where, {
         orderBy,
@@ -349,11 +351,57 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
     );
   }
 
+  private renameOrderBy<T extends object>(entityName: EntityName<T>, orderBy: unknown): Dictionary[] {
+    return Utils.asArray(orderBy as Dictionary).map(order => {
+      // also validates the keys, e.g. an encrypted property cannot be used for ordering
+      QueryHelper.processWhere({
+        where: order as FilterQuery<T>,
+        entityName,
+        metadata: this.metadata,
+        platform: this.platform,
+        convertCustomTypes: false,
+        type: 'orderBy',
+      });
+
+      return this.renameFields(entityName, order as T, true);
+    });
+  }
+
+  /**
+   * Custom types are not applied to raw data in this driver, but an encrypted property must never be stored as is.
+   */
+  private encryptData<T extends object>(
+    entityName: EntityName<T>,
+    data: EntityDictionary<T>,
+    options: { convertCustomTypes?: boolean },
+    properties = this.metadata.find(entityName)?.properties as Dictionary<EntityProperty> | undefined,
+  ): EntityDictionary<T> {
+    if (options.convertCustomTypes === false || !properties) {
+      return data;
+    }
+
+    const copy: Dictionary = { ...data };
+    QueryHelper.inlineBlindIndexes(copy, properties);
+
+    for (const k of Object.keys(copy)) {
+      const prop = properties[k];
+
+      if (prop?.customType instanceof EncryptedType && !isRaw(copy[k])) {
+        copy[k] = prop.customType.convertToDatabaseValue(copy[k]);
+      } else if (prop?.kind === ReferenceKind.EMBEDDED && prop.embeddedProps && Utils.isPlainObject(copy[k])) {
+        copy[k] = this.encryptData(entityName, copy[k] as EntityDictionary<T>, options, prop.embeddedProps);
+      }
+    }
+
+    return copy as EntityDictionary<T>;
+  }
+
   async nativeInsert<T extends object>(
     entityName: EntityName<T>,
     data: EntityDictionary<T>,
     options: NativeInsertUpdateOptions<T> = {},
   ): Promise<QueryResult<T>> {
+    data = this.encryptData(entityName, data, options);
     this.handleVersionProperty(entityName, data);
     data = this.renameFields(entityName, data);
     return this.rethrow(
@@ -403,6 +451,7 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
     options: NativeInsertUpdateManyOptions<T> = {},
   ): Promise<QueryResult<T>> {
     data = data.map(item => {
+      item = this.encryptData(entityName, item, options);
       this.handleVersionProperty(entityName, item);
       return this.renameFields(entityName, item);
     });
@@ -436,7 +485,7 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
     }
 
     // work on a copy, `em.upsert()` builds the entity from the caller's data and must not see the `$inc`
-    data = { ...data };
+    data = { ...this.encryptData(entityName, data, options) };
     this.handleVersionProperty(entityName, data, true);
     data = this.renameFields(entityName, data);
     where = this.renameFields(entityName, where as T, true);
@@ -486,7 +535,7 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
       return row;
     });
     data = data.map((row, idx) => {
-      row = { ...row };
+      row = { ...this.encryptData(entityName, row, options) };
       // a row with an empty filter gets inserted, see `nativeUpdate`
       this.handleVersionProperty(entityName, row, !(options.upsert && Utils.isEmpty(where[idx])));
       return this.renameFields(entityName, row);

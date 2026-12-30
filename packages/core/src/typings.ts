@@ -22,7 +22,7 @@ import type { SerializeOptions } from './serialization/EntitySerializer.js';
 import type { MetadataStorage } from './metadata/MetadataStorage.js';
 import type { Routine } from './metadata/Routine.js';
 import type { EntitySchema } from './metadata/EntitySchema.js';
-import type { EntityPartitionBy, IndexColumnOptions, SequenceOptions } from './metadata/types.js';
+import type { EncryptedOptions, EntityPartitionBy, IndexColumnOptions, SequenceOptions } from './metadata/types.js';
 import type { Type, types } from './types/index.js';
 import type { Platform } from './platforms/Platform.js';
 import type { Configuration } from './utils/Configuration.js';
@@ -1584,6 +1584,9 @@ export interface EntityProperty<Owner = any, Target = any> {
   persist?: boolean;
   hydrate?: boolean;
   hidden?: boolean;
+  encrypted?: boolean | EncryptedOptions;
+  blindIndex?: EntityKey<Owner>; // name of the property holding the blind index of this encrypted property
+  blindIndexOf?: EntityKey<Owner>; // name of the encrypted property this property holds the blind index of
   enum?: boolean;
   items?: (number | string)[];
   nativeEnumName?: string; // for postgres, by default it uses text column with check constraint

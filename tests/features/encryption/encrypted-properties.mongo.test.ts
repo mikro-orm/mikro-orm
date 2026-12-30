@@ -1,0 +1,151 @@
+import { defineEntity, MikroORM, ObjectId, p } from '@mikro-orm/mongodb';
+import { mockLogger } from '../../helpers.js';
+
+const Profile = defineEntity({
+  name: 'EncProfile',
+  embeddable: true,
+  properties: {
+    phone: p.string().encrypted({ blindIndex: true }).nullable(),
+  },
+});
+
+const Member = defineEntity({
+  name: 'EncMember',
+  properties: {
+    _id: p.type(ObjectId).primary(),
+    name: p.string(),
+    email: p.string().encrypted({ blindIndex: true }).unique(),
+    salary: p.float().encrypted().nullable(),
+    hiredAt: p.datetime().encrypted().nullable(),
+    meta: p.json<{ tags: string[] }>().encrypted().nullable(),
+    profile: () => p.embedded(Profile).nullable(),
+  },
+});
+
+const key1 = Buffer.alloc(32, 1).toString('base64');
+const key2 = Buffer.alloc(32, 2).toString('base64');
+let orm: MikroORM;
+
+beforeAll(async () => {
+  orm = await MikroORM.init({
+    entities: [Member, Profile],
+    dbName: 'mikro_orm_encryption',
+    encryption: { keys: { 1: key1 } },
+  });
+  await orm.schema.refresh();
+});
+
+beforeEach(() => orm.schema.clear());
+
+afterAll(() => orm.close(true));
+
+async function seed() {
+  orm.em.create(Member, {
+    name: 'Jon',
+    email: 'jon@snow.com',
+    salary: 1234.5,
+    hiredAt: new Date('2020-01-02T03:04:05.678Z'),
+    meta: { tags: ['a', 'b'] },
+    profile: { phone: '+420123' },
+  });
+  orm.em.create(Member, { name: 'Arya', email: 'arya@stark.com' });
+  await orm.em.flush();
+  orm.em.clear();
+}
+
+test('crud and querying', async () => {
+  await seed();
+  const docs = await orm.em.getCollection(Member).find().sort({ name: -1 }).toArray();
+  expect(docs[0]).toMatchObject({
+    email: expect.stringMatching(/^enc:v1:1:/),
+    emailBlindIndex: expect.stringMatching(/^[0-9a-f]{64}$/),
+    salary: expect.stringMatching(/^enc:v1:1:/),
+    hiredAt: expect.stringMatching(/^enc:v1:1:/),
+    meta: expect.stringMatching(/^enc:v1:1:/),
+    profile_phone: expect.stringMatching(/^enc:v1:1:/),
+    profile_phoneBlindIndex: expect.stringMatching(/^[0-9a-f]{64}$/),
+  });
+
+  const mock = mockLogger(orm);
+  const jon = await orm.em.findOneOrFail(Member, { email: 'jon@snow.com' });
+  expect(mock.mock.calls[0][0]).not.toContain('snow.com');
+  expect(jon).toMatchObject({
+    name: 'Jon',
+    email: 'jon@snow.com',
+    salary: 1234.5,
+    hiredAt: new Date('2020-01-02T03:04:05.678Z'),
+    meta: { tags: ['a', 'b'] },
+    profile: { phone: '+420123' },
+  });
+  expect(Object.keys(jon.profile!)).toEqual(['phone']);
+  await expect(orm.em.count(Member, { email: { $in: ['jon@snow.com', 'arya@stark.com'] } })).resolves.toBe(2);
+  await expect(orm.em.count(Member, { email: { $ne: 'jon@snow.com' } })).resolves.toBe(1);
+  await expect(orm.em.count(Member, { profile: { phone: '+420123' } })).resolves.toBe(1);
+  await expect(orm.em.find(Member, { email: /snow/ })).rejects.toThrow(
+    'Encrypted property EncMember.email can be compared only with a value',
+  );
+  await expect(orm.em.find(Member, {}, { orderBy: { email: 'asc' } })).rejects.toThrow(
+    'Cannot order by encrypted property EncMember.email',
+  );
+
+  mock.mockReset();
+  await orm.em.flush();
+  expect(mock).not.toHaveBeenCalled();
+
+  jon.email = 'jon@stark.com';
+  jon.profile!.phone = '+420456';
+  await orm.em.flush();
+  expect(mock.mock.calls.map(call => call[0]).join('\n')).not.toMatch(/jon@stark|\+420456/);
+  orm.em.clear();
+
+  await expect(orm.em.findOne(Member, { email: 'jon@snow.com' })).resolves.toBeNull();
+  await expect(orm.em.findOneOrFail(Member, { profile: { phone: '+420456' } })).resolves.toMatchObject({
+    email: 'jon@stark.com',
+  });
+
+  orm.em.create(Member, { name: 'Jon 2', email: 'jon@stark.com' });
+  await expect(orm.em.flush()).rejects.toThrow(/duplicate key/);
+});
+
+test('raw writes and upsert', async () => {
+  await orm.em.insertMany(Member, [
+    { name: 'Jon', email: 'jon@snow.com' },
+    { name: 'Arya', email: 'arya@stark.com' },
+  ]);
+  await orm.em.nativeUpdate(Member, { email: 'arya@stark.com' }, { email: 'arya@faceless.com', salary: 5 });
+  await expect(orm.em.findOneOrFail(Member, { email: 'arya@faceless.com' })).resolves.toMatchObject({ salary: 5 });
+  orm.em.clear();
+
+  await orm.em.upsert(Member, { name: 'Jon Snow', email: 'jon@snow.com' });
+  await orm.em.upsertMany(Member, [
+    { name: 'Arya Stark', email: 'arya@faceless.com' },
+    { name: 'Sansa', email: 'sansa@stark.com' },
+  ]);
+  orm.em.clear();
+  const members = await orm.em.find(Member, {}, { orderBy: { name: 'asc' } });
+  expect(members.map(member => [member.name, member.email])).toEqual([
+    ['Arya Stark', 'arya@faceless.com'],
+    ['Jon Snow', 'jon@snow.com'],
+    ['Sansa', 'sansa@stark.com'],
+  ]);
+});
+
+test('key rotation', async () => {
+  await seed();
+  orm.config.set('encryption', { keys: { 1: key1, 2: key2 } });
+  orm.config.resetServiceCache();
+
+  try {
+    await expect(orm.em.findOneOrFail(Member, { email: 'jon@snow.com' })).resolves.toMatchObject({ name: 'Jon' });
+    orm.em.clear();
+    await expect(orm.encryption.reencrypt({ batchSize: 1 })).resolves.toEqual({ EncMember: 2 });
+    await expect(orm.encryption.reencrypt()).resolves.toEqual({ EncMember: 0 });
+    orm.config.set('encryption', { keys: { 2: key2 } });
+    orm.config.resetServiceCache();
+    const jon = await orm.em.findOneOrFail(Member, { profile: { phone: '+420123' } });
+    expect(jon).toMatchObject({ email: 'jon@snow.com', salary: 1234.5, profile: { phone: '+420123' } });
+  } finally {
+    orm.config.set('encryption', { keys: { 1: key1 } });
+    orm.config.resetServiceCache();
+  }
+});

@@ -29,6 +29,8 @@ import { EntityIdentifier } from '../entity/EntityIdentifier.js';
 import type { Configuration } from './Configuration.js';
 import { PolymorphicRef } from '../entity/PolymorphicRef.js';
 import { EntityHelper } from '../entity/EntityHelper.js';
+import { EncryptedType } from '../encryption/EncryptedType.js';
+import { BlindIndexType } from '../encryption/BlindIndexType.js';
 
 type Comparator<T> = (a: T, b: T, options?: { includeInverseSides?: boolean }) => EntityData<T>;
 type ResultMapper<T> = (result: EntityData<T>) => EntityData<T> | null;
@@ -331,11 +333,11 @@ export class EntityComparator {
         const root = getRootProperty(prop);
         return prop === root || root.kind !== ReferenceKind.EMBEDDED;
       })
-      .forEach(prop =>
-        lines.push(
-          this.getPropertySnapshot(meta, prop, context, this.wrap(prop.name), this.wrap(prop.name), [prop.name]),
-        ),
-      );
+      .forEach(prop => {
+        // a blind index has no value of its own, it is computed from the encrypted property
+        const source = prop.blindIndexOf ?? prop.name;
+        lines.push(this.getPropertySnapshot(meta, prop, context, this.wrap(prop.name), this.wrap(source), [source]));
+      });
 
     const code = `return function(entity) {\n  const ret = {};\n${lines.join('\n')}\n  return ret;\n}`;
     const fnKey = `snapshotGenerator-${meta.compiledName}`;
@@ -768,7 +770,11 @@ export class EntityComparator {
         .map(childProp => {
           const childDataKey =
             meta.embeddable || prop.object ? dataKey + this.wrap(childProp.embedded![1]) : this.wrap(childProp.name);
-          const childEntityKey = [...path, childProp.embedded![1]].map(k => this.wrap(k)).join('');
+          const childSource = childProp.blindIndexOf
+            ? meta.properties[childProp.blindIndexOf].embedded![1]
+            : childProp.embedded![1];
+          const childEntityKey = [...path, childSource].map(k => this.wrap(k)).join('');
+          const childOwner = this.usesOwner(childProp) ? `, entity${path.map(k => this.wrap(k)).join('')}` : '';
           const childCond = `typeof entity${childEntityKey} !== 'undefined'`;
 
           if (childProp.kind === ReferenceKind.EMBEDDED) {
@@ -806,7 +812,7 @@ export class EntityComparator {
             if (
               ['number', 'string', 'boolean', 'bigint'].includes(childProp.customType!.compareAsType().toLowerCase())
             ) {
-              return `${padding}  if (${childCond}) ret${childDataKey} = convertToDatabaseValue_${convertorKey}(entity${childEntityKey});`;
+              return `${padding}  if (${childCond}) ret${childDataKey} = convertToDatabaseValue_${convertorKey}(entity${childEntityKey}${childOwner});`;
             }
 
             return `${padding}  if (${childCond}) ret${childDataKey} = clone(convertToDatabaseValue_${convertorKey}(entity${childEntityKey}));`;
@@ -844,15 +850,30 @@ export class EntityComparator {
       });
   }
 
+  /** Encrypted values and their blind indexes are remembered for the object that holds them. */
+  private usesOwner(prop: EntityProperty<any>): boolean {
+    return prop.customType instanceof EncryptedType || prop.customType instanceof BlindIndexType;
+  }
+
   private registerCustomType<T>(prop: EntityProperty<T>, context: Map<string, any>) {
     const convertorKey = this.safeKey(prop.name);
-    context.set(`convertToDatabaseValue_${convertorKey}`, (val: any) => {
+    const type = prop.customType!;
+    context.set(`convertToDatabaseValue_${convertorKey}`, (val: any, owner?: unknown) => {
       /* v8 ignore next */
       if (Raw.isKnownFragment(val)) {
         return val;
       }
 
-      return prop.customType!.convertToDatabaseValue(val, this.#platform, { mode: 'serialization' });
+      // the owner lets an unchanged value keep its ciphertext, otherwise it would differ on every call
+      if (type instanceof EncryptedType) {
+        return type.encryptFor(owner, val);
+      }
+
+      if (type instanceof BlindIndexType) {
+        return type.source.blindIndexFor(owner, val);
+      }
+
+      return type.convertToDatabaseValue(val, this.#platform, { mode: 'serialization' });
     });
 
     return convertorKey;
@@ -980,7 +1001,17 @@ export class EntityComparator {
       const convertorKey = this.registerCustomType(prop, context);
 
       if (['number', 'string', 'boolean', 'bigint'].includes(prop.customType.compareAsType().toLowerCase())) {
-        return ret + `    ret${dataKey} = convertToDatabaseValue_${convertorKey}(entity${entityKey}${unwrap});\n  }\n`;
+        const owner = this.usesOwner(prop)
+          ? `, entity${path
+              .slice(0, -1)
+              .map(k => this.wrap(k))
+              .join('')}`
+          : '';
+
+        return (
+          ret +
+          `    ret${dataKey} = convertToDatabaseValue_${convertorKey}(entity${entityKey}${unwrap}${owner});\n  }\n`
+        );
       }
 
       return (

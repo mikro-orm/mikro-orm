@@ -366,6 +366,10 @@ Commands:
   mikro-orm database:import <file>  Imports the SQL file to the database
   mikro-orm seeder:run              Seed the database using the seeder class
   mikro-orm seeder:create <seeder>  Create a new seeder class
+  mikro-orm encryption:generate-key Generate a new key for the encrypted
+                                    properties
+  mikro-orm encryption:reencrypt    Encrypt the values of encrypted properties
+                                    that are not using the current key
   mikro-orm schema:create           Create database schema based on current
                                     metadata
   mikro-orm schema:drop             Drop database schema based on current
