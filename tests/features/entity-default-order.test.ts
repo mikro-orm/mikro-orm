@@ -1,4 +1,4 @@
-import { defineEntity, LoadStrategy, MikroORM, p, QueryOrder } from '@mikro-orm/sqlite';
+import { defineEntity, LoadStrategy, MikroORM, p, QueryOrder, type QueryOrderMap, raw } from '@mikro-orm/sqlite';
 import { mockLogger } from '../bootstrap.js';
 
 const Profile = defineEntity({
@@ -70,6 +70,16 @@ const Tag = defineEntity({
   },
 });
 
+const Rating = defineEntity({
+  name: 'Rating',
+  orderBy: { post: { title: QueryOrder.ASC, createdAt: QueryOrder.DESC }, id: QueryOrder.ASC } as QueryOrderMap<any>,
+  properties: {
+    id: p.integer().primary(),
+    score: p.integer(),
+    post: () => p.manyToOne(Post),
+  },
+});
+
 const Item = defineEntity({
   name: 'Item',
   orderBy: { priority: QueryOrder.DESC, name: QueryOrder.ASC },
@@ -105,7 +115,7 @@ let orm: MikroORM;
 
 beforeAll(async () => {
   orm = await MikroORM.init({
-    entities: [Author, Post, Comment, Reply, Tag, Item, Event, Profile],
+    entities: [Author, Post, Comment, Reply, Tag, Rating, Item, Event, Profile],
     dbName: ':memory:',
   });
 
@@ -195,6 +205,42 @@ describe('entity-level default orderBy', () => {
       // id should be appended as tiebreaker
       expect(orderByPart).toMatch(/created_at.*asc/);
       expect(orderByPart).toMatch(/id.*desc/);
+    });
+
+    test.each([
+      {
+        name: 'keeps all runtime keys of the same relation in their original position',
+        orderBy: [
+          { post: { id: QueryOrder.DESC } },
+          { score: QueryOrder.ASC },
+          { post: { createdAt: QueryOrder.ASC } },
+        ],
+        expected: '`r0`.`post_id` desc, `r0`.`score` asc, `p1`.`created_at` asc, `p1`.`title` asc, `r0`.`id` asc',
+      },
+      {
+        name: 'combines runtime and entity-level keys of the same relation',
+        orderBy: { post: { title: QueryOrder.DESC } },
+        expected: '`p1`.`title` desc, `p1`.`created_at` desc, `r0`.`id` asc',
+      },
+      {
+        name: 'omits the relation when all its entity-level keys are overridden',
+        orderBy: { post: { createdAt: QueryOrder.ASC, title: QueryOrder.DESC } },
+        expected: '`p1`.`created_at` asc, `p1`.`title` desc, `r0`.`id` asc',
+      },
+      {
+        name: 'ordering by the relation itself overrides its entity-level keys',
+        orderBy: { post: QueryOrder.DESC },
+        expected: '`r0`.`post_id` desc, `r0`.`id` asc',
+      },
+      {
+        name: 'keeps nested raw fragments',
+        orderBy: [{ post: { [raw(a => `lower(${a}.title)`)]: QueryOrder.ASC } }, { post: { title: QueryOrder.DESC } }],
+        expected: 'lower(p1.title) asc, `p1`.`title` desc, `p1`.`created_at` desc, `r0`.`id` asc',
+      },
+    ])('nested orderBy: $name', async ({ orderBy, expected }) => {
+      const mock = mockLogger(orm);
+      await orm.em.find(Rating, {}, { orderBy });
+      expect(mock.mock.calls[0][0]).toMatch(`order by ${expected}`);
     });
 
     test('runtime orderBy on different key appends entity-level as tiebreaker', async () => {
