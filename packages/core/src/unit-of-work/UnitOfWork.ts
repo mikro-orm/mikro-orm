@@ -465,6 +465,15 @@ export class UnitOfWork {
     return false;
   }
 
+  /** @internal Schedules the pending entities of the given unit of work in this one. */
+  copyPendingChanges(from: UnitOfWork): void {
+    // read the field directly, the getter would create the state in the source just to find it empty
+    const pending = from.#pendingChanges;
+
+    pending?.persistStack.forEach(entity => this.persist(entity));
+    pending?.orphanRemoveStack.forEach(entity => this.#pending.orphanRemoveStack.add(entity));
+  }
+
   /** Clears the queue of entity types that triggered auto-flush detection. */
   clearActionsQueue(): void {
     this.#pendingChanges?.queuedActions.clear();
@@ -843,12 +852,13 @@ export class UnitOfWork {
   }
 
   computeChangeSets(): void {
-    this.#pending.changeSets.clear();
+    const pending = this.#pending;
+    pending.changeSets.clear();
     const visited = new Set<AnyEntity>();
 
-    if (this.#pending.removeStack.size > 0) {
+    if (pending.removeStack.size > 0) {
       this.batchRemovals(() => {
-        for (const entity of this.#pending.removeStack) {
+        for (const entity of pending.removeStack) {
           this.cascade(entity, Cascade.REMOVE, visited);
         }
       });
@@ -859,15 +869,15 @@ export class UnitOfWork {
 
     for (const entity of this.#identityMap) {
       if (
-        !this.#pending.removeStack.has(entity) &&
-        !this.#pending.persistStack.has(entity) &&
-        !this.#pending.orphanRemoveStack.has(entity)
+        !pending.removeStack.has(entity) &&
+        !pending.persistStack.has(entity) &&
+        !pending.orphanRemoveStack.has(entity)
       ) {
         this.cascade(entity, Cascade.PERSIST, visited, persistOptions);
       }
     }
 
-    for (const entity of this.#pending.persistStack) {
+    for (const entity of pending.persistStack) {
       this.cascade(entity, Cascade.PERSIST, visited, persistOptions);
     }
 
@@ -875,28 +885,28 @@ export class UnitOfWork {
     // perf: every traversal starts with an empty `processed` set, reuse one instead of allocating it per entity
     const processed = new Set<AnyEntity>();
 
-    for (const entity of this.#pending.persistStack) {
+    for (const entity of pending.persistStack) {
       processed.clear();
       this.findNewEntities(entity, visited, 0, processed);
     }
 
-    for (const entity of this.#pending.orphanRemoveStack) {
+    for (const entity of pending.orphanRemoveStack) {
       if (!helper(entity).__processing) {
-        this.#pending.removeStack.add(entity);
+        pending.removeStack.add(entity);
       }
     }
 
     // Check insert stack if there are any entities matching something from delete stack. This can happen when recreating entities.
     const inserts: Dictionary<ChangeSet<any>[]> = {};
 
-    for (const cs of this.#pending.changeSets.values()) {
+    for (const cs of pending.changeSets.values()) {
       if (cs.type === ChangeSetType.CREATE) {
         inserts[cs.meta.uniqueName] ??= [];
         inserts[cs.meta.uniqueName].push(cs);
       }
     }
 
-    for (const cs of this.#pending.changeSets.values()) {
+    for (const cs of pending.changeSets.values()) {
       if (cs.type === ChangeSetType.UPDATE) {
         this.findEarlyUpdates(cs, inserts[cs.meta.uniqueName]);
       }
@@ -906,7 +916,7 @@ export class UnitOfWork {
     const insertHashes: Dictionary<Set<string | null>> = {};
     let hasEarlyDeletes = false;
 
-    for (const entity of this.#pending.removeStack) {
+    for (const entity of pending.removeStack) {
       const wrapped = helper(entity);
 
       /* v8 ignore next */
@@ -943,14 +953,13 @@ export class UnitOfWork {
     while (hasEarlyDeletes) {
       hasEarlyDeletes = false;
 
-      for (const cs of this.#pending.changeSets.values()) {
+      for (const cs of pending.changeSets.values()) {
         const isBlocking = (prop: EntityProperty) =>
           (prop.kind === ReferenceKind.MANY_TO_ONE || prop.owner) &&
           prop.createForeignKeyConstraint &&
           prop.deleteRule !== 'set null' &&
           prop.deferMode !== DeferMode.INITIALLY_DEFERRED &&
-          this.#pending.changeSets.get(Reference.unwrapReference(cs.entity[prop.name]))?.type ===
-            ChangeSetType.DELETE_EARLY;
+          pending.changeSets.get(Reference.unwrapReference(cs.entity[prop.name]))?.type === ChangeSetType.DELETE_EARLY;
 
         if (cs.type === ChangeSetType.DELETE && cs.meta.relations.some(isBlocking)) {
           cs.type = ChangeSetType.DELETE_EARLY;
