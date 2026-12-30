@@ -72,6 +72,7 @@ type InternalKeys =
   | 'EagerProps'
   | 'HiddenProps'
   | 'IndexHints'
+  | 'ExpressionParams'
   | '__selectedType'
   | '__loadedType';
 /** Filters out function, symbol, and internal keys from an entity type. When `B = true`, also excludes scalar keys. */
@@ -219,6 +220,28 @@ export type InferEntityName<T> = T extends { [EntityName]?: infer Name } ? (Name
  * named indexes (property-level `.index('name')` and entity-level `indexes`/`uniques`).
  */
 export const IndexHints = Symbol('IndexHints');
+
+/**
+ * Symbol used to declare the input parameters of a virtual entity `expression` callback. Those are passed via
+ * the `params` option (e.g. `em.find(Publisher, {}, { params: { genre: 'fiction' } })`).
+ * For decorator entities, declare as a phantom property:
+ * ```typescript
+ * [ExpressionParams]?: { genre: string };
+ * ```
+ * For `defineEntity` entities, the parameters are inferred from the callback, see {@link ExpressionOptions}.
+ */
+export const ExpressionParams = Symbol('ExpressionParams');
+
+/** Extracts the virtual entity parameters declared via `[ExpressionParams]`, or `never` when there are none. */
+export type InferExpressionParams<T> = typeof ExpressionParams extends keyof T
+  ? NonNullable<T[typeof ExpressionParams]>
+  : never;
+
+/**
+ * Type of the `options` argument of a virtual entity `expression` callback, `Params` being its input parameters.
+ * They are `undefined` when the caller does not provide the `params` option.
+ */
+export type ExpressionOptions<Params> = Omit<FindOptions<any, any, any, any>, 'params'> & { params?: Params };
 
 /**
  * Extracts the index hints map from an entity type. Returns `never` when no hints are declared.

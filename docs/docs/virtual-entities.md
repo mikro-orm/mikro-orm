@@ -313,3 +313,113 @@ export class BookWithAuthor {
 
 }
 ```
+
+## Input parameters
+
+Sometimes the `expression` callback needs an input that is not part of the result, for example a value matched before grouping. Such input does not belong to the `where` query, which describes the resulting entity and in SQL is also applied to the outer query. Pass it via the `params` option instead, the callback receives it as `options.params`.
+
+Annotate the `options` argument of the callback with the `ExpressionOptions` type to declare the parameters. With `defineEntity`, they are inferred from there. With decorators or `EntitySchema`, you also need to declare them on the entity type via the `ExpressionParams` symbol, as the callback cannot change the type of the class.
+
+<Tabs
+  groupId="entity-def"
+  defaultValue="define-entity"
+  values={[
+    {label: 'defineEntity', value: 'define-entity'},
+    {label: 'reflect-metadata', value: 'reflect-metadata'},
+    {label: 'ts-morph', value: 'ts-morph'},
+]
+  }
+>
+  <TabItem value="define-entity">
+
+```ts title="./entities/Publisher.ts"
+import { defineEntity, p, type EntityManager, type ExpressionOptions } from '@mikro-orm/mongodb';
+
+export const Publisher = defineEntity({
+  name: 'Publisher',
+  expression: (em: EntityManager, where, { params }: ExpressionOptions<{ genre: string }>) => {
+    return em.aggregate(Book, [
+      { $match: params ? { genre: params.genre } : {} },
+      { $group: { _id: '$user' } },
+      { $lookup: { from: 'user', localField: '_id', foreignField: '_id', as: 'publisher' } },
+      { $unwind: '$publisher' },
+      { $replaceRoot: { newRoot: '$publisher' } },
+      { $match: where },
+    ]);
+  },
+  properties: {
+    name: p.string(),
+  },
+});
+```
+
+  </TabItem>
+  <TabItem value="reflect-metadata">
+
+```ts title="./entities/Publisher.ts"
+import { ExpressionParams, type EntityManager, type ExpressionOptions } from '@mikro-orm/mongodb';
+
+@Entity({
+  expression: (em: EntityManager, where, { params }: ExpressionOptions<{ genre: string }>) => {
+    return em.aggregate(Book, [
+      { $match: params ? { genre: params.genre } : {} },
+      { $group: { _id: '$user' } },
+      { $lookup: { from: 'user', localField: '_id', foreignField: '_id', as: 'publisher' } },
+      { $unwind: '$publisher' },
+      { $replaceRoot: { newRoot: '$publisher' } },
+      { $match: where },
+    ]);
+  },
+})
+export class Publisher {
+
+  [ExpressionParams]?: { genre: string };
+
+  @Property()
+  name!: string;
+
+}
+```
+
+  </TabItem>
+  <TabItem value="ts-morph">
+
+```ts title="./entities/Publisher.ts"
+import { ExpressionParams, type EntityManager, type ExpressionOptions } from '@mikro-orm/mongodb';
+
+@Entity({
+  expression: (em: EntityManager, where, { params }: ExpressionOptions<{ genre: string }>) => {
+    return em.aggregate(Book, [
+      { $match: params ? { genre: params.genre } : {} },
+      { $group: { _id: '$user' } },
+      { $lookup: { from: 'user', localField: '_id', foreignField: '_id', as: 'publisher' } },
+      { $unwind: '$publisher' },
+      { $replaceRoot: { newRoot: '$publisher' } },
+      { $match: where },
+    ]);
+  },
+})
+export class Publisher {
+
+  [ExpressionParams]?: { genre: string };
+
+  @Property()
+  name!: string;
+
+}
+```
+
+  </TabItem>
+</Tabs>
+
+```ts
+const publishers = await em.find(Publisher, {}, { params: { genre: 'non-fiction' } });
+```
+
+The `params` option works the same in SQL drivers, and in all the methods that support virtual entities, e.g. `em.findOne()`, `em.count()` or `em.stream()`. Note that `em.count()` and `em.findAndCount()` are not supported for virtual entities in MongoDB, with or without parameters. The values are part of the [result cache](./caching.md) key. Passing `params` to an entity that does not declare any is a type error.
+
+The caller can always omit the `params` option as a whole, even if it has required keys, so `options.params` can be `undefined` in the callback. Provide a fallback as above, or throw an error if there is no reasonable one. The values are passed as they are, without any validation or conversion. If you build a raw SQL string in the callback, never interpolate them, use the `QueryBuilder` or the [`raw()` helper](./raw-queries.md) with parameters.
+
+> If the column is returned from the expression, you don't need parameters. Define it as a [hidden property](./serializing.md) (e.g. `p.integer().hidden()`), then you can filter and order by it.
+
+> Parameters are not passed down when populating relations, and they are not available in [view entities](./view-entities.md), as their expression is evaluated when the schema is created. Use a virtual entity if you need runtime input.
