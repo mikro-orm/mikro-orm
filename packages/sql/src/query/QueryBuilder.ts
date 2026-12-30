@@ -2712,10 +2712,6 @@ export class QueryBuilder<
     return mapped as U;
   }
 
-  /**
-   * SQL that user code (formulas and custom types) produces for the entities of this query. It becomes part of the
-   * compiled query, so it is produced again before every use to see that it did not change.
-   */
   /** The compiled query cache keeps this instance with its sub-queries, so they must not hold on to the context of the call. */
   private releaseContext(): void {
     this.em = undefined;
@@ -2737,6 +2733,10 @@ export class QueryBuilder<
     this.#state.filteredSubQueries.forEach(sub => visit(sub.qb));
   }
 
+  /**
+   * SQL that user code (formulas and custom types) produces for the entities of this query. It becomes part of the
+   * compiled query, so it is produced again before every use to see that it did not change.
+   */
   private createCompilationGuards(): QueryCompilation['guards'] {
     const guards: NonNullable<QueryCompilation['guards']> = [];
     const metas = new Set(this.#compiledMetas);
