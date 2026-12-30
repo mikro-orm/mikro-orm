@@ -76,7 +76,7 @@ export default defineConfig({
       { find: '@mikro-orm/core/schema', replacement: `${root}/core/src/utils/AbstractSchemaGenerator.ts` },
       { find: '@mikro-orm/core/dataloader', replacement: `${root}/core/src/utils/DataloaderUtils.ts` },
       {
-        find: '@mikro-orm/core/typescript-metadata',
+        find: '@mikro-orm/core/ts-reflection',
         replacement: `${root}/core/src/metadata/TypeScriptMetadataProvider.ts`,
       },
       { find: '@mikro-orm/decorators/es', replacement: `${root}/decorators/src/es/index.ts` },

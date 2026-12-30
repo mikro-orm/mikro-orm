@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Collection, type Opt, type Ref, type RequiredNullable } from '@mikro-orm/core';
-import { TypeScriptMetadataProvider } from '@mikro-orm/core/typescript-metadata';
+import { TypeScriptMetadataProvider } from '@mikro-orm/core/ts-reflection';
 import { Entity, Enum, ManyToOne, OneToMany, PrimaryKey, Property } from '@mikro-orm/decorators/legacy';
 import { MikroORM as MySqlORM } from '@mikro-orm/mysql';
 import { MikroORM, type Options } from '@mikro-orm/sqlite';
