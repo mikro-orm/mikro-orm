@@ -37,7 +37,6 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
   /** Package the TypeScript 7 API is loaded from. */
   protected static apiPackage = 'typescript';
 
-  #session?: Session;
   // `undefined` when the class does not declare the property
   readonly #types = new Map<string, Map<string, ReflectedPropertyType | undefined>>();
 
@@ -47,10 +46,17 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
 
     if (!this.#types.get(key)?.has(prop.name)) {
       // the first lookup reflects every registered entity in the same requests
-      const prefetch = this.#session
+      const prefetch = this.#types.size
         ? []
         : Utils.values(MetadataStorage.getMetadata()).filter(m => this.getKey(m) !== key);
-      this.reflect(meta, prefetch);
+      const session = this.open();
+
+      try {
+        this.reflect(session, meta, prefetch);
+      } finally {
+        // discovery can still fail later, so the API process is not kept around
+        session.api.close();
+      }
     }
 
     return this.#types.get(key)!.get(prop.name);
@@ -96,13 +102,7 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
       return;
     }
 
-    try {
-      this.initProperties(meta);
-    } catch (e) {
-      // discovery fails, so `combineCache` would never close the API process
-      this.closeSession();
-      throw e;
-    }
+    this.initProperties(meta);
   }
 
   protected initProperties(meta: EntityMetadata): void {
@@ -297,14 +297,8 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
 
   // discovery calls this once it is done
   override combineCache(): void {
-    this.closeSession();
-    super.combineCache();
-  }
-
-  private closeSession(): void {
-    this.#session?.api.close();
-    this.#session = undefined;
     this.#types.clear();
+    super.combineCache();
   }
 
   private getKey(meta: EntityMetadata): string {
@@ -347,8 +341,8 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
     return { api, program, checker: program.getProject().checker, sync, ast };
   }
 
-  private findClass(meta: EntityMetadata, required: boolean): ClassDeclaration | undefined {
-    const { program, ast } = this.#session!;
+  private findClass(session: Session, meta: EntityMetadata, required: boolean): ClassDeclaration | undefined {
+    const { program, ast } = session;
     const path = fs.absolutePath(meta.path);
     const source =
       program.getSourceFile(path.replace(/\.js$/, '.d.ts')) ?? program.getSourceFile(path.replace(/\.js$/, '.ts'));
@@ -367,14 +361,13 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
     throw this.sourceClassNotFound(meta);
   }
 
-  private reflect(meta: EntityMetadata, prefetch: EntityMetadata[]): void {
-    this.#session ??= this.open();
-    const { api, checker, sync, ast } = this.#session;
+  private reflect(session: Session, meta: EntityMetadata, prefetch: EntityMetadata[]): void {
+    const { api, checker, sync, ast } = session;
     const { ModifierFlags, SymbolFlags, TypeFlags, TypeFormatFlags } = sync;
     const entities: { key: string; cls: ClassDeclaration; props: string[] }[] = [];
 
     for (const m of [meta, ...prefetch]) {
-      const cls = this.findClass(m, m === meta);
+      const cls = this.findClass(session, m, m === meta);
 
       if (cls) {
         entities.push({ key: this.getKey(m), cls, props: Object.keys(m.properties) });

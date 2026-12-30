@@ -2,7 +2,7 @@ import { execSync } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Collection, type Opt, type Ref, type RequiredNullable } from '@mikro-orm/core';
+import { Collection, type LazyRef, type Opt, type Ref, type RequiredNullable } from '@mikro-orm/core';
 import { TypeScriptMetadataProvider } from '@mikro-orm/core/ts-reflection';
 import { Entity, Enum, ManyToOne, OneToMany, PrimaryKey, Property } from '@mikro-orm/decorators/legacy';
 import { MikroORM as MySqlORM } from '@mikro-orm/mysql';
@@ -69,6 +69,22 @@ class ApiParent extends ApiBase {
 class ApiChild extends ApiBase {
   @ManyToOne(() => ApiParent, { ref: true })
   parent!: Ref<ApiParent>;
+}
+
+class NotAnEntity {
+  id!: number;
+}
+
+@Entity()
+class ApiBrokenRelation extends ApiBase {
+  @ManyToOne(() => NotAnEntity)
+  target!: NotAnEntity;
+}
+
+@Entity()
+class ApiLazyRefConflict extends ApiBase {
+  @ManyToOne(() => ApiParent, { ref: true })
+  parent!: LazyRef<ApiParent>;
 }
 
 // declared inside a function, so the class is not a statement of its source file
@@ -165,6 +181,17 @@ describe('TypeScriptMetadataProvider', () => {
     ).rejects.toThrow('Source class for entity ApiNested not found.');
   });
 
+  test('throws when a `LazyRef` property also sets `ref: true`', async () => {
+    await expect(
+      MikroORM.init({
+        entities: [ApiParent, ApiChild, ApiLazyRefConflict],
+        dbName: ':memory:',
+        metadataCache: { enabled: false },
+        metadataProvider,
+      }),
+    ).rejects.toThrow(`Property 'ApiLazyRefConflict.parent' is typed as 'LazyRef<T>' but also has 'ref: true' set`);
+  });
+
   test.skipIf(process.platform === 'win32')('stops the TypeScript API process when discovery fails', async () => {
     const childProcesses = () => {
       try {
@@ -183,6 +210,28 @@ describe('TypeScriptMetadataProvider', () => {
         metadataProvider,
       }),
     ).rejects.toThrow('Source class for entity ApiNested not found.');
+    expect(childProcesses()).toBe(before);
+  });
+
+  test.skipIf(process.platform === 'win32')('stops the TypeScript API process once the types are read', async () => {
+    const childProcesses = () => {
+      try {
+        return execSync(`pgrep -P ${process.pid}`).toString().trim().split('\n').length;
+      } catch {
+        return 0; // pgrep exits with 1 when nothing matches
+      }
+    };
+    const before = childProcesses();
+
+    // the relation target is validated only after all the types were read
+    await expect(
+      MikroORM.init({
+        entities: [ApiParent, ApiChild, ApiBrokenRelation],
+        dbName: ':memory:',
+        metadataCache: { enabled: false },
+        metadataProvider,
+      }),
+    ).rejects.toThrow('NotAnEntity');
     expect(childProcesses()).toBe(before);
   });
 });
