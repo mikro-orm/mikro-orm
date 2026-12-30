@@ -651,16 +651,12 @@ export class Collection<T extends object, O extends object = object> {
 
   /** Replaces all items in the collection with the given items. */
   set(items: Iterable<T | Reference<T>>): void {
-    if (!this.#initialized) {
-      this.#initialized = true;
-      this.#snapshot = undefined;
-    }
-
-    if (this.compare(Utils.asArray(items).map(item => Reference.unwrapReference(item)))) {
+    // without loading the items first, there is nothing to compare with
+    if (this.#initialized && this.compare(Utils.asArray(items).map(item => Reference.unwrapReference(item)))) {
       return;
     }
 
-    this.remove(this.#items);
+    this.removeAll();
     this.add(items);
   }
 
