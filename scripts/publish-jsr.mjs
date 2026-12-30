@@ -50,6 +50,12 @@ for (const name of readdirSync(packagesDir)) {
         const prefix = dep.startsWith('@mikro-orm/') ? 'jsr' : 'npm';
         // JSR doesn't support OR version ranges — pick the last alternative
         const version = ver.includes('||') ? ver.split('||').pop().trim() : ver;
+
+        // JSR has no optional peers, a `*` peer is only needed by code that is not published there
+        if (version === '*') {
+          continue;
+        }
+
         imports[dep] ??= `${prefix}:${dep}@${version}`;
       }
     }

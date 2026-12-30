@@ -1703,7 +1703,7 @@ Error: Please provide either 'type' or 'entity' attribute in User.id. Make sure 
 
 But we did add `emitDecoratorMetadata` in our `tsconfig.json`, right? Yes, but vitest uses ESBuild to transpile the sources, and ESBuild doesn’t support this out of the box. There are several solutions to this problem. We may either
 
-1. Use `@mikro-orm/reflection` to analyze the sources in a different fashion that doesn't rely on `emitDecoratorMetadata`.
+1. Use `@mikro-orm/reflection` (or `TypeScriptMetadataProvider` with TypeScript 7.1+) to analyze the sources in a different fashion that doesn't rely on `emitDecoratorMetadata`.
 2. Swap out ESBuild for SWC, and [configure SWC to support decorators](./usage-with-transpilers.md#swc).
 3. Install `@anatine/esbuild-decorators` and add it to the vitest config.
 4. Adjust the entity generator to always output the "type" property, thus bypassing the need to infer the type in the first place.

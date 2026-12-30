@@ -10,7 +10,7 @@
     "./dataloader": "./src/utils/DataloaderUtils.ts"
   },
   "publish": {
-    "exclude": ["dist/", "node_modules/", "tests/"]
+    "exclude": ["dist/", "node_modules/", "tests/", "src/metadata/TypeScriptMetadataProvider.ts"]
   },
   "imports": {
     "dataloader": "npm:dataloader@2.2.3"
