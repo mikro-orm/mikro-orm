@@ -8,6 +8,7 @@ import {
   type EntityProperty,
   EntityName,
   EntityRepositoryType,
+  ExpressionParams,
   type EntityValue,
   HiddenProps,
   OptionalProps,
@@ -199,9 +200,15 @@ export class EntityHelper {
       }
 
       // ensure we dont have internal symbols in the POJO
-      [OptionalProps, EntityRepositoryType, PrimaryKeyProp, EagerProps, HiddenProps, EntityName].forEach(
-        sym => delete object[sym],
-      );
+      [
+        OptionalProps,
+        EntityRepositoryType,
+        PrimaryKeyProp,
+        EagerProps,
+        HiddenProps,
+        EntityName,
+        ExpressionParams,
+      ].forEach(sym => delete object[sym]);
       meta.props.filter(prop => object[prop.name] === undefined).forEach(prop => delete object[prop.name]);
       const ret = inspect(object, { depth });
       let name = this.constructor.name;

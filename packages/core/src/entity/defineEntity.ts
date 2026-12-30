@@ -18,11 +18,13 @@ import type {
   Constructor,
   CheckCallback,
   FilterQuery,
+  ObjectQuery,
   EntityName,
   Dictionary,
   EntityMetadata,
   PrimaryKeyProp,
   EntityRepositoryType,
+  ExpressionParams,
   Hidden,
   Opt,
   Primary,
@@ -1419,6 +1421,7 @@ export interface EntityMetadataWithProperties<
   TBaseDiscriminatorColumn extends string | undefined = undefined,
   TEmbeddable extends boolean = false,
   TForceUndefined extends boolean = false,
+  TParams = never,
 > extends Omit<
   Partial<EntityMetadata<InferEntityFromProperties<TProperties, TPK, TBase, TRepository>>>,
   | 'properties'
@@ -1437,6 +1440,7 @@ export interface EntityMetadataWithProperties<
   | 'repository'
   | 'filters'
   | 'orderBy'
+  | 'expression'
 > {
   name: TName;
   tableName?: TTableName;
@@ -1453,6 +1457,21 @@ export interface EntityMetadataWithProperties<
   repository?: () => TRepository;
   // loose arm only when a repository is inferred, so non-fresh filters stay fully checked without one
   filters?: DefineEntityFilterMap | IsNever<TRepository, never, DefineEntityFilterMapLoose>;
+  /**
+   * SQL query (or an aggregation in MongoDB) that maps to a {@doclink virtual-entities | virtual entity}, or for view
+   * entities, the view definition. Annotate the callback options with `ExpressionOptions` to declare input parameters.
+   */
+  expression?:
+    | string
+    | ((
+        em: any,
+        where: ObjectQuery<InferEntityFromProperties<TProperties, TPK, TBase, TRepository>>,
+        options: Omit<
+          FindOptions<InferEntityFromProperties<TProperties, TPK, TBase, TRepository>, any, any, any>,
+          'params'
+        > & { params?: TParams },
+        stream?: boolean,
+      ) => MaybePromise<Raw | object | string>);
   forceObject?: TForceObject;
   /** Hydrate `null` as `undefined` for this entity and infer nullable properties as `T | undefined`. */
   forceUndefined?: TForceUndefined;
@@ -1527,6 +1546,7 @@ export function defineEntity<
   const TBaseDiscriminatorColumn extends string | undefined = undefined,
   const TEmbeddable extends boolean = false,
   const TForceUndefined extends boolean = false,
+  TParams = never,
 >(
   meta: EntityMetadataWithProperties<
     TName,
@@ -1540,7 +1560,8 @@ export function defineEntity<
     TDiscriminatorValue,
     TBaseDiscriminatorColumn,
     TEmbeddable,
-    TForceUndefined
+    TForceUndefined,
+    TParams
   >,
 ): EntitySchemaWithMeta<
   TName,
@@ -1555,7 +1576,8 @@ export function defineEntity<
       TBaseDiscriminatorColumn,
       TDiscriminatorValue,
       TEmbeddable,
-      TForceUndefined
+      TForceUndefined,
+      TParams
     >,
     EffectiveForceUndefined<TForceUndefined, TBase>
   >,
@@ -1572,7 +1594,8 @@ export function defineEntity<
         TBaseDiscriminatorColumn,
         TDiscriminatorValue,
         TEmbeddable,
-        TForceUndefined
+        TForceUndefined,
+        TParams
       >,
       EffectiveForceUndefined<TForceUndefined, TBase>
     >
@@ -1784,6 +1807,7 @@ export type InferEntityFromProperties<
   DiscriminatorValue extends string | number | undefined = undefined,
   Embeddable extends boolean = false,
   ForceUndefined extends boolean = false,
+  Params = never,
 > = (IsNever<Base> extends true
   ? {}
   : Base extends { toObject(...args: any[]): any }
@@ -1813,7 +1837,8 @@ export type InferEntityFromProperties<
     ? {}
     : NarrowDiscriminator<Omit<Base, typeof PrimaryKeyProp>, BaseDiscriminatorColumn, DiscriminatorValue, Embeddable>) &
   (ForceObject extends true ? { [Config]?: DefineConfig<{ forceObject: true }> } : {}) &
-  (ForceUndefined extends true ? { [Config]?: DefineConfig<{ forceUndefined: true }> } : {}) & {
+  (ForceUndefined extends true ? { [Config]?: DefineConfig<{ forceUndefined: true }> } : {}) &
+  (IsNever<Params> extends true ? {} : { [ExpressionParams]?: Params }) & {
     [IndexHints]?: [Omit<ExtractBaseProperties<Base>, keyof Properties> & Properties];
   };
 

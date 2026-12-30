@@ -12,6 +12,7 @@ export {
   Config,
   EntityName,
   IndexHints,
+  ExpressionParams,
 } from './typings.js';
 export type {
   CompiledFunctions,
@@ -55,6 +56,8 @@ export type {
   FilterObject,
   IndexFilterQuery,
   ExtractIndexHints,
+  InferExpressionParams,
+  ExpressionOptions,
   ExtractDefineEntityProperties,
   IndexName,
   IndexColumns,

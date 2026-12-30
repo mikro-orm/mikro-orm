@@ -18,6 +18,7 @@ import type {
   PopulateHintOptions,
   Prefixes,
   IndexName,
+  InferExpressionParams,
 } from '../typings.js';
 import type { AbortQueryOptions, Connection, QueryResult, Transaction } from '../connections/Connection.js';
 import type {
@@ -333,6 +334,9 @@ export interface FindOptions<
   /** Ordering of the results.Can be an object or array of objects, keys are property names, values are ordering (asc/desc) */
   orderBy?: OrderDefinition<Entity>;
 
+  /** Input parameters for the `expression` callback of a {@doclink virtual-entities | virtual entity}, declared via `[ExpressionParams]`. */
+  params?: InferExpressionParams<Entity>;
+
   /** Control result caching for this query. Result cache is by default disabled, not to be confused with the identity map. */
   cache?: boolean | number | [string, number];
 
@@ -504,6 +508,8 @@ export interface CountOptions<T extends object, P extends string = never> extend
   populate?: Populate<T, P>;
   populateWhere?: ObjectQuery<T> | PopulateHint | `${PopulateHint}`;
   populateFilter?: ObjectQuery<T>;
+  /** @see FindOptions.params */
+  params?: InferExpressionParams<T>;
   /** @see FindOptions.unionWhere */
   unionWhere?: ObjectQuery<T>[];
   /** @see FindOptions.unionWhereStrategy */
