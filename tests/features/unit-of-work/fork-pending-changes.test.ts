@@ -46,7 +46,10 @@ test('fork without clearing flushes the entities persisted in the parent', async
 test('fork without clearing flushes the orphans removed in the parent', async () => {
   const em = orm.em.fork();
   const author = await em.findOneOrFail(Author, 1, { populate: ['books'] });
-  author.books.remove(author.books[0]);
-  await em.fork({ clear: false }).flush();
+  const [orphan] = author.books;
+  author.books.remove(orphan);
+  const fork = em.fork({ clear: false });
+  expect([...fork.getUnitOfWork().getOrphanRemoveStack()]).toEqual([orphan]);
+  await fork.flush();
   await expect(orm.em.fork().find(Book, {})).resolves.toMatchObject([{ id: 2 }]);
 });
