@@ -184,3 +184,98 @@ test('the schema is not part of the binding', async () => {
   expect(main.decrypt(plain.res[0])).toBe('x');
   expect(wildcard.decrypt(plain.res[0])).toBe('x');
 });
+
+test('nested embeddables and raw writes use the column of the owner', async () => {
+  const Street = defineEntity({
+    name: 'Street',
+    embeddable: true,
+    properties: { name: p.string().encrypted({ blindIndex: true }), city: p.string() },
+  });
+  const Contact = defineEntity({
+    name: 'Contact',
+    embeddable: true,
+    properties: { label: p.string(), street: () => p.embedded(Street) },
+  });
+  const Person = defineEntity({
+    name: 'Person',
+    properties: {
+      id: p.integer().primary(),
+      name: p.string(),
+      street: () => p.embedded(Street),
+      contact: () => p.embedded(Contact),
+    },
+  });
+  const orm = await MikroORM.init({ entities: [Person, Contact, Street], dbName: ':memory:', encryption });
+  await orm.schema.create();
+  orm.em.create(Person, {
+    name: 'Jon',
+    street: { name: 'Main 1', city: 'Winterfell' },
+    contact: { label: 'work', street: { name: 'Main 1', city: 'Castle Black' } },
+  });
+  await orm.em.flush();
+  orm.em.clear();
+
+  const [row] = await orm.em.execute('select * from person');
+  expect(row.street_name_blind_index).not.toBe(row.contact_street_name_blind_index);
+  const where = { street: { name: 'Main 1' }, contact: { street: { name: 'Main 1' } } };
+  const jon = await orm.em.findOneOrFail(Person, where);
+  expect(jon.contact.street).toMatchObject({ name: 'Main 1', city: 'Castle Black' });
+  const mock = mockLogger(orm);
+  await orm.em.flush();
+  expect(mock).not.toHaveBeenCalled();
+  orm.em.clear();
+
+  await orm.em.nativeUpdate(Person, where, {
+    street: { name: 'Raw 2', city: 'x' },
+    contact: { label: 'home', street: { name: 'Raw 2', city: 'y' } },
+  });
+  const raw = { street: { name: 'Raw 2' }, contact: { street: { name: 'Raw 2' } } };
+  await expect(orm.em.findOneOrFail(Person, raw)).resolves.toMatchObject({
+    street: { name: 'Raw 2' },
+    contact: { label: 'home', street: { name: 'Raw 2', city: 'y' } },
+  });
+  await expect(orm.em.count(Person, where)).resolves.toBe(0);
+  await orm.close(true);
+});
+
+test('embeddables created via their constructor', async () => {
+  class Phone {
+    constructor(
+      readonly prefix: string,
+      readonly number: string,
+    ) {}
+  }
+
+  const PhoneSchema = defineEntity({
+    class: Phone,
+    embeddable: true,
+    constructorParams: ['prefix', 'number'],
+    properties: { prefix: p.string(), number: p.string().encrypted({ blindIndex: true }) },
+  });
+  const Person = defineEntity({
+    name: 'Person',
+    properties: {
+      id: p.integer().primary(),
+      phone: () => p.embedded(PhoneSchema),
+      fax: () => p.embedded(PhoneSchema).nullable(),
+    },
+  });
+  const orm = await MikroORM.init({
+    entities: [PhoneSchema, Person],
+    dbName: ':memory:',
+    forceEntityConstructor: true,
+    encryption,
+  });
+  await orm.schema.create();
+  orm.em.create(Person, { phone: new Phone('1', '123'), fax: new Phone('2', '123') });
+  await orm.em.flush();
+  orm.em.clear();
+
+  const person = await orm.em.findOneOrFail(Person, { phone: { number: '123' } });
+  expect(person.phone).toBeInstanceOf(Phone);
+  expect(person).toMatchObject({ phone: { prefix: '1', number: '123' }, fax: { prefix: '2', number: '123' } });
+  const mock = mockLogger(orm);
+  await orm.em.flush();
+  expect(mock).not.toHaveBeenCalled();
+  await orm.close(true);
+});

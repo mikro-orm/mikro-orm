@@ -53,6 +53,11 @@ export interface FactoryOptions {
   schema?: string;
   /** Parent entity schema for nested entity creation. */
   parentSchema?: string;
+  /**
+   * Properties of the embeddable as defined in its owner.
+   * @internal
+   */
+  embeddedProps?: Dictionary<EntityProperty>;
   /** Whether to normalize accessors to the correct property names (normally handled via result mapper). */
   normalizeAccessors?: boolean;
   /**
@@ -514,7 +519,7 @@ export class EntityFactory {
   createEmbeddable<T extends object>(
     entityName: EntityName<T>,
     data: EntityData<T>,
-    options: Pick<FactoryOptions, 'newEntity' | 'convertCustomTypes'> = {},
+    options: Pick<FactoryOptions, 'newEntity' | 'convertCustomTypes' | 'embeddedProps'> = {},
   ): T {
     data = { ...data };
     const meta = this.#metadata.get(entityName);
@@ -803,6 +808,10 @@ export class EntityFactory {
       return [data];
     }
 
+    // encrypted values are bound to their column, which only the property of the owner knows
+    const embeddedProps = meta.embeddable ? options.embeddedProps : undefined;
+    const getOwned = (prop: EntityProperty) => QueryHelper.findOwnedProperty(prop, embeddedProps);
+
     return meta.constructorParams.map(k => {
       const prop = meta.properties[k as EntityKey<T>];
       const value = data[k as EntityKey<T>];
@@ -842,7 +851,10 @@ export class EntityFactory {
           return value;
         }
 
-        return this.createEmbeddable(prop.targetMeta!.class, value, options);
+        return this.createEmbeddable(prop.targetMeta!.class, value, {
+          ...options,
+          embeddedProps: getOwned(prop).embeddedProps,
+        });
       }
 
       if (!prop) {
@@ -863,7 +875,7 @@ export class EntityFactory {
               prop,
             );
           } else if (prop.kind === ReferenceKind.SCALAR) {
-            tmp[prop.name] = prop.customType.convertToJSValue(tmp[prop.name], this.#platform);
+            tmp[prop.name] = getOwned(prop).customType!.convertToJSValue(tmp[prop.name], this.#platform);
           }
         }
 
@@ -871,7 +883,7 @@ export class EntityFactory {
       }
 
       if (options.convertCustomTypes && prop.customType && value != null) {
-        return prop.customType.convertToJSValue(value, this.#platform);
+        return getOwned(prop).customType!.convertToJSValue(value, this.#platform);
       }
 
       return value;

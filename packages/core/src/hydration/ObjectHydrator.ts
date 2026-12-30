@@ -454,12 +454,23 @@ export class ObjectHydrator extends Hydrator {
       return conds;
     };
 
+    const hasEncryptedProps = (prop: EntityProperty): boolean =>
+      Object.values(prop.embeddedProps ?? {}).some(p => p.customType instanceof EncryptedType || hasEncryptedProps(p));
+
     const hydrateEmbedded = (prop: EntityProperty, path: string[], dataKey: string): string[] => {
       const entityKey = path.map(k => this.wrap(k)).join('');
       const ret: string[] = [];
 
       registerEmbeddedPrototype(prop, path);
       parseObjectEmbeddable(prop, dataKey, ret);
+      let ownedProps = '';
+
+      // a constructor receives decrypted values, which are bound to the column of the owner
+      if (hasEncryptedProps(prop)) {
+        const key = this.safeKey(`embeddedProps_${prop.name}_${this.#tmpIndex++}`);
+        context.set(key, prop.embeddedProps);
+        ownedProps = `, embeddedProps: ${key}`;
+      }
 
       ret.push(`  if (${createCond(prop, dataKey).join(' || ')}) {`);
 
@@ -485,7 +496,7 @@ export class ObjectHydrator extends Hydrator {
           ret.push(`    if (data${childDataKey} == '${childMeta.discriminatorValue}') {`);
           ret.push(`      if (entity${entityKey} == null) {`);
           ret.push(
-            `        entity${entityKey} = factory.createEmbeddable(${childMeta.className}, embeddedData, { newEntity, convertCustomTypes, normalizeAccessors });`,
+            `        entity${entityKey} = factory.createEmbeddable(${childMeta.className}, embeddedData, { newEntity, convertCustomTypes, normalizeAccessors${ownedProps} });`,
           );
           ret.push(`      }`);
 
@@ -525,7 +536,7 @@ export class ObjectHydrator extends Hydrator {
         context.set(targetKey, prop.targetMeta!.class);
         ret.push(`    if (entity${entityKey} == null) {`);
         ret.push(
-          `      entity${entityKey} = factory.createEmbeddable(${targetKey}, embeddedData, { newEntity, convertCustomTypes, normalizeAccessors });`,
+          `      entity${entityKey} = factory.createEmbeddable(${targetKey}, embeddedData, { newEntity, convertCustomTypes, normalizeAccessors${ownedProps} });`,
         );
         ret.push(`    }`);
 
