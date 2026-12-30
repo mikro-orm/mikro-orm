@@ -43,17 +43,14 @@ import type { Platform } from '../platforms/Platform.js';
 // to deal with validation for flush inside flush hooks and `Promise.all`
 const insideFlush = createAsyncContext<boolean>();
 
-/** Implements the Unit of Work pattern: tracks entity changes, computes change sets, and flushes them to the database. */
-export class UnitOfWork {
-  /** map of references to managed entities */
-  readonly #identityMap: IdentityMap;
-
-  readonly #persistStack = new Set<AnyEntity>();
-  readonly #removeStack = new Set<AnyEntity>();
-  readonly #orphanRemoveStack = new Set<AnyEntity>();
-  readonly #changeSets = new Map<AnyEntity, ChangeSet<any>>();
-  readonly #collectionUpdates = new Set<Collection<AnyEntity>>();
-  readonly #extraUpdates = new Set<
+/** State of the upcoming flush, created on first use, as forks that only read never need it. */
+class PendingChanges {
+  readonly persistStack = new Set<AnyEntity>();
+  readonly removeStack = new Set<AnyEntity>();
+  readonly orphanRemoveStack = new Set<AnyEntity>();
+  readonly changeSets = new Map<AnyEntity, ChangeSet<any>>();
+  readonly collectionUpdates = new Set<Collection<AnyEntity>>();
+  readonly extraUpdates = new Set<
     [
       AnyEntity,
       string | string[],
@@ -62,13 +59,25 @@ export class UnitOfWork {
       ChangeSetType,
     ]
   >();
+  readonly queuedActions = new Set<EntityClass>();
+  readonly changeSetComputer: ChangeSetComputer;
+
+  constructor(em: EntityManager) {
+    this.changeSetComputer = new ChangeSetComputer(em, this.collectionUpdates);
+  }
+}
+
+/** Implements the Unit of Work pattern: tracks entity changes, computes change sets, and flushes them to the database. */
+export class UnitOfWork {
+  /** map of references to managed entities */
+  readonly #identityMap: IdentityMap;
+
   readonly #metadata: MetadataStorage;
   readonly #platform: Platform;
   readonly #eventManager: EventManager;
   readonly #comparator: EntityComparator;
-  readonly #changeSetComputer: ChangeSetComputer;
+  #pendingChanges?: PendingChanges;
   readonly #changeSetPersister: ChangeSetPersister;
-  readonly #queuedActions = new Set<EntityClass>();
   readonly #loadedEntities = new Set<AnyEntity>();
   readonly #flushQueue: { run: () => Promise<void>; reject: (error: unknown) => void }[] = [];
   #working = false;
@@ -84,6 +93,10 @@ export class UnitOfWork {
     return (this.#em as unknown as { getAbortOptions(): AbortQueryOptions | undefined }).getAbortOptions();
   }
 
+  get #pending(): PendingChanges {
+    return (this.#pendingChanges ??= new PendingChanges(this.#em));
+  }
+
   constructor(em: EntityManager) {
     this.#em = em;
     this.#metadata = this.#em.getMetadata();
@@ -91,7 +104,6 @@ export class UnitOfWork {
     this.#identityMap = new IdentityMap(this.#platform.getDefaultSchemaName());
     this.#eventManager = this.#em.getEventManager();
     this.#comparator = this.#em.getComparator();
-    this.#changeSetComputer = new ChangeSetComputer(this.#em, this.#collectionUpdates);
     this.#changeSetPersister = new ChangeSetPersister(this.#em);
   }
 
@@ -398,22 +410,22 @@ export class UnitOfWork {
 
   /** Returns the set of entities scheduled for persistence. */
   getPersistStack(): Set<AnyEntity> {
-    return this.#persistStack;
+    return this.#pending.persistStack;
   }
 
   /** Returns the set of entities scheduled for removal. */
   getRemoveStack(): Set<AnyEntity> {
-    return this.#removeStack;
+    return this.#pending.removeStack;
   }
 
   /** Returns all computed change sets for the current flush. */
   getChangeSets(): ChangeSet<AnyEntity>[] {
-    return [...this.#changeSets.values()];
+    return [...this.#pending.changeSets.values()];
   }
 
   /** Returns all M:N collections that need synchronization. */
   getCollectionUpdates(): Collection<AnyEntity>[] {
-    return [...this.#collectionUpdates];
+    return [...this.#pending.collectionUpdates];
   }
 
   /** Returns extra updates needed for relations that could not be resolved in the initial pass. */
@@ -426,7 +438,7 @@ export class UnitOfWork {
       ChangeSetType,
     ]
   > {
-    return this.#extraUpdates;
+    return this.#pending.extraUpdates;
   }
 
   /** @internal */
@@ -436,15 +448,17 @@ export class UnitOfWork {
 
   /** Checks whether an auto-flush is needed before querying the given entity type. */
   shouldAutoFlush<T extends object>(meta: EntityMetadata<T>): boolean {
-    if (insideFlush.getStore()) {
+    const queuedActions = this.#pendingChanges?.queuedActions;
+
+    if (!queuedActions?.size || insideFlush.getStore()) {
       return false;
     }
 
-    if (this.#queuedActions.has(meta.class) || this.#queuedActions.has(meta.root.class)) {
+    if (queuedActions.has(meta.class) || queuedActions.has(meta.root.class)) {
       return true;
     }
 
-    if (meta.discriminatorMap && Object.values(meta.discriminatorMap).some(v => this.#queuedActions.has(v))) {
+    if (meta.discriminatorMap && Object.values(meta.discriminatorMap).some(v => queuedActions.has(v))) {
       return true;
     }
 
@@ -453,7 +467,7 @@ export class UnitOfWork {
 
   /** Clears the queue of entity types that triggered auto-flush detection. */
   clearActionsQueue(): void {
-    this.#queuedActions.clear();
+    this.#pendingChanges?.queuedActions.clear();
   }
 
   /** Computes and registers a change set for the given entity. */
@@ -461,11 +475,11 @@ export class UnitOfWork {
     const wrapped = helper(entity);
 
     if (type === ChangeSetType.DELETE || type === ChangeSetType.DELETE_EARLY) {
-      this.#changeSets.set(entity, new ChangeSet(entity, type, {}, wrapped.__meta));
+      this.#pending.changeSets.set(entity, new ChangeSet(entity, type, {}, wrapped.__meta));
       return;
     }
 
-    const cs = this.#changeSetComputer.computeChangeSet(entity);
+    const cs = this.#pending.changeSetComputer.computeChangeSet(entity);
 
     if (!cs || this.checkUniqueProps(cs)) {
       return;
@@ -482,22 +496,22 @@ export class UnitOfWork {
     const leafCs = isTPT ? this.createTPTChangeSets(entity, cs) : cs;
 
     if (leafCs) {
-      this.#changeSets.set(entity, leafCs);
+      this.#pending.changeSets.set(entity, leafCs);
     }
 
-    this.#persistStack.delete(entity);
+    this.#pending.persistStack.delete(entity);
     wrapped.__originalEntityData = this.#comparator.prepareEntity(entity);
   }
 
   /** Recomputes and merges the change set for an already-tracked entity. */
   recomputeSingleChangeSet<T extends object>(entity: T): void {
-    const changeSet = this.#changeSets.get(entity);
+    const changeSet = this.#pending.changeSets.get(entity);
 
     if (!changeSet) {
       return;
     }
 
-    const cs = this.#changeSetComputer.computeChangeSet(entity);
+    const cs = this.#pending.changeSetComputer.computeChangeSet(entity);
 
     if (cs && !this.checkUniqueProps(cs)) {
       const wrapped = helper(entity);
@@ -550,14 +564,14 @@ export class UnitOfWork {
   ): void {
     EntityHelper.ensurePropagation(entity);
 
-    if (options.checkRemoveStack && this.#removeStack.has(entity)) {
+    if (options.checkRemoveStack && this.#pending.removeStack.has(entity)) {
       return;
     }
 
     const wrapped = helper(entity);
-    this.#persistStack.add(entity);
-    this.#queuedActions.add(wrapped.__meta.class);
-    this.#removeStack.delete(entity);
+    this.#pending.persistStack.add(entity);
+    this.#pending.queuedActions.add(wrapped.__meta.class);
+    this.#pending.removeStack.delete(entity);
 
     if (!wrapped.__managed && wrapped.hasPrimaryKey()) {
       this.#identityMap.store(entity);
@@ -576,11 +590,11 @@ export class UnitOfWork {
     }
 
     // allow removing not managed entities if they are not part of the persist stack
-    if (helper(entity).__managed || !this.#persistStack.has(entity)) {
-      this.#removeStack.add(entity);
-      this.#queuedActions.add(helper(entity).__meta.class);
+    if (helper(entity).__managed || !this.#pending.persistStack.has(entity)) {
+      this.#pending.removeStack.add(entity);
+      this.#pending.queuedActions.add(helper(entity).__meta.class);
     } else {
-      this.#persistStack.delete(entity);
+      this.#pending.persistStack.delete(entity);
       this.#identityMap.delete(entity);
     }
 
@@ -711,7 +725,7 @@ export class UnitOfWork {
       await this.#eventManager.dispatchEvent(EventType.beforeFlush, { em: this.#em, uow: this });
       this.computeChangeSets();
 
-      for (const cs of this.#changeSets.values()) {
+      for (const cs of this.#pending.changeSets.values()) {
         cs.entity.__helper.__processing = true;
       }
 
@@ -719,7 +733,11 @@ export class UnitOfWork {
       this.filterCollectionUpdates();
 
       // nothing to do, do not start transaction
-      if (this.#changeSets.size === 0 && this.#collectionUpdates.size === 0 && this.#extraUpdates.size === 0) {
+      if (
+        this.#pending.changeSets.size === 0 &&
+        this.#pending.collectionUpdates.size === 0 &&
+        this.#pending.extraUpdates.size === 0
+      ) {
         await this.#eventManager.dispatchEvent(EventType.afterFlush, { em: this.#em, uow: this });
         return;
       }
@@ -748,7 +766,7 @@ export class UnitOfWork {
       }
       this.resetTransaction(oldTx);
 
-      for (const cs of this.#changeSets.values()) {
+      for (const cs of this.#pending.changeSets.values()) {
         cs.entity.__helper.__processing = false;
       }
 
@@ -780,9 +798,9 @@ export class UnitOfWork {
 
   unsetIdentity(entity: AnyEntity): void {
     this.#identityMap.delete(entity);
-    this.#persistStack.delete(entity);
-    this.#removeStack.delete(entity);
-    this.#orphanRemoveStack.delete(entity);
+    this.#pendingChanges?.persistStack.delete(entity);
+    this.#pendingChanges?.removeStack.delete(entity);
+    this.#pendingChanges?.orphanRemoveStack.delete(entity);
     const wrapped = helper(entity);
     const serializedPK = wrapped.getSerializedPrimaryKey();
 
@@ -825,12 +843,12 @@ export class UnitOfWork {
   }
 
   computeChangeSets(): void {
-    this.#changeSets.clear();
+    this.#pending.changeSets.clear();
     const visited = new Set<AnyEntity>();
 
-    if (this.#removeStack.size > 0) {
+    if (this.#pending.removeStack.size > 0) {
       this.batchRemovals(() => {
-        for (const entity of this.#removeStack) {
+        for (const entity of this.#pending.removeStack) {
           this.cascade(entity, Cascade.REMOVE, visited);
         }
       });
@@ -840,12 +858,16 @@ export class UnitOfWork {
     const persistOptions = { checkRemoveStack: true };
 
     for (const entity of this.#identityMap) {
-      if (!this.#removeStack.has(entity) && !this.#persistStack.has(entity) && !this.#orphanRemoveStack.has(entity)) {
+      if (
+        !this.#pending.removeStack.has(entity) &&
+        !this.#pending.persistStack.has(entity) &&
+        !this.#pending.orphanRemoveStack.has(entity)
+      ) {
         this.cascade(entity, Cascade.PERSIST, visited, persistOptions);
       }
     }
 
-    for (const entity of this.#persistStack) {
+    for (const entity of this.#pending.persistStack) {
       this.cascade(entity, Cascade.PERSIST, visited, persistOptions);
     }
 
@@ -853,28 +875,28 @@ export class UnitOfWork {
     // perf: every traversal starts with an empty `processed` set, reuse one instead of allocating it per entity
     const processed = new Set<AnyEntity>();
 
-    for (const entity of this.#persistStack) {
+    for (const entity of this.#pending.persistStack) {
       processed.clear();
       this.findNewEntities(entity, visited, 0, processed);
     }
 
-    for (const entity of this.#orphanRemoveStack) {
+    for (const entity of this.#pending.orphanRemoveStack) {
       if (!helper(entity).__processing) {
-        this.#removeStack.add(entity);
+        this.#pending.removeStack.add(entity);
       }
     }
 
     // Check insert stack if there are any entities matching something from delete stack. This can happen when recreating entities.
     const inserts: Dictionary<ChangeSet<any>[]> = {};
 
-    for (const cs of this.#changeSets.values()) {
+    for (const cs of this.#pending.changeSets.values()) {
       if (cs.type === ChangeSetType.CREATE) {
         inserts[cs.meta.uniqueName] ??= [];
         inserts[cs.meta.uniqueName].push(cs);
       }
     }
 
-    for (const cs of this.#changeSets.values()) {
+    for (const cs of this.#pending.changeSets.values()) {
       if (cs.type === ChangeSetType.UPDATE) {
         this.findEarlyUpdates(cs, inserts[cs.meta.uniqueName]);
       }
@@ -884,7 +906,7 @@ export class UnitOfWork {
     const insertHashes: Dictionary<Set<string | null>> = {};
     let hasEarlyDeletes = false;
 
-    for (const entity of this.#removeStack) {
+    for (const entity of this.#pending.removeStack) {
       const wrapped = helper(entity);
 
       /* v8 ignore next */
@@ -921,13 +943,14 @@ export class UnitOfWork {
     while (hasEarlyDeletes) {
       hasEarlyDeletes = false;
 
-      for (const cs of this.#changeSets.values()) {
+      for (const cs of this.#pending.changeSets.values()) {
         const isBlocking = (prop: EntityProperty) =>
           (prop.kind === ReferenceKind.MANY_TO_ONE || prop.owner) &&
           prop.createForeignKeyConstraint &&
           prop.deleteRule !== 'set null' &&
           prop.deferMode !== DeferMode.INITIALLY_DEFERRED &&
-          this.#changeSets.get(Reference.unwrapReference(cs.entity[prop.name]))?.type === ChangeSetType.DELETE_EARLY;
+          this.#pending.changeSets.get(Reference.unwrapReference(cs.entity[prop.name]))?.type ===
+            ChangeSetType.DELETE_EARLY;
 
         if (cs.type === ChangeSetType.DELETE && cs.meta.relations.some(isBlocking)) {
           cs.type = ChangeSetType.DELETE_EARLY;
@@ -961,7 +984,7 @@ export class UnitOfWork {
       }
     };
 
-    for (const cs of this.#changeSets.values()) {
+    for (const cs of this.#pending.changeSets.values()) {
       check(cs);
       // TPT parent table change sets are not in the map, only attached to the leaf one
       cs.tptChangeSets?.forEach(check);
@@ -971,7 +994,7 @@ export class UnitOfWork {
       return;
     }
 
-    this.#extraUpdates.add([
+    this.#pending.extraUpdates.add([
       changeSet.entity,
       props.map(p => p.name),
       props.map(p => changeSet.entity[p.name]),
@@ -989,19 +1012,19 @@ export class UnitOfWork {
     if (entity) {
       const wrapped = helper(entity);
       wrapped.__em = this.#em;
-      this.#orphanRemoveStack.add(entity);
-      this.#queuedActions.add(wrapped.__meta.class);
+      this.#pending.orphanRemoveStack.add(entity);
+      this.#pending.queuedActions.add(wrapped.__meta.class);
       this.cascade(entity, Cascade.SCHEDULE_ORPHAN_REMOVAL, visited);
     }
   }
 
   cancelOrphanRemoval(entity: AnyEntity, visited?: Set<AnyEntity>): void {
-    this.#orphanRemoveStack.delete(entity);
+    this.#pendingChanges?.orphanRemoveStack.delete(entity);
     this.cascade(entity, Cascade.CANCEL_ORPHAN_REMOVAL, visited);
   }
 
   getOrphanRemoveStack(): Set<AnyEntity> {
-    return this.#orphanRemoveStack;
+    return this.#pending.orphanRemoveStack;
   }
 
   getChangeSetPersister(): ChangeSetPersister {
@@ -1022,7 +1045,7 @@ export class UnitOfWork {
     processed.add(entity);
     const wrapped = helper(entity);
 
-    if (wrapped.__processing || this.#removeStack.has(entity) || this.#orphanRemoveStack.has(entity)) {
+    if (wrapped.__processing || this.#pending.removeStack.has(entity) || this.#pending.orphanRemoveStack.has(entity)) {
       return;
     }
 
@@ -1054,7 +1077,7 @@ export class UnitOfWork {
       }
     }
 
-    const changeSet = this.#changeSetComputer.computeChangeSet(entity);
+    const changeSet = this.#pending.changeSetComputer.computeChangeSet(entity);
 
     if (changeSet && !this.checkUniqueProps(changeSet)) {
       // For TPT child entities, create changesets for each table in hierarchy
@@ -1062,7 +1085,7 @@ export class UnitOfWork {
       const leafCs = isTPT ? this.createTPTChangeSets(entity, changeSet) : changeSet;
 
       if (leafCs) {
-        this.#changeSets.set(entity, leafCs);
+        this.#pending.changeSets.set(entity, leafCs);
       }
     }
   }
@@ -1267,7 +1290,7 @@ export class UnitOfWork {
     prop: EntityProperty<T>,
   ): void {
     if (this.isCollectionSelfReferenced(collection, processed)) {
-      this.#extraUpdates.add([parent, prop.name, collection, undefined, ChangeSetType.UPDATE]);
+      this.#pending.extraUpdates.add([parent, prop.name, collection, undefined, ChangeSetType.UPDATE]);
       const coll = new Collection<AnyEntity, T>(parent);
       coll.property = prop as EntityProperty;
       parent[prop.name as keyof T] = coll as unknown as T[keyof T];
@@ -1315,21 +1338,27 @@ export class UnitOfWork {
   }
 
   private postCommitCleanup(): void {
-    for (const cs of this.#changeSets.values()) {
+    const pending = this.#pendingChanges;
+    this.#working = false;
+
+    if (!pending) {
+      return;
+    }
+
+    for (const cs of pending.changeSets.values()) {
       const wrapped = helper(cs.entity);
       wrapped.__processing = false;
       // `delete` would switch the wrapper to dictionary mode for the rest of the entity's life
       wrapped.__pk = undefined;
     }
 
-    this.#persistStack.clear();
-    this.#removeStack.clear();
-    this.#orphanRemoveStack.clear();
-    this.#changeSets.clear();
-    this.#collectionUpdates.clear();
-    this.#extraUpdates.clear();
-    this.#queuedActions.clear();
-    this.#working = false;
+    pending.persistStack.clear();
+    pending.removeStack.clear();
+    pending.orphanRemoveStack.clear();
+    pending.changeSets.clear();
+    pending.collectionUpdates.clear();
+    pending.extraUpdates.clear();
+    pending.queuedActions.clear();
   }
 
   private cascade<T extends object>(
@@ -1537,7 +1566,7 @@ export class UnitOfWork {
     // take snapshots of all persisted collections
     const visited = new Set<object>();
 
-    for (const changeSet of this.#changeSets.values()) {
+    for (const changeSet of this.#pending.changeSets.values()) {
       this.takeCollectionSnapshots(changeSet.entity, visited);
     }
   }
@@ -1585,7 +1614,7 @@ export class UnitOfWork {
 
       if (Utils.isCollection(ref)) {
         ref.getItems(false).some(item => {
-          const cs = this.#changeSets.get(Reference.unwrapReference(item));
+          const cs = this.#pending.changeSets.get(Reference.unwrapReference(item));
           const isScheduledForInsert = cs?.type === ChangeSetType.CREATE && !cs.persisted;
 
           if (isScheduledForInsert) {
@@ -1607,7 +1636,7 @@ export class UnitOfWork {
 
       // For TPT entities, check if the ROOT table's changeset has been persisted
       // (since the FK is to the root table, not the concrete entity's table)
-      let cs = this.#changeSets.get(refEntity);
+      let cs = this.#pending.changeSets.get(refEntity);
 
       if (cs?.tptChangeSets?.length) {
         // Root table changeset is the last one (ordered immediate parent → root)
@@ -1711,7 +1740,7 @@ export class UnitOfWork {
   ): Promise<void> {
     const extraUpdates: [ChangeSet<any>, ChangeSet<any> | undefined][] = [];
 
-    for (const extraUpdate of this.#extraUpdates) {
+    for (const extraUpdate of this.#pending.extraUpdates) {
       if (extraUpdate[4] !== type) {
         continue;
       }
@@ -1722,7 +1751,7 @@ export class UnitOfWork {
         extraUpdate[0][extraUpdate[1]] = extraUpdate[2];
       }
 
-      const changeSet = this.#changeSetComputer.computeChangeSet(extraUpdate[0])!;
+      const changeSet = this.#pending.changeSetComputer.computeChangeSet(extraUpdate[0])!;
 
       if (!changeSet) {
         continue;
@@ -1758,20 +1787,20 @@ export class UnitOfWork {
       { id: this.#em._id },
       this.#em.getLoggerContext({ disableContextResolution: true }),
     );
-    await this.#em.getDriver().syncCollections(this.#collectionUpdates, {
+    await this.#em.getDriver().syncCollections(this.#pending.collectionUpdates, {
       ctx,
       schema: this.#em.schema,
       loggerContext,
       ...this.#abortOptions,
     });
 
-    for (const coll of this.#collectionUpdates) {
+    for (const coll of this.#pending.collectionUpdates) {
       coll.takeSnapshot();
     }
   }
 
   private filterCollectionUpdates(): void {
-    for (const coll of this.#collectionUpdates) {
+    for (const coll of this.#pending.collectionUpdates) {
       let skip = true;
 
       if (coll.property.owner || coll.getItems(false).filter(item => !item.__helper!.__initialized).length > 0) {
@@ -1785,7 +1814,7 @@ export class UnitOfWork {
       }
 
       if (skip) {
-        this.#collectionUpdates.delete(coll);
+        this.#pending.collectionUpdates.delete(coll);
       }
     }
   }
@@ -1825,7 +1854,7 @@ export class UnitOfWork {
       }
     };
 
-    for (const cs of this.#changeSets.values()) {
+    for (const cs of this.#pending.changeSets.values()) {
       addToGroup(cs);
 
       for (const parentCs of cs.tptChangeSets ?? []) {
@@ -1841,7 +1870,7 @@ export class UnitOfWork {
     // keyed by `_id` so we return the SAME instances as the change set groups (GH #7511)
     const metaById = new Map<number, EntityMetadata>();
 
-    this.#changeSets.forEach(cs => {
+    this.#pending.changeSets.forEach(cs => {
       if (cs.meta.inheritanceType === 'tpt') {
         metaById.set(cs.meta._id, cs.meta);
 
