@@ -745,13 +745,14 @@ export class MsSqlSchemaHelper extends SchemaHelper {
     // indexes need to be first dropped to be able to change a column type
     const changedTypes = Object.values(tableDiff.changedColumns).filter(col => col.changedProperties.has('type'));
 
-    for (const col of changedTypes) {
-      for (const index of indexes) {
-        if (index.columnNames.includes(col.column.name)) {
-          ret.push(this.getDropIndexSQL(name, index));
-        }
+    for (const index of indexes) {
+      if (changedTypes.some(col => index.columnNames.includes(col.column.name))) {
+        ret.push(this.getDropIndexSQL(name, index));
+        this.skipDroppedIndex(tableDiff, index);
       }
+    }
 
+    for (const col of changedTypes) {
       // convert to string first if it's not already a string or has a smaller length
       const type = this.platform.extractSimpleType(col.fromColumn.type);
 
@@ -776,11 +777,9 @@ export class MsSqlSchemaHelper extends SchemaHelper {
     // indexes need to be first dropped to be able to change a column type
     const changedTypes = Object.values(tableDiff.changedColumns).filter(col => col.changedProperties.has('type'));
 
-    for (const col of changedTypes) {
-      for (const index of indexes) {
-        if (index.columnNames.includes(col.column.name)) {
-          this.append(ret, this.getCreateIndexSQL(name, index));
-        }
+    for (const index of indexes) {
+      if (this.isIndexKept(tableDiff, index) && changedTypes.some(col => index.columnNames.includes(col.column.name))) {
+        this.append(ret, this.getCreateIndexSQL(name, index));
       }
     }
 

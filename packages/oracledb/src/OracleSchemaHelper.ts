@@ -562,12 +562,11 @@ export class OracleSchemaHelper extends SchemaHelper {
     // indexes need to be first dropped to be able to change a column type
     const changedTypes = Object.values(tableDiff.changedColumns).filter(col => col.changedProperties.has('type'));
 
-    for (const col of changedTypes) {
-      for (const index of indexes) {
-        // the index backing the primary key can't be dropped, the key constraint stays in place
-        if (!index.primary && index.columnNames.includes(col.column.name)) {
-          ret.push(this.getDropIndexSQL(name, index));
-        }
+    for (const index of indexes) {
+      // the index backing the primary key can't be dropped, the key constraint stays in place
+      if (!index.primary && changedTypes.some(col => index.columnNames.includes(col.column.name))) {
+        ret.push(this.getDropIndexSQL(name, index));
+        this.skipDroppedIndex(tableDiff, index);
       }
     }
 
@@ -586,11 +585,13 @@ export class OracleSchemaHelper extends SchemaHelper {
     // indexes need to be first dropped to be able to change a column type
     const changedTypes = Object.values(tableDiff.changedColumns).filter(col => col.changedProperties.has('type'));
 
-    for (const col of changedTypes) {
-      for (const index of indexes) {
-        if (!index.primary && index.columnNames.includes(col.column.name)) {
-          this.append(ret, this.getCreateIndexSQL(name, index));
-        }
+    for (const index of indexes) {
+      if (
+        !index.primary &&
+        this.isIndexKept(tableDiff, index) &&
+        changedTypes.some(col => index.columnNames.includes(col.column.name))
+      ) {
+        this.append(ret, this.getCreateIndexSQL(name, index));
       }
     }
 
