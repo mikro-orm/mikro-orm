@@ -874,31 +874,43 @@ export class QueryHelper {
   }
 
   /**
-   * Merges multiple orderBy sources with key-level deduplication (first-seen key wins).
+   * Merges multiple orderBy sources with key-level deduplication (first-seen key wins), including keys nested in relations.
    * RawQueryFragment symbol keys are never deduped (each is unique).
    */
   static mergeOrderBy<T>(...sources: (QueryOrderMap<T> | QueryOrderMap<T>[] | undefined)[]): QueryOrderMap<T>[] {
-    const result: QueryOrderMap<T>[] = [];
-    const seenKeys = new Set<string>();
+    const dedupe = (item: Dictionary, seen: Map<string, any>): Dictionary[] =>
+      Utils.getObjectQueryKeys(item).flatMap(key => {
+        const value = item[key as string];
 
-    for (const source of sources) {
-      if (source == null) {
-        continue;
-      }
-
-      for (const item of Utils.asArray(source)) {
-        for (const key of Utils.getObjectQueryKeys(item)) {
-          if (typeof key === 'symbol') {
-            result.push({ [key]: item[key as EntityKey] } as QueryOrderMap<T>);
-          } else if (!seenKeys.has(key)) {
-            seenKeys.add(key);
-            result.push({ [key]: item[key] } as QueryOrderMap<T>);
-          }
+        if (typeof key === 'symbol') {
+          return [{ [key]: value }];
         }
-      }
-    }
 
-    return result;
+        if (!Utils.isPlainObject(value)) {
+          if (seen.has(key)) {
+            return [];
+          }
+
+          seen.set(key, null);
+          return [{ [key]: value }];
+        }
+
+        if (!seen.has(key)) {
+          seen.set(key, new Map());
+        }
+
+        // a relation already ordered by its key has no nested map, its nested keys would have no effect
+        const nestedSeen = seen.get(key);
+        const nested = nestedSeen ? dedupe(value, nestedSeen) : [];
+
+        // keep nested keys of one item together, so the shape of cursors does not change
+        return nested.length > 0 ? [{ [key]: Object.assign({}, ...nested) }] : [];
+      });
+    const seen = new Map<string, any>();
+
+    return sources.flatMap(source =>
+      Utils.asArray(source ?? undefined).flatMap(item => dedupe(item!, seen)),
+    ) as QueryOrderMap<T>[];
   }
 }
 
