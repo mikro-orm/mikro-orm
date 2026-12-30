@@ -1,3 +1,4 @@
+import { CompiledQueryCache } from './CompiledQueryCache.js';
 import type { NamingStrategy } from '../naming-strategy/NamingStrategy.js';
 import { NullCacheAdapter } from '../cache/NullCacheAdapter.js';
 import { type CacheAdapter, type SyncCacheAdapter } from '../cache/CacheAdapter.js';
@@ -160,6 +161,7 @@ const DEFAULTS = {
     useCoreBaseEntity: false,
   },
   metadataCache: {},
+  compiledQueryCache: { enabled: true, size: 1000 },
   resultCache: {
     adapter: MemoryCacheAdapter,
     expiration: 1000, // 1s
@@ -188,6 +190,7 @@ export class Configuration<
   readonly #driver!: D;
   readonly #platform!: ReturnType<D['getPlatform']>;
   readonly #cache = new Map<string, any>();
+  #compiledQueryCache?: CompiledQueryCache | false;
   readonly #extensions = new Map<string, () => unknown>();
   readonly #routines: Routine[] = [];
   #routinesNormalised = false;
@@ -305,6 +308,8 @@ export class Configuration<
   set<T extends keyof Options<D, EM>, U extends Options<D, EM>[T]>(key: T, value: U): void {
     this.#options[key] = value;
     this.sync();
+    // any option can change the generated SQL
+    this.#compiledQueryCache = undefined;
   }
 
   /**
@@ -312,6 +317,7 @@ export class Configuration<
    */
   reset<T extends keyof Options<D, EM>>(key: T): void {
     this.#options[key] = DEFAULTS[key as keyof typeof DEFAULTS] as Options<D, EM>[T];
+    this.#compiledQueryCache = undefined;
   }
 
   /**
@@ -422,6 +428,29 @@ export class Configuration<
       this.#options.baseDir,
       this.#options.metadataCache.pretty,
     );
+  }
+
+  /**
+   * Gets the compiled query cache, `undefined` when it is disabled or not supported by the driver.
+   *
+   * @internal
+   */
+  getCompiledQueryCache(): CompiledQueryCache | undefined {
+    if (this.#compiledQueryCache === undefined) {
+      // a plain boolean comes from configs written in JavaScript
+      const raw = this.#options.compiledQueryCache as Options['compiledQueryCache'] | boolean | undefined;
+      const { enabled, size, verify } = (typeof raw === 'boolean' ? { enabled: raw } : raw) ?? {};
+      const value = globalThis.process?.env?.MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY;
+      const env = value === '0' || value === 'false' ? undefined : value;
+      // the default `populateWhere` is not part of the cache key
+      const usable =
+        enabled && this.#platform.supportsCompiledQueryCache() && this.#options.populateWhere === PopulateHint.ALL;
+      // the `eager` value records every shape right away, so a test suite reaches the compiled queries of all its calls
+      const recordAfter = verify === undefined && env === 'eager' ? 1 : undefined;
+      this.#compiledQueryCache = usable && new CompiledQueryCache(size ?? 1000, verify ?? !!env, recordAfter);
+    }
+
+    return this.#compiledQueryCache || undefined;
   }
 
   /**
@@ -1443,6 +1472,27 @@ export interface Options<
      * @default { cacheDir: process.cwd() + '/temp' }
      */
     options?: Dictionary;
+  };
+  /**
+   * Cache of compiled SQL for `em.find()`, `em.findOne()` and `em.count()`. Calls of the same shape (entity,
+   * conditions, options) reuse the generated SQL and only bind their values. Queries are still executed every time.
+   */
+  compiledQueryCache: {
+    /**
+     * @default true
+     */
+    enabled?: boolean;
+    /**
+     * Maximum number of query shapes to keep.
+     * @default 1000
+     */
+    size?: number;
+    /**
+     * Compile every cached query the regular way too and throw if the results differ, for testing.
+     * The `MIKRO_ORM_COMPILED_QUERY_CACHE_VERIFY` env var enables this check too.
+     * @default false
+     */
+    verify?: boolean;
   };
   /**
    * Result cache configuration for query result caching.
