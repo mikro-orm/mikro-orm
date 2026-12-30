@@ -6,6 +6,7 @@ import {
   DecimalType,
   type Dictionary,
   type EntityProperty,
+  EnumType,
   inspect,
   JsonType,
   type Logger,
@@ -1037,11 +1038,12 @@ export class SchemaComparator {
       changedProperties.add('collation');
     }
 
-    const isNonNativeEnumArray =
-      !(fromColumn.nativeEnumName || toColumn.nativeEnumName) &&
-      (fromColumn.mappedType instanceof ArrayType || toColumn.mappedType instanceof ArrayType);
+    // items of other columns (e.g. enum arrays) are not part of the DDL, so they can't be introspected
+    const hasEnumItems =
+      !!(fromColumn.nativeEnumName || toColumn.nativeEnumName) ||
+      [fromColumn, toColumn].every(column => column.mappedType instanceof EnumType);
 
-    if (!isNonNativeEnumArray && this.diffEnumItems(fromColumn.enumItems, toColumn.enumItems)) {
+    if (hasEnumItems && this.diffEnumItems(fromColumn.enumItems, toColumn.enumItems)) {
       log(`'enumItems' changed for column ${fromTable.name}.${fromColumn.name}`, { fromColumn, toColumn });
       changedProperties.add('enumItems');
     }
