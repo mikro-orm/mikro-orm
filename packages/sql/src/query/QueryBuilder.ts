@@ -4602,8 +4602,9 @@ export class QueryBuilder<
     // 1. Joins tracked in populateMap (OneToOne inverse from processPopulateHint)
     // 2. Joins tracked in joinedProps (manual joinAndSelect calls)
     // 3. Joins whose alias is referenced in SELECT fields (JOINED strategy populate fields)
+    // TPT joins of the root entity are always kept, its fields and ordering can resolve to any table of the hierarchy
     for (const [key, join] of joins) {
-      if (key in this.#state.populateMap || this.#state.joinedProps.has(join.alias)) {
+      if (key in this.#state.populateMap || this.#state.joinedProps.has(join.alias) || join.path?.startsWith('[tpt]')) {
         keptAliases.add(join.alias);
       }
     }
