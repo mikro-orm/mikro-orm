@@ -4443,7 +4443,7 @@ export class QueryBuilder<
     subQuery.#state.finalized = true;
     // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by `min()`
     const innerQuery = subQuery
-      .as(this.mainAlias.aliasName)
+      .as(this.helper.getTPTAliasForProperty(meta.primaryKeys[0], this.mainAlias.aliasName))
       .clear('select')
       .clear('distinct')
       .clear('distinctOn')
@@ -4689,7 +4689,9 @@ export class QueryBuilder<
     const pks = this.prepareFields(meta.primaryKeys, 'sub-query', schema) as string[];
     this.#state.cond = {}; // otherwise we would trigger validation error
     this.#state.joins = {}; // included in the subquery
-    subSubQuery.select(pks).from(subQuery.as(this.mainAlias.aliasName));
+    subSubQuery
+      .select(pks)
+      .from(subQuery.as(this.helper.getTPTAliasForProperty(meta.primaryKeys[0], this.mainAlias.aliasName)));
 
     const { sql, params } = subSubQuery.compile();
     ((this[method] as (data?: unknown) => RunQueryBuilder<Entity>)(this.#state.data).where as any)({

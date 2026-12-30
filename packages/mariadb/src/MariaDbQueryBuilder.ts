@@ -1,4 +1,12 @@
-import { type AnyEntity, type EntityKey, type EntityMetadata, raw, RawQueryFragment, Utils } from '@mikro-orm/core';
+import {
+  type AnyEntity,
+  type EntityKey,
+  type EntityMetadata,
+  isRaw,
+  raw,
+  RawQueryFragment,
+  Utils,
+} from '@mikro-orm/core';
 import { QueryBuilder } from '@mikro-orm/mysql';
 
 /**
@@ -55,7 +63,11 @@ export class MariaDbQueryBuilder<
 
     subQuery.state.finalized = true;
     // the rows are already unique thanks to the `group by`, and some dialects can't order a distinct query by `min()`
-    const innerQuery = subQuery.as(this.mainAlias.aliasName).clear('select').clear('distinct').select(pks);
+    const innerQuery = subQuery
+      .as(this.helper.getTPTAliasForProperty(meta.primaryKeys[0], this.mainAlias.aliasName))
+      .clear('select')
+      .clear('distinct')
+      .select(pks);
 
     // multiple sub-queries are needed to get around mysql limitations with order by + limit + where in + group by (o.O)
     // https://stackoverflow.com/questions/17892762/mysql-this-version-of-mysql-doesnt-yet-support-limit-in-all-any-some-subqu
@@ -69,7 +81,9 @@ export class MariaDbQueryBuilder<
     const populatePaths = this.getPopulatePaths();
 
     // Remove joins that are not used for population or ordering
-    this.pruneJoinsForPagination();
+    if (!this.state.fields!.some(field => isRaw(field))) {
+      this.pruneJoinsForPagination();
+    }
 
     // Transfer WHERE conditions to ORDER BY joins (GH #6160)
     this.transferConditionsForOrderByJoins(meta, originalCond, populatePaths);
