@@ -2027,28 +2027,41 @@ export abstract class AbstractSqlDriver<
 
       if (coll.property.kind === ReferenceKind.ONE_TO_MANY) {
         const cols = coll.property.referencedColumnNames;
-        const ownerProp = coll.property.targetMeta!.properties[coll.property.mappedBy];
+        const mappedBy = coll.property.targetMeta!.properties[coll.property.mappedBy];
 
-        // nothing can reference an owner without the target key, and `null` would match the rows without any owner
-        if (ownerProp.targetKey && (coll.owner as Dictionary)[ownerProp.targetKey] == null) {
+        // no row can point to an owner without the target key, a `null` here would match all the detached ones
+        if (mappedBy.targetKey && wrapped.getTargetKeyValue(mappedBy.targetKey) == null) {
           continue;
         }
 
-        const fk = ownerProp.targetKey ? EntityHelper.getForeignKeyValue(coll.owner, ownerProp, meta) : pks;
+        const fk = mappedBy.targetKey ? EntityHelper.getForeignKeyValue(coll.owner, mappedBy, meta) : pks;
+        // the always false branch forces parens, a raw `a or b` condition would otherwise match rows of other owners
+        const where = coll.property.where
+          ? { $or: [coll.property.where, { [cols.join(Utils.PK_SEPARATOR)]: [] }] }
+          : {};
         const qb = this.createQueryBuilder(coll.property.targetMeta!.class, options?.ctx, 'write').withSchema(
           this.getSchemaName(meta, options),
         );
         qb.setAbortOptions(pickAbortOptions(options));
 
         if (coll.getSnapshot() === undefined) {
-          const pk = cols.join(Utils.PK_SEPARATOR);
-          const query = coll.property.orphanRemoval ? qb.delete() : qb.update({ [coll.property.mappedBy]: null });
-          query.where({ [coll.property.mappedBy]: fk }).andWhere({ [pk]: { $nin: insertDiff } });
+          if (coll.property.orphanRemoval) {
+            const query = qb
+              .delete({ [coll.property.mappedBy]: fk })
+              .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } })
+              .setFlag(QueryFlag.CONVERT_CUSTOM_TYPES)
+              .andWhere(where);
 
-          if (coll.property.where) {
-            // the always false branch forces parens, so a raw `a or b` condition cannot match rows of other owners
-            query.setFlag(QueryFlag.CONVERT_CUSTOM_TYPES).andWhere({ $or: [coll.property.where, { [pk]: [] }] });
+            await this.rethrow(query.execute());
+            continue;
           }
+
+          const query = qb
+            .update({ [coll.property.mappedBy]: null })
+            .where({ [coll.property.mappedBy]: fk })
+            .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } })
+            .setFlag(QueryFlag.CONVERT_CUSTOM_TYPES)
+            .andWhere(where);
 
           await this.rethrow(query.execute());
           continue;
