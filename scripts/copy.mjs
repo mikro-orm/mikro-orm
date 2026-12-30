@@ -163,7 +163,8 @@ if (options['pin-versions']) {
         const prefix = dep.startsWith('@mikro-orm/') ? 'jsr' : 'npm';
         // JSR doesn't support OR version ranges — pick the last alternative
         const version = ver.includes('||') ? ver.split('||').pop().trim() : ver;
-        imports[dep] ??= `${prefix}:${dep}@${version}`;
+        // JSR has no optional peers, so a `*` peer keeps the range pinned in jsr.json
+        imports[dep] ??= version === '*' && jsrJson.imports?.[dep] ? jsrJson.imports[dep] : `${prefix}:${dep}@${version}`;
       }
     }
 

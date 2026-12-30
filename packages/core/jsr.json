@@ -15,6 +15,6 @@
   },
   "imports": {
     "dataloader": "npm:dataloader@2.2.3",
-    "typescript": "npm:typescript@*"
+    "typescript": "npm:typescript@^7.1.0"
   }
 }
