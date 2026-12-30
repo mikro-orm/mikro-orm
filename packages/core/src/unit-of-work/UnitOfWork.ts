@@ -1621,15 +1621,15 @@ export class UnitOfWork {
     const props = changeSet.meta.uniqueProps;
 
     for (const prop of props) {
-      const insert = inserts.find(c => Utils.equals(c.payload[prop.name], changeSet.originalEntity![prop.name]));
       const propEmpty = changeSet.payload[prop.name] === null || changeSet.payload[prop.name] === undefined;
 
       if (
         prop.name in changeSet.payload &&
-        insert &&
         // We only want to update early if the unique property on the changeset is going to be empty, so that
         // the previous unique value can be set on a different entity without constraint issues
-        propEmpty
+        propEmpty &&
+        // scanning the inserts goes last, as most of the updates do not empty a unique property
+        inserts.some(c => Utils.equals(c.payload[prop.name], changeSet.originalEntity![prop.name]))
       ) {
         changeSet.type = ChangeSetType.UPDATE_EARLY;
       }
