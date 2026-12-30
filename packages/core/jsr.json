@@ -7,14 +7,12 @@
     "./fs-utils": "./src/utils/fs-utils.ts",
     "./migrations": "./src/utils/AbstractMigrator.ts",
     "./schema": "./src/utils/AbstractSchemaGenerator.ts",
-    "./dataloader": "./src/utils/DataloaderUtils.ts",
-    "./ts-reflection": "./src/metadata/TypeScriptMetadataProvider.ts"
+    "./dataloader": "./src/utils/DataloaderUtils.ts"
   },
   "publish": {
-    "exclude": ["dist/", "node_modules/", "tests/"]
+    "exclude": ["dist/", "node_modules/", "tests/", "src/metadata/TypeScriptMetadataProvider.ts"]
   },
   "imports": {
-    "dataloader": "npm:dataloader@2.2.3",
-    "typescript": "npm:typescript@^7.1.0"
+    "dataloader": "npm:dataloader@2.2.3"
   }
 }
