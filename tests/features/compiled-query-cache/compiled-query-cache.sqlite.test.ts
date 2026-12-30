@@ -944,6 +944,45 @@ describe('compiled query cache', () => {
     expect(rows[1].slice(4)).toEqual([[1], [2], [4], [3]]);
   });
 
+  test('custom type turning a list into one value is not bound as a constant', async () => {
+    const flags: Dictionary<number> = { read: 1, write: 2 };
+
+    class FlagsType extends Type<string[], number> {
+      override convertToDatabaseValue(value: string[]): number {
+        return value.reduce((mask, flag) => mask | (flags[flag] ?? 0), 0);
+      }
+
+      override convertToJSValue(value: number | string[]): string[] {
+        return Array.isArray(value) ? value : Object.keys(flags).filter(flag => value & flags[flag]);
+      }
+
+      override getColumnType(): string {
+        return 'int';
+      }
+    }
+
+    const Account = defineEntity({
+      name: 'Account',
+      properties: { id: p.integer().primary(), flags: p.type(FlagsType) },
+    });
+    const orm = await MikroORM.init({ entities: [Account], dbName: ':memory:' });
+    await orm.schema.create();
+    await orm.em.fork().insertMany(Account, [
+      { id: 1, flags: ['read'] },
+      { id: 2, flags: ['write'] },
+    ]);
+    const found: number[][] = [];
+
+    // unknown flags map to the same value as the placeholders the fourth call is recorded with
+    for (const flag of ['x', 'x', 'x', 'x', 'read', 'write']) {
+      const accounts = await orm.em.fork().find(Account, { flags: { $eq: [flag] } });
+      found.push(accounts.map(account => account.id));
+    }
+
+    expect(found).toEqual([[], [], [], [], [1], [2]]);
+    await orm.close(true);
+  });
+
   test('filter callbacks reading the entity manager or the options are found regardless of their signature', async () => {
     const rows: string[][] = [];
 

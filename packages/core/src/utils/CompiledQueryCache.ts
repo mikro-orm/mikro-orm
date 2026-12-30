@@ -733,6 +733,8 @@ export class CompiledQueryRecording {
     const source = this.#sentinels.get(valueKey(input));
 
     if (!source) {
+      // what a type makes of a whole list cannot be traced back to its items
+      this.#ambiguous ||= Array.isArray(input) && input.some(item => this.#sentinels.has(valueKey(item)));
       return;
     }
 
