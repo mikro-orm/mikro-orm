@@ -295,17 +295,27 @@ export class Collection<T extends object, O extends object = object> {
     if (entity instanceof Function) {
       let removed = 0;
 
-      for (const item of this.#items) {
-        if (entity(item as T)) {
-          removed += this.remove(item);
+      try {
+        for (const item of this.#items) {
+          if (entity(item as T)) {
+            removed += this.removeItems([item], false);
+          }
+        }
+      } finally {
+        // once at the end instead of after every item, also when the condition throws
+        if (removed > 0) {
+          this.reindex();
         }
       }
 
       return removed;
     }
 
+    return this.removeItems((Utils.asArray(entity) as (T | Reference<T>)[]).concat(entities));
+  }
+
+  private removeItems(entities: (T | Reference<T>)[], reindex = true): number {
     this.checkInitialized();
-    entities = (Utils.asArray(entity) as (T | Reference<T>)[]).concat(entities);
     const unwrapped = entities.map(i => Reference.unwrapReference(i)) as T[];
     this.validateModification(unwrapped);
     const em = this.getEntityManager(entities as T[], false);
@@ -335,8 +345,8 @@ export class Collection<T extends object, O extends object = object> {
       em.persist(entities);
     }
 
-    if (removed > 0) {
-      Object.assign(this, [...this.#items]); // reassign array access
+    if (removed > 0 && reindex) {
+      this.reindex();
     }
 
     return removed;
