@@ -108,6 +108,22 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
     return this.serialize(normalize ? normalize(value) : value);
   }
 
+  /**
+   * Returns what the column holds for the given value when it is not encrypted, if that can be told.
+   * @internal
+   */
+  getPlaintextValue(value: unknown): string | undefined {
+    if (this.inner) {
+      value = this.inner.convertToDatabaseValue(value, this.platform!, { mode: 'serialization' });
+    }
+
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      return String(value);
+    }
+
+    return typeof value === 'string' ? value : undefined;
+  }
+
   /** Two ciphertexts of the same value differ, as each one uses a random IV. */
   override compareValues(a: string | null | undefined, b: string | null | undefined): boolean {
     if (a === b) {
@@ -241,12 +257,24 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
       case 'boolean':
         return value === 'true' || value === '1' || value === 't';
       case 'date':
-        return new Date(value);
+        return this.parsePlaintextDate(value);
       case 'bigint':
         return BigInt(value);
       default:
         return value;
     }
+  }
+
+  /** Same rules as for hydrating a date column, the value was produced by casting one to text. */
+  private parsePlaintextDate(value: string): Date {
+    if (/^\d+$/.test(value)) {
+      return new Date(+value);
+    }
+
+    const tz = this.platform!.getTimezone();
+    const zoned = value.includes('+') || value.lastIndexOf('-') > 10 || value.endsWith('Z');
+
+    return new Date(!tz || tz === 'local' || zoned ? value : value + tz);
   }
 
   private get path(): string {

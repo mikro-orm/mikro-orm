@@ -478,7 +478,8 @@ export class QueryHelper {
       ) as FilterQuery<T>;
     }
 
-    return Utils.getObjectQueryKeys(where).reduce((o, key) => {
+    const plaintextConditions: Dictionary[] = [];
+    const ret = Utils.getObjectQueryKeys(where).reduce((o, key) => {
       let value = where[key as keyof typeof where] as unknown as FilterQuery<T>;
       const customExpression = Raw.isKnownFragmentSymbol(key);
 
@@ -511,13 +512,21 @@ export class QueryHelper {
       }
 
       // done regardless of `convertCustomTypes`, the condition never holds a database value of an encrypted property
-      if (prop?.customType instanceof EncryptedType && !isRaw(value)) {
+      if (prop?.customType instanceof EncryptedType && !QueryHelper.isRawCondition(value)) {
         const path = `${meta?.className}.${prop.name}`;
 
         // the ciphertext is random, the value can be matched only via its blind index
         const name = key as string;
         const prefix = name.endsWith(prop.name) ? name.substring(0, name.length - prop.name.length) : '';
-        o[prop.blindIndex ? prefix + prop.blindIndex : name] = QueryHelper.processEncryptedCondition(prop, value, path);
+        const target = prop.blindIndex ? prefix + prop.blindIndex : name;
+        const cond = QueryHelper.processEncryptedCondition(prop, value, path);
+        const plaintext = QueryHelper.getPlaintextCondition(prop, value, platform, name, target);
+
+        if (plaintext) {
+          plaintextConditions.push({ $or: [{ $and: [{ [target]: cond }, { [target]: { $ne: null } }] }, plaintext] });
+        } else {
+          o[target] = cond;
+        }
 
         return o;
       }
@@ -581,7 +590,13 @@ export class QueryHelper {
       }
 
       return o;
-    }, {} as Dictionary) as FilterQuery<T>;
+    }, {} as Dictionary);
+
+    if (plaintextConditions.length > 0) {
+      ret.$and = [...(ret.$and ?? []), ...plaintextConditions];
+    }
+
+    return ret as FilterQuery<T>;
   }
 
   /** @internal Splits a polymorphic target key like `imageable[Article]` into the property and target class names. */
@@ -873,6 +888,62 @@ export class QueryHelper {
         data[key] = (prop.customType as EncryptedType).blindIndexFor(undefined, data[k]);
       }
     }
+  }
+
+  /** A condition holding only raw fragments compares the column itself, so it is not about the value of the property. */
+  private static isRawCondition(cond: unknown): boolean {
+    if (Utils.isPlainObject(cond)) {
+      const values = Object.values(cond);
+      return values.length > 0 && values.every(value => isRaw(value));
+    }
+
+    return isRaw(cond);
+  }
+
+  /**
+   * With `encryption.allowPlaintext`, rows that are not encrypted yet have no blind index, so they are matched
+   * by comparing the column with the value itself, and left out when matching by the blind index. Only plain (in)equality with string and numeric values is covered.
+   */
+  private static getPlaintextCondition<T extends object>(
+    prop: EntityProperty<T>,
+    cond: unknown,
+    platform: Platform,
+    name: string,
+    blindIndex: string,
+  ): Dictionary | undefined {
+    if (!prop.blindIndex || !platform.getConfig().get('encryption').allowPlaintext) {
+      return undefined;
+    }
+
+    let values: unknown[];
+    let negate = false;
+
+    if (Utils.isPlainObject(cond)) {
+      const keys = Object.keys(cond);
+
+      if (keys.length !== 1 || !['$eq', '$ne', '$in', '$nin'].includes(keys[0])) {
+        return undefined;
+      }
+
+      values = Utils.asArray(cond[keys[0]]);
+      negate = keys[0] === '$ne' || keys[0] === '$nin';
+    } else {
+      values = Utils.asArray(cond);
+    }
+
+    const type = prop.customType as EncryptedType;
+    const operands = values.map(value => {
+      const plaintext = value == null || isRaw(value) ? undefined : type.getPlaintextValue(value);
+      return plaintext === undefined ? undefined : platform.getPlaintextOperand(plaintext);
+    });
+
+    if (operands.length === 0 || operands.includes(undefined)) {
+      return undefined;
+    }
+
+    const conds = operands.map(operand => ({ [name]: negate ? { $ne: operand } : operand }));
+
+    return { [blindIndex]: null, ...(conds.length === 1 ? conds[0] : { [negate ? '$and' : '$or']: conds }) };
   }
 
   /**

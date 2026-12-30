@@ -149,3 +149,27 @@ test('key rotation', async () => {
     orm.config.resetServiceCache();
   }
 });
+
+test('documents that are not encrypted yet can be found', async () => {
+  const plain = await MikroORM.init({
+    entities: [Member, Profile],
+    dbName: 'mikro_orm_encryption',
+    encryption: { keys: { 1: key1 }, allowPlaintext: true },
+  });
+  await plain.em.getCollection(Member).insertOne({ name: 'Old', email: 'old@example.com' } as any);
+  plain.em.create(Member, { name: 'New', email: 'new@example.com' });
+  await plain.em.flush();
+  plain.em.clear();
+
+  const find = async (where: object) => {
+    const members = await plain.em.fork().find(Member, where, { orderBy: { name: 'asc' } });
+    return members.map(member => member.name);
+  };
+
+  await expect(find({ email: 'old@example.com' })).resolves.toEqual(['Old']);
+  await expect(find({ email: ['old@example.com', 'new@example.com'] })).resolves.toEqual(['New', 'Old']);
+  await expect(find({ email: { $ne: 'old@example.com' } })).resolves.toEqual(['New']);
+  await expect(plain.encryption.reencrypt()).resolves.toEqual({ EncMember: 1 });
+  await expect(find({ email: 'old@example.com' })).resolves.toEqual(['Old']);
+  await plain.close(true);
+});

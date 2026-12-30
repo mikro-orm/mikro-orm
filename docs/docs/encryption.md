@@ -287,7 +287,19 @@ await MikroORM.init({
 3. Encrypt the remaining rows via `npx mikro-orm encryption:reencrypt` (or `orm.encryption.reencrypt()`).
 4. Remove `allowPlaintext`, and create and run a migration that makes the blind index column required.
 
-Until the third step is finished, the rows that are not encrypted yet cannot be found via the blind index.
+The application keeps working throughout. Until the third step is finished, a condition on a property with a blind index also matches the rows that are not encrypted yet, by comparing the column with the value itself:
+
+```sql
+select ... from `user` as `u0`
+where (`u0`.`email_blind_index` = '3d1d0efc36e152ff...' and `u0`.`email_blind_index` is not null)
+   or (`u0`.`email_blind_index` is null and `u0`.`email` = 'jon@snow.com')
+```
+
+This covers the equality operators with string and numeric values. It is not available on MS SQL Server and Oracle, where a `text` or `clob` column cannot be compared, so there the rows are found once they are encrypted.
+
+An entity loaded with a value that is not encrypted yet gets it encrypted the next time it is flushed.
+
+If the column holds values encrypted by your own [custom type](./custom-types.md), decrypt them in a migration first, or rewrite them with a script that uses `orm.encryption.encrypt()` and `orm.encryption.blindIndex()`.
 
 ## Rotating the keys
 

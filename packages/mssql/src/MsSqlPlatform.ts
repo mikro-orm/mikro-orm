@@ -73,6 +73,11 @@ export class MsSqlPlatform extends AbstractSqlPlatform {
     return new MsSqlNativeQueryBuilder(this);
   }
 
+  /** A `text` column cannot be used in a comparison. */
+  override getPlaintextOperand(): unknown {
+    return undefined;
+  }
+
   override usesOutputStatement(): boolean {
     return true;
   }

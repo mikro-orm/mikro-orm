@@ -25,6 +25,11 @@ import { MongoSchemaGenerator } from './MongoSchemaGenerator.js';
 
 /** Platform implementation for MongoDB. */
 export class MongoPlatform extends Platform {
+  /** Conditions are processed once here, and there are no raw fragments. */
+  override getPlaintextOperand(value: string): unknown {
+    return value;
+  }
+
   protected override readonly exceptionConverter: MongoExceptionConverter = new MongoExceptionConverter();
 
   /** Mongo always sorts null and missing values lowest, and cannot be asked for anything else. */
