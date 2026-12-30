@@ -178,7 +178,7 @@
     "oxlint": "1.100.0",
     "oxlint-tsgolint": "^7.0.0",
     "reflect-metadata": "0.2.2",
-    "rimraf": "6.1.6",
+    "rimraf": "6.1.7",
     "tsimp": "2.0.12",
     "tsx": "4.23.16",
     "typescript": "7.1.2",
