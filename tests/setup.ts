@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { Client as PgClient, type ClientConfig } from 'pg';
 import { MetadataStorage } from '@mikro-orm/core';
 
 process.env.MIKRO_ORM_ALLOW_GLOBAL_CONTEXT = '1';
@@ -75,11 +76,54 @@ function lockTestFile(testPath: string): void {
   }
 }
 
+// One run creates ~340 postgres databases, ~8 MB each on a tmpfs volume, so in the RAM of the docker VM.
+// Keeping them all until the global teardown gets the containers OOM-killed when a few runs overlap.
+const PG_DATABASES = Symbol.for('mikro-orm-tests:pg-databases');
+
+if (!(globalThis as any)[PG_DATABASES]) {
+  const databases = new Map<string, ClientConfig>();
+  (globalThis as any)[PG_DATABASES] = databases;
+  const query = PgClient.prototype.query as (...args: any[]) => any;
+  PgClient.prototype.query = function (this: PgClient, ...args: any[]) {
+    const name = /create database "([^"]+)"/.exec(args[0]?.text ?? args[0])?.[1];
+
+    if (name) {
+      databases.set(name, { host: this.host, port: this.port, user: this.user, database: this.database });
+    }
+
+    return query.apply(this, args);
+  };
+}
+
+async function dropCreatedPgDatabases(): Promise<void> {
+  const databases: Map<string, ClientConfig> = (globalThis as any)[PG_DATABASES];
+
+  for (const [name, config] of databases) {
+    // without `FORCE` the drop waits for open connections, those databases are left for the global teardown
+    const client = new PgClient({ ...config, statement_timeout: 500 });
+
+    try {
+      await client.connect();
+      await client.query(`drop database if exists "${name}"`);
+    } catch {
+      /* left for the global teardown */
+    } finally {
+      await client.end().catch(() => undefined);
+    }
+  }
+
+  databases.clear();
+}
+
 const testPath = expect.getState().testPath;
 
 if (testPath) {
   lockTestFile(testPath);
-  afterAll(unlockTestFile);
+  // registered before any hook of the test file, so it runs after all of them
+  afterAll(async () => {
+    await dropCreatedPgDatabases();
+    unlockTestFile();
+  });
 }
 
 function getCallSite(): string | null {

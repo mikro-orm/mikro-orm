@@ -1,26 +1,33 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { MongoClient } from 'mongodb';
 import { MongoMemoryReplSet } from 'mongodb-memory-server-core';
 import { Client as PgClient } from 'pg';
 import mysql from 'mysql2/promise';
 import { Connection as MssqlConnection, Request as MssqlRequest } from 'tedious';
 
-type SqlKind = 'postgres' | 'postgis' | 'mysql' | 'mariadb' | 'mssql';
-interface SqlTarget {
-  kind: SqlKind;
+type DbKind = 'postgres' | 'postgis' | 'mysql' | 'mariadb' | 'mssql' | 'mongo';
+interface DbTarget {
+  kind: DbKind;
   port: number;
 }
 
-const SQL_TARGETS: SqlTarget[] = [
+// Narrow-scope test scripts (currently only `test:sqlite`, used by the Windows CI matrix) don't
+// touch MongoDB, so skip the ~781MB binary download and 3-process replica-set spawn entirely.
+// It's wasted work on every run and a flake source on Windows where worker startup occasionally
+// emits unhandled errors that kill the vitest process before its try/catch can absorb them.
+const SKIP_MONGO = process.env.npm_lifecycle_event === 'test:sqlite';
+
+const DB_TARGETS: DbTarget[] = [
   { kind: 'postgres', port: 5432 },
   { kind: 'postgis', port: 5433 },
   { kind: 'mysql', port: 3308 },
   { kind: 'mariadb', port: 3309 },
   { kind: 'mssql', port: 1433 },
+  ...(SKIP_MONGO ? [] : [{ kind: 'mongo' as const, port: 27017 }]),
 ];
 
-const BASELINE_KEY = '__DB_BASELINE__';
 const SETUP_DONE_KEY = '__DB_SETUP_DONE__';
 
 // Both cleanup passes below are destructive across the *whole* database server, which is shared
@@ -32,6 +39,22 @@ const RUN_REGISTRY_DIR = path.join(os.tmpdir(), 'mikro-orm-test-runs');
 // A pid file left behind by a `kill -9`d run is only trusted for this long — pids get recycled, so
 // without a cutoff one unlucky recycled pid could disable cleanup forever.
 const RUN_REGISTRY_TTL = 6 * 60 * 60 * 1000;
+
+// Databases that existed before the first of the overlapping runs. Shared via a file, so the last run to
+// finish can clean up after all of them, and the next run can clean up after a killed one.
+const BASELINE_FILE = path.join(os.tmpdir(), 'mikro-orm-test-baseline.json');
+
+function readBaseline(): Record<string, string[]> | undefined {
+  try {
+    if (Date.now() - fs.statSync(BASELINE_FILE).mtimeMs < RUN_REGISTRY_TTL) {
+      return JSON.parse(fs.readFileSync(BASELINE_FILE, 'utf8'));
+    }
+  } catch {
+    /* no previous run, or it cleaned up after itself */
+  }
+
+  return undefined;
+}
 
 function isRunning(pid: number): boolean {
   try {
@@ -152,7 +175,16 @@ async function withMssql<T>(port: number, fn: (c: MssqlConnection) => Promise<T>
   }
 }
 
-async function listDbs(t: SqlTarget): Promise<string[] | null> {
+async function withMongo<T>(port: number, fn: (c: MongoClient) => Promise<T>): Promise<T> {
+  const client = new MongoClient(`mongodb://127.0.0.1:${port}`, { serverSelectionTimeoutMS: 2000 });
+  try {
+    return await fn(client);
+  } finally {
+    await client.close();
+  }
+}
+
+async function listDbs(t: DbTarget): Promise<string[] | null> {
   try {
     switch (t.kind) {
       case 'postgres':
@@ -172,13 +204,18 @@ async function listDbs(t: SqlTarget): Promise<string[] | null> {
           const rows = await mssqlQuery(c, 'SELECT name FROM sys.databases');
           return rows.map(r => String((r as any)[0].value));
         });
+      case 'mongo':
+        return await withMongo(t.port, async c => {
+          const { databases } = await c.db('admin').admin().listDatabases({ nameOnly: true });
+          return databases.map(d => d.name).filter(name => !['admin', 'config', 'local'].includes(name));
+        });
     }
   } catch {
     return null;
   }
 }
 
-async function dropExtras(t: SqlTarget, extras: string[]): Promise<string[]> {
+async function dropExtras(t: DbTarget, extras: string[]): Promise<string[]> {
   if (extras.length === 0) {
     return [];
   }
@@ -248,6 +285,18 @@ async function dropExtras(t: SqlTarget, extras: string[]): Promise<string[]> {
           }
         });
         break;
+      case 'mongo':
+        await withMongo(t.port, async c => {
+          for (const name of extras) {
+            try {
+              await c.db(name).dropDatabase();
+              dropped.push(name);
+            } catch {
+              /* skip */
+            }
+          }
+        });
+        break;
     }
   } catch {
     /* target unavailable */
@@ -259,7 +308,7 @@ async function dropExtras(t: SqlTarget, extras: string[]): Promise<string[]> {
 // Matches test DB names created by `bootstrap.ts` and most ad-hoc test files.
 // Conservative on purpose — only drops names that clearly came from a previous test run, so a
 // developer's hand-made DB on a shared instance is never touched at startup. Tests using other
-// names (e.g. GH-issue numbers) are still cleaned up by the diff-baseline teardown below.
+// names (e.g. GH-issue numbers) are cleaned up based on the shared baseline.
 const STALE_TEST_DB_PATTERN = /^mikro[_-]orm[_-]test/i;
 
 // `randomDbName()` embeds the creating run's pid, so these are safe to drop while other runs are active.
@@ -267,7 +316,7 @@ const RUN_DB_PATTERN = /^mikro_orm_test_r(\d+)_/;
 
 async function dropRunDbs(label: string, owned: (pid: number) => boolean): Promise<void> {
   await Promise.all(
-    SQL_TARGETS.map(async t => {
+    DB_TARGETS.map(async t => {
       const names = (await listDbs(t)) ?? [];
       const dropped = await dropExtras(
         t,
@@ -292,7 +341,7 @@ async function dropRunDbs(label: string, owned: (pid: number) => boolean): Promi
 // already exists"), cascading skips across the affected mssql test files.
 const MSSQL_DEFAULT_DATA_DIR = '/var/opt/mssql/data/';
 
-async function cleanupMssqlOrphanFiles(t: SqlTarget): Promise<number> {
+async function cleanupMssqlOrphanFiles(t: DbTarget): Promise<number> {
   try {
     return await withMssql(t.port, async c => {
       const sql =
@@ -335,13 +384,7 @@ export async function setup() {
 
   (globalThis as any)[SETUP_DONE_KEY] = true;
 
-  // Narrow-scope test scripts (currently only `test:sqlite`, used by the Windows CI matrix) don't
-  // touch MongoDB, so skip the ~781MB binary download and 3-process replica-set spawn entirely.
-  // It's wasted work on every run and a flake source on Windows where worker startup occasionally
-  // emits unhandled errors that kill the vitest process before its try/catch can absorb them.
-  const skipMongo = process.env.npm_lifecycle_event === 'test:sqlite';
-
-  if (!skipMongo && !(globalThis as any).__MONGOINSTANCE) {
+  if (!SKIP_MONGO && !(globalThis as any).__MONGOINSTANCE) {
     // The library picks a free port and only then spawns `mongod`, so another process can grab it
     // in between ("Port ... already in use"); a fresh attempt picks new ports.
     for (let attempt = 1; attempt <= 3; attempt++) {
@@ -376,15 +419,17 @@ export async function setup() {
   // Drop test DBs leftover from prior crashed runs. MSSQL in particular spends idle CPU on
   // every attached DB, so accumulated leftovers slow the container enough to cause connection
   // drops mid-run; cleaning them here stabilises parallel test execution.
+  const previous = readBaseline();
   const baseline: Record<string, string[]> = {};
   await Promise.all(
-    SQL_TARGETS.map(async t => {
+    DB_TARGETS.map(async t => {
       const initial = await listDbs(t);
       if (!initial) {
         return;
       }
 
-      const stale = initial.filter(name => STALE_TEST_DB_PATTERN.test(name));
+      const known = previous?.[`${t.kind}:${t.port}`];
+      const stale = initial.filter(name => STALE_TEST_DB_PATTERN.test(name) || (known && !known.includes(name)));
       if (stale.length > 0) {
         const dropped = await dropExtras(t, stale);
         if (dropped.length > 0) {
@@ -411,7 +456,7 @@ export async function setup() {
       baseline[`${t.kind}:${t.port}`] = cleaned ?? initial;
     }),
   );
-  (globalThis as any)[BASELINE_KEY] = baseline;
+  fs.writeFileSync(BASELINE_FILE, JSON.stringify(baseline));
 }
 
 export async function teardown() {
@@ -430,11 +475,10 @@ export async function teardown() {
 
   unregisterRun();
 
-  const baseline: Record<string, string[]> | undefined = (globalThis as any)[BASELINE_KEY];
+  const baseline = readBaseline();
 
-  // Everything created since our baseline is assumed to be ours, which only holds while we are the
-  // only run — a run that started after us owns databases we never saw. No baseline means another
-  // run was active at setup, so only our run-tagged databases are known to be ours.
+  // Everything created since the baseline is assumed to come from the test runs, but we can only drop
+  // it once no other run needs it, until then only our run-tagged databases are known to be unused.
   if (countOtherRuns() > 0 || !baseline) {
     // eslint-disable-next-line no-console
     console.log('[globalTeardown] another test run was active, dropping only the databases of this run');
@@ -443,7 +487,7 @@ export async function teardown() {
   }
 
   await Promise.all(
-    SQL_TARGETS.map(async t => {
+    DB_TARGETS.map(async t => {
       const before = baseline[`${t.kind}:${t.port}`];
       if (!before) {
         return;
@@ -466,4 +510,5 @@ export async function teardown() {
       }
     }),
   );
+  fs.rmSync(BASELINE_FILE, { force: true });
 }
