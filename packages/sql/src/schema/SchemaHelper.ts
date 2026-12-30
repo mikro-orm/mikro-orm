@@ -845,10 +845,6 @@ export abstract class SchemaHelper {
 
   /** Takes an index dropped ahead of `alterTable()` out of the diff, so it is only created there if the diff changes it. */
   protected skipDroppedIndex(diff: TableDifference, index: IndexDef): void {
-    if (index.primary) {
-      return;
-    }
-
     const changed = diff.changedIndexes[index.keyName] ?? diff.renamedIndexes[index.keyName];
 
     if (changed) {
@@ -862,7 +858,7 @@ export abstract class SchemaHelper {
 
   /** Whether an index dropped ahead of `alterTable()` is left as is by the diff, and so needs to be created again. */
   protected isIndexKept(diff: TableDifference, index: IndexDef): boolean {
-    return index.primary || (diff.toTable.hasIndex(index.keyName) && !diff.addedIndexes[index.keyName]);
+    return diff.toTable.hasIndex(index.keyName) && !diff.addedIndexes[index.keyName];
   }
 
   getPreAlterTable(tableDiff: TableDifference, safe: boolean): string[] {
