@@ -167,7 +167,7 @@ describe('TPT inheritance with a concurrency check', () => {
       `update \`bird\` set \`name\` = case when (\`id\` = ${id1}) then 'Polly!' when (\`id\` = ${id2}) then 'Hector!' else \`name\` end where \`id\` in (${id1}, ${id2})`,
     );
     expect(mock.mock.calls[2][0]).toMatch(
-      `select \`b1\`.\`id\`, \`p0\`.\`wingspan\` from \`parrot\` as \`p0\` inner join \`bird\` as \`b1\` on \`p0\`.\`id\` = \`b1\`.\`id\` where ((\`b1\`.\`id\` = ${id1} and \`p0\`.\`wingspan\` = 30) or (\`b1\`.\`id\` = ${id2} and \`p0\`.\`wingspan\` = 40))`,
+      `select \`p0\`.\`id\`, \`p0\`.\`wingspan\` from \`parrot\` as \`p0\` inner join \`bird\` as \`b1\` on \`p0\`.\`id\` = \`b1\`.\`id\` where ((\`p0\`.\`id\` = ${id1} and \`p0\`.\`wingspan\` = 30) or (\`p0\`.\`id\` = ${id2} and \`p0\`.\`wingspan\` = 40))`,
     );
     expect(mock.mock.calls[3][0]).toMatch(
       `update \`parrot\` set \`wingspan\` = case when (\`id\` = ${id1}) then 31 when (\`id\` = ${id2}) then 41 else \`wingspan\` end where (\`id\`, \`wingspan\`) in ((${id1}, 30), (${id2}, 40))`,

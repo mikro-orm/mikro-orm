@@ -94,8 +94,10 @@ export class QueryBuilderHelper {
       return defaultAlias;
     }
 
-    // Check if property is in the main entity's ownProps
-    if (meta.ownProps?.some(p => p.name === propName || p.fieldNames?.includes(propName))) {
+    // Check if property is in the main entity's ownProps, the PK is part of every table in the hierarchy
+    if (
+      meta.ownProps?.concat(meta.getPrimaryProps()).some(p => p.name === propName || p.fieldNames?.includes(propName))
+    ) {
       return defaultAlias;
     }
 
