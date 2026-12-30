@@ -34,6 +34,7 @@ beforeAll(async () => {
     entities: [User],
     dbName: ':memory:',
     encryption: { keys: { 1: key } },
+    compiledQueryCache: { enabled: true, verify: true },
   });
   await orm.schema.create();
 });
@@ -231,4 +232,20 @@ test('tampered values are rejected', async () => {
   );
   await orm.em.execute('update user set ssn = ?', ['plain']);
   await expect(orm.em.findOneOrFail(User, id)).rejects.toThrow(/Value of User.ssn is not encrypted/);
+});
+
+test('repeated lookups of the same shape match their own value', async () => {
+  const emails = Array.from({ length: 10 }, (_, i) => `user${i}@example.com`);
+  await orm.em.insertMany(
+    User,
+    emails.map((email, i) => ({ name: `User ${i}`, email })),
+  );
+
+  for (const [i, email] of emails.entries()) {
+    await expect(orm.em.fork().findOneOrFail(User, { email })).resolves.toMatchObject({ name: `User ${i}` });
+    await expect(orm.em.fork().find(User, { email: { $in: [email, 'nope'] } })).resolves.toMatchObject([
+      { name: `User ${i}` },
+    ]);
+    await expect(orm.em.fork().count(User, { email: { $ne: email } })).resolves.toBe(9);
+  }
 });
