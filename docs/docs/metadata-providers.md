@@ -56,6 +56,10 @@ await MikroORM.init({
 });
 ```
 
+Prefer it over `TsMorphMetadataProvider` when your project is on TypeScript 7.1 or newer, and keep using ts-morph with older TypeScript versions. `typescript` is an optional peer dependency of `@mikro-orm/core` and is loaded only when the types have to be read, so with a [pre-built metadata cache](./deployment.md#deploy-pre-built-cache) it does not need to be installed in production. The same rules for `entities`, `entitiesTs` and `.d.ts` files apply as with `TsMorphMetadataProvider`, and the metadata cache is enabled by default too.
+
+The compiler options are read from `./tsconfig.json` in the current working directory, use `discovery.tsConfigPath` to point to a different file. The provider is not part of the JSR package.
+
 ## ReflectMetadataProvider
 
 `ReflectMetadataProvider` uses `reflect-metadata` module to read the type from decorator metadata exported by TypeScript compiler.

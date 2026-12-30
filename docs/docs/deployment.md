@@ -2,7 +2,7 @@
 title: Deployment
 ---
 
-Under the hood, `MikroORM` uses [`ts-morph`](https://github.com/dsherret/ts-morph) to read TypeScript source files of all entities to be able to detect all types. Thanks to this, defining the type is enough for runtime validation.
+With `TsMorphMetadataProvider` or `TypeScriptMetadataProvider`, `MikroORM` reads TypeScript source files of all entities (via [`ts-morph`](https://github.com/dsherret/ts-morph) or the TypeScript API) to be able to detect all types. Thanks to this, defining the type is enough for runtime validation.
 
 This has some consequences for deployment of your application. Sometimes you will want to deploy only your compiled output, without TS source files at all. In that case, discovery process will probably fail. You have several options:
 
@@ -29,7 +29,7 @@ await MikroORM.init({
 });
 ```
 
-This way you can keep the `@mikro-orm/reflection` package as a development dependency only, use the CLI to create the cache bundle, and depend only on that in your production build.
+This way you can keep the `@mikro-orm/reflection` package (or `typescript` when you use `TypeScriptMetadataProvider`) as a development dependency only, use the CLI to create the cache bundle, and depend only on that in your production build.
 
 You may also optionally specify the path to save the cache file to, relative to a folder named "temp" within your current folder. For example
 
