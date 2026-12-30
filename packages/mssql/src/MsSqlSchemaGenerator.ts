@@ -4,6 +4,9 @@ import type { MsSqlDriver } from './MsSqlDriver.js';
 /** MSSQL rejects these unless they are the first statement in a query batch. */
 const BATCH_FIRST_STATEMENT = /^create\s+(or\s+alter\s+)?(trigger|view|proc(edure)?|function|schema)\b/i;
 
+/** A filtered index can't share a batch with the `alter table` adding a column its predicate refers to. */
+const FILTERED_INDEX = /^create\s+(unique\s+)?((non)?clustered\s+)?index\b.*\swhere\s/i;
+
 /** Schema generator with MSSQL-specific behavior for clearing and dropping schemas. */
 export class MsSqlSchemaGenerator extends SchemaGenerator {
   static override register(orm: MikroORM<MsSqlDriver>): void {
@@ -54,6 +57,6 @@ export class MsSqlSchemaGenerator extends SchemaGenerator {
   }
 
   protected override startsBatch(statement: string): boolean {
-    return BATCH_FIRST_STATEMENT.test(statement);
+    return BATCH_FIRST_STATEMENT.test(statement) || FILTERED_INDEX.test(statement);
   }
 }
