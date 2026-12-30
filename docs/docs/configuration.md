@@ -29,7 +29,7 @@ MikroORM.init({
 
 > You can also use the `mikro-orm discovery:export` CLI command to generate a barrel file with all entity imports from your source files. This works as a middle ground between folder-based discovery and manual entity arrays — see [Folder-based Discovery](./folder-based-discovery.md#generating-a-barrel-file-with-discoveryexport) for details.
 
-By default, the base `MetadataProvider` is used, which reads types from the entity definitions. To read them via `reflect-metadata` with legacy decorators, use `ReflectMetadataProvider` from `@mikro-orm/decorators/legacy`. You can also use `TsMorphMetadataProvider` by installing `@mikro-orm/reflection`. This provider will analyse your entity source files (or `.d.ts` type definition files). If you aim to use plain JavaScript instead of TypeScript, use `EntitySchema`.
+By default, the base `MetadataProvider` is used, which reads types from the entity definitions. To read them via `reflect-metadata` with legacy decorators, use `ReflectMetadataProvider` from `@mikro-orm/decorators/legacy`. You can also use `TsMorphMetadataProvider` by installing `@mikro-orm/reflection`. This provider will analyse your entity source files (or `.d.ts` type definition files). With TypeScript 7.1 or newer, `TypeScriptMetadataProvider` from `@mikro-orm/core/ts-reflection` does the same without the extra package. If you aim to use plain JavaScript instead of TypeScript, use `EntitySchema`.
 
 > You can also implement your own metadata provider and use it instead. To do so, extend the `MetadataProvider` class.
 
@@ -689,7 +689,7 @@ The `global` option can be:
 
 ## Metadata Cache
 
-Metadata discovery results are cached only when the metadata cache is enabled, which is the default with `TsMorphMetadataProvider`. You can enable or disable caching, or adjust how it works. Following example shows all possible options and their defaults (with `TsMorphMetadataProvider`):
+Metadata discovery results are cached only when the metadata cache is enabled, which is the default with `TsMorphMetadataProvider` and `TypeScriptMetadataProvider`. You can enable or disable caching, or adjust how it works. Following example shows all possible options and their defaults (with `TsMorphMetadataProvider`):
 
 ```ts
 MikroORM.init({

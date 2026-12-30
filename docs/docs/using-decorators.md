@@ -185,6 +185,8 @@ export class Article {
 
 The `TsMorphMetadataProvider` uses the TypeScript Compiler API (via [ts-morph](https://ts-morph.com)) to read type information directly from your source files. This is slower than `ReflectMetadataProvider`, but it supports inferring many options from the TypeScript source code.
 
+> With TypeScript 7.1 or newer, you can use the faster [`TypeScriptMetadataProvider`](./metadata-providers.md#typescriptmetadataprovider) from `@mikro-orm/core/ts-reflection` instead. It infers the same options and does not need `@mikro-orm/reflection`.
+
 **Installation:**
 
 ```bash npm2yarn
