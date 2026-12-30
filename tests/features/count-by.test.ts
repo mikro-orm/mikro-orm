@@ -1,6 +1,8 @@
 import { Collection, MikroORM, raw, Ref, ref } from '@mikro-orm/sqlite';
 import { EntityManager as CoreEntityManager } from '@mikro-orm/core';
 import {
+  Embeddable,
+  Embedded,
   Entity,
   Filter,
   ManyToOne,
@@ -118,13 +120,43 @@ class Publisher {
   }
 }
 
+@Embeddable()
+class Location {
+  @Property()
+  zone!: string;
+}
+
+@Embeddable()
+class Address {
+  @Property()
+  city!: string;
+
+  @Property()
+  country!: string;
+
+  @Embedded(() => Location)
+  location!: Location;
+
+  @Property({ persist: false })
+  label?: string;
+}
+
+@Entity()
+class Shop {
+  @PrimaryKey()
+  id!: number;
+
+  @Embedded(() => Address)
+  address!: Address;
+}
+
 let orm: MikroORM;
 
 beforeAll(async () => {
   orm = await MikroORM.init({
     metadataProvider: ReflectMetadataProvider,
     dbName: ':memory:',
-    entities: [Author, Book, Publisher, TenantAuthor, TenantBook],
+    entities: [Author, Book, Publisher, TenantAuthor, TenantBook, Shop],
   });
   await orm.schema.create();
 
@@ -166,6 +198,11 @@ beforeAll(async () => {
   em.create(TenantBook, { id: 3, title: 'tb3', author: tenantAuthors[1] });
   em.create(TenantBook, { id: 4, title: 'tb4', author: tenantAuthors[2] });
 
+  em.create(Shop, { id: 1, address: { city: 'Prague', country: 'CZ', location: { zone: 'A' } } });
+  em.create(Shop, { id: 2, address: { city: 'Prague', country: 'CZ', location: { zone: 'A' } } });
+  em.create(Shop, { id: 3, address: { city: 'Prague', country: 'CZ', location: { zone: 'B' } } });
+  em.create(Shop, { id: 4, address: { city: 'Brno', country: 'CZ', location: { zone: 'A' } } });
+
   await em.flush();
 });
 
@@ -191,6 +228,12 @@ test('em.countBy (composite FK relation groupBy)', async () => {
   const em = orm.em.fork();
   const counts = await em.countBy(TenantBook, 'author');
   expect(counts).toEqual({ '1~~~1': 2, '1~~~2': 1, '2~~~3': 1 });
+});
+
+test('em.countBy (inline embeddable groupBy)', async () => {
+  const em = orm.em.fork();
+  const counts = await em.countBy(Shop, 'address');
+  expect(counts).toEqual({ 'Prague~~~CZ~~~A': 2, 'Prague~~~CZ~~~B': 1, 'Brno~~~CZ~~~A': 1 });
 });
 
 test('em.countBy with where filter', async () => {
