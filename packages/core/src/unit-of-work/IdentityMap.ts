@@ -5,8 +5,8 @@ export class IdentityMap {
   readonly #defaultSchema?: string;
   readonly #registry = new Map<EntityCtor, Map<string, AnyEntity>>();
   /** Tracks alternate key hashes for each entity so we can clean them up on delete */
-  readonly #alternateKeys = new WeakMap<AnyEntity, Set<string>>();
-  readonly #storesWithAlternateKeys = new WeakSet<Map<string, unknown>>();
+  #alternateKeys?: WeakMap<AnyEntity, Set<string>>;
+  #storesWithAlternateKeys?: WeakSet<Map<string, unknown>>;
 
   constructor(defaultSchema?: string) {
     this.#defaultSchema = defaultSchema;
@@ -41,7 +41,8 @@ export class IdentityMap {
     const hash = this.getKeyHash(key, value, schema);
     const store = this.getStore((item as AnyEntity).__meta!.root);
     store.set(hash, item);
-    this.#storesWithAlternateKeys.add(store);
+    (this.#storesWithAlternateKeys ??= new WeakSet()).add(store);
+    this.#alternateKeys ??= new WeakMap();
     // Track this alternate key so we can clean it up when the entity is deleted
     let keys = this.#alternateKeys.get(item as AnyEntity);
 
@@ -60,7 +61,7 @@ export class IdentityMap {
     store.delete(this.getPkHash(item));
 
     // Also delete any alternate key entries for this entity
-    const altKeys = this.#alternateKeys.get(item as AnyEntity);
+    const altKeys = this.#alternateKeys?.get(item as AnyEntity);
 
     if (altKeys) {
       for (const hash of altKeys) {
@@ -70,7 +71,7 @@ export class IdentityMap {
         }
       }
 
-      this.#alternateKeys.delete(item as AnyEntity);
+      this.#alternateKeys!.delete(item as AnyEntity);
     }
   }
 
@@ -129,7 +130,7 @@ export class IdentityMap {
 
   private getEntities(store: Map<string, AnyEntity>): Iterable<AnyEntity> {
     // an entity indexed by alternate keys occupies several slots of its store
-    return this.#storesWithAlternateKeys.has(store) ? new Set(store.values()) : store.values();
+    return this.#storesWithAlternateKeys?.has(store) ? new Set(store.values()) : store.values();
   }
 
   /** Returns all hash keys currently in the identity map. */
