@@ -16,6 +16,7 @@ import {
   type EntityDataValue,
   type EntityDictionary,
   type EntityField,
+  EntityHelper,
   type EntityKey,
   EntityManagerType,
   type EntityMetadata,
@@ -2026,6 +2027,18 @@ export abstract class AbstractSqlDriver<
 
       if (coll.property.kind === ReferenceKind.ONE_TO_MANY) {
         const cols = coll.property.referencedColumnNames;
+        const mappedBy = coll.property.targetMeta!.properties[coll.property.mappedBy];
+
+        // no row can point to an owner without the target key, a `null` here would match all the detached ones
+        if (mappedBy.targetKey && wrapped.getTargetKeyValue(mappedBy.targetKey) == null) {
+          continue;
+        }
+
+        const fk = mappedBy.targetKey ? EntityHelper.getForeignKeyValue(coll.owner, mappedBy, meta) : pks;
+        // the always false branch forces parens, a raw `a or b` condition would otherwise match rows of other owners
+        const where = coll.property.where
+          ? { $or: [coll.property.where, { [cols.join(Utils.PK_SEPARATOR)]: [] }] }
+          : {};
         const qb = this.createQueryBuilder(coll.property.targetMeta!.class, options?.ctx, 'write').withSchema(
           this.getSchemaName(meta, options),
         );
@@ -2034,8 +2047,10 @@ export abstract class AbstractSqlDriver<
         if (coll.getSnapshot() === undefined) {
           if (coll.property.orphanRemoval) {
             const query = qb
-              .delete({ [coll.property.mappedBy]: pks })
-              .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } });
+              .delete({ [coll.property.mappedBy]: fk })
+              .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } })
+              .setFlag(QueryFlag.CONVERT_CUSTOM_TYPES)
+              .andWhere(where);
 
             await this.rethrow(query.execute());
             continue;
@@ -2043,8 +2058,10 @@ export abstract class AbstractSqlDriver<
 
           const query = qb
             .update({ [coll.property.mappedBy]: null })
-            .where({ [coll.property.mappedBy]: pks })
-            .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } });
+            .where({ [coll.property.mappedBy]: fk })
+            .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } })
+            .setFlag(QueryFlag.CONVERT_CUSTOM_TYPES)
+            .andWhere(where);
 
           await this.rethrow(query.execute());
           continue;
@@ -2052,7 +2069,7 @@ export abstract class AbstractSqlDriver<
 
         /* v8 ignore next */
         const query = qb
-          .update({ [coll.property.mappedBy]: pks })
+          .update({ [coll.property.mappedBy]: fk })
           .where({ [cols.join(Utils.PK_SEPARATOR)]: { $in: insertDiff } });
 
         await this.rethrow(query.execute());
