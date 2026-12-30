@@ -16,6 +16,7 @@ import {
   type EntityDataValue,
   type EntityDictionary,
   type EntityField,
+  EntityHelper,
   type EntityKey,
   EntityManagerType,
   type EntityMetadata,
@@ -2026,25 +2027,28 @@ export abstract class AbstractSqlDriver<
 
       if (coll.property.kind === ReferenceKind.ONE_TO_MANY) {
         const cols = coll.property.referencedColumnNames;
+        const ownerProp = coll.property.targetMeta!.properties[coll.property.mappedBy];
+
+        // nothing can reference an owner without the target key, and `null` would match the rows without any owner
+        if (ownerProp.targetKey && (coll.owner as Dictionary)[ownerProp.targetKey] == null) {
+          continue;
+        }
+
+        const fk = ownerProp.targetKey ? EntityHelper.getForeignKeyValue(coll.owner, ownerProp, meta) : pks;
         const qb = this.createQueryBuilder(coll.property.targetMeta!.class, options?.ctx, 'write').withSchema(
           this.getSchemaName(meta, options),
         );
         qb.setAbortOptions(pickAbortOptions(options));
 
         if (coll.getSnapshot() === undefined) {
-          if (coll.property.orphanRemoval) {
-            const query = qb
-              .delete({ [coll.property.mappedBy]: pks })
-              .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } });
+          const pk = cols.join(Utils.PK_SEPARATOR);
+          const query = coll.property.orphanRemoval ? qb.delete() : qb.update({ [coll.property.mappedBy]: null });
+          query.where({ [coll.property.mappedBy]: fk }).andWhere({ [pk]: { $nin: insertDiff } });
 
-            await this.rethrow(query.execute());
-            continue;
+          if (coll.property.where) {
+            // the always false branch forces parens, so a raw `a or b` condition cannot match rows of other owners
+            query.setFlag(QueryFlag.CONVERT_CUSTOM_TYPES).andWhere({ $or: [coll.property.where, { [pk]: [] }] });
           }
-
-          const query = qb
-            .update({ [coll.property.mappedBy]: null })
-            .where({ [coll.property.mappedBy]: pks })
-            .andWhere({ [cols.join(Utils.PK_SEPARATOR)]: { $nin: insertDiff } });
 
           await this.rethrow(query.execute());
           continue;
@@ -2052,7 +2056,7 @@ export abstract class AbstractSqlDriver<
 
         /* v8 ignore next */
         const query = qb
-          .update({ [coll.property.mappedBy]: pks })
+          .update({ [coll.property.mappedBy]: fk })
           .where({ [cols.join(Utils.PK_SEPARATOR)]: { $in: insertDiff } });
 
         await this.rethrow(query.execute());
