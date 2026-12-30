@@ -16,7 +16,7 @@ import { MetadataProvider } from './MetadataProvider.js';
 import { MetadataStorage } from './MetadataStorage.js';
 
 /** A property type as the TypeScript checker reports it, before the provider normalizes it. */
-export interface ReflectedPropertyType {
+interface ReflectedPropertyType {
   text: string;
   optional: boolean;
   array: boolean;
@@ -32,10 +32,7 @@ interface Session {
   ast: typeof Ast;
 }
 
-/**
- * Metadata provider that infers property types from TypeScript source files or declaration files via the TypeScript API.
- * Subclasses can read the types with a different compiler by overriding `reflectPropertyType`.
- */
+/** Metadata provider that infers property types from TypeScript source files or declaration files via the TypeScript 7 API. */
 export class TypeScriptMetadataProvider extends MetadataProvider {
   /** Package the TypeScript 7 API is loaded from. */
   protected static apiPackage = 'typescript';
@@ -45,7 +42,7 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
   readonly #types = new Map<string, Map<string, ReflectedPropertyType | undefined>>();
 
   /** Reads the declared type of `prop`, or returns `undefined` when the entity class has no such property. */
-  protected reflectPropertyType(meta: EntityMetadata, prop: EntityProperty): ReflectedPropertyType | undefined {
+  private reflectPropertyType(meta: EntityMetadata, prop: EntityProperty): ReflectedPropertyType | undefined {
     const key = this.getKey(meta);
 
     if (!this.#types.get(key)?.has(prop.name)) {
@@ -60,13 +57,13 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
   }
 
   /** Absolute path to the tsconfig file set via `discovery.tsConfigPath`. */
-  protected getTsConfigPath(): string {
+  private getTsConfigPath(): string {
     /* v8 ignore next */
     return fs.normalizePath(process.cwd(), this.config.get('discovery').tsConfigPath ?? './tsconfig.json');
   }
 
   /** Paths of the files to read the types from, `.js` entity paths are mapped to their `.d.ts` files. */
-  protected getSourcePaths(): string[] {
+  private getSourcePaths(): string[] {
     return Utils.values(MetadataStorage.getMetadata()).map(meta => {
       const path = fs.normalizePath(meta.path);
       /* v8 ignore next */
@@ -74,13 +71,13 @@ export class TypeScriptMetadataProvider extends MetadataProvider {
     });
   }
 
-  protected sourceFileNotFound(path: string): MetadataError {
+  private sourceFileNotFound(path: string): MetadataError {
     return new MetadataError(
       `Source file '${fs.relativePath(path, this.config.get('baseDir'))}' not found. Check your 'entitiesTs' option and verify you have 'compilerOptions.declaration' enabled in your 'tsconfig.json'. If you are using webpack, see https://bit.ly/35pPDNn`,
     );
   }
 
-  protected sourceClassNotFound(meta: EntityMetadata): MetadataError {
+  private sourceClassNotFound(meta: EntityMetadata): MetadataError {
     return new MetadataError(
       `Source class for entity ${meta.className} not found. Verify you have 'compilerOptions.declaration' enabled in your 'tsconfig.json'. If you are using webpack, see https://bit.ly/35pPDNn`,
     );
