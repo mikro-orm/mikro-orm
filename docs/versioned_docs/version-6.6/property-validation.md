@@ -53,7 +53,7 @@ class User {
 
   @Property({ persist: false })
   get fooBar() {
-    return foo + bar;
+    return this.foo + this.bar;
   }
 
 }
