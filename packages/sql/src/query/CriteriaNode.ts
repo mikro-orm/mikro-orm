@@ -82,7 +82,7 @@ export class CriteriaNode<T extends object> implements ICriteriaNode<T> {
     const type = this.prop ? this.prop.kind : null;
     // Polymorphic relations have a composite column set (discriminator + FK), but we only
     // need tuple-renaming when the payload is itself a tuple (entity ref expanded by
-    // `convertCompositeEntityRefs`) or an array-valued operator like `$in`. Scalar payloads
+    // `CompositeKey`) or an array-valued operator like `$in`. Scalar payloads
     // such as `null` or `{ $ne: null }` keep single-column semantics against `fieldNames[0]`.
     const polymorphicComposite =
       !!this.prop?.polymorphic &&

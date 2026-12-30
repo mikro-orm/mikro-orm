@@ -1,4 +1,5 @@
 import { CompiledQueryCache } from './CompiledQueryCache.js';
+import { CompositeKey } from './CompositeKey.js';
 import { Reference } from '../entity/Reference.js';
 import { DANGEROUS_PROPERTY_NAMES, Utils } from './Utils.js';
 import type {
@@ -269,7 +270,8 @@ export class QueryHelper {
       return false;
     }
 
-    if (meta.primaryKeys.every(pk => pk in where) && Utils.getObjectKeysSize(where) === meta.primaryKeys.length) {
+    // composite keys are handled by `CompositeKey.normalizeCondition()`
+    if (!meta.compositePK && meta.primaryKeys[0] in where && Utils.getObjectKeysSize(where) === 1) {
       return (
         !!key &&
         !GroupOperator[key as keyof typeof GroupOperator] &&
@@ -279,10 +281,7 @@ export class QueryHelper {
             !Utils.isPlainObject(where[k]) ||
             Object.keys(where[k]).every(v => {
               if (Utils.isOperator(v, false)) {
-                // multi-value operators (e.g. `$in`/`$nin`) cannot be inlined into a composite
-                // PK tuple — `getPrimaryKeyValues` would flatten the operator's array alongside
-                // the sibling PK values, producing a malformed `(col1, col2) IN ((a, b))` clause
-                return !meta.compositePK || !Array.isArray(where[k][v]);
+                return true;
               }
 
               if (
@@ -406,7 +405,7 @@ export class QueryHelper {
     }
 
     if (meta && root) {
-      QueryHelper.convertCompositeEntityRefs(where as Dictionary, meta);
+      where = CompositeKey.normalizeCondition(where, meta) as FilterQuery<T>;
     }
 
     if (platform.getConfig().get('ignoreUndefinedInQuery') && where && typeof where === 'object') {
@@ -475,24 +474,21 @@ export class QueryHelper {
       // wrap top level operators (except platform allowed operators) with PK
       if (Utils.isOperator(key) && root && meta && !platform.isAllowedTopLevelOperator(key as string)) {
         const rootPrimaryKey = Utils.getPrimaryKeyHash(meta.primaryKeys);
-        o[rootPrimaryKey] = { [key]: QueryHelper.processWhere<T>({ ...options, where: value, root: false }) };
-        return o;
+        const cond = { [rootPrimaryKey]: { [key]: value } } as FilterQuery<T>;
+        return Object.assign(o, QueryHelper.processWhere<T>({ ...options, where: cond, root: false }));
       }
 
       const prop = customExpression ? null : this.findProperty(key, options);
-      const keys = prop?.joinColumns?.length ?? 0;
-      const composite = keys > 1;
+      const primaryKey = !prop && !!meta?.compositePK && key === Utils.getPrimaryKeyHash(meta.primaryKeys);
+      const keyColumns = primaryKey ? meta.keyColumns : prop?.polymorphic ? undefined : prop?.keyColumns;
+      const composite = (prop?.joinColumns?.length ?? 0) > 1;
 
       if (prop?.customType && convertCustomTypes && !isRaw(value)) {
         value = QueryHelper.processCustomType<T>(prop, value, platform, undefined, true);
-      } else if (
-        !prop &&
-        meta?.compositePK &&
-        convertCustomTypes &&
-        Array.isArray(value) &&
-        key === Utils.getPrimaryKeyHash(meta.primaryKeys)
-      ) {
-        value = QueryHelper.processCompositeCustomTypes(value, meta, platform) as typeof value;
+      } else if (keyColumns?.some(column => column.prop.customType) && convertCustomTypes) {
+        value = CompositeKey.mapValues(value, keyColumns, (val, { prop }) =>
+          prop.customType ? QueryHelper.processCustomType(prop, val as FilterQuery<T>, platform, undefined, true) : val,
+        ) as typeof value;
       }
 
       // oxfmt-ignore
@@ -516,8 +512,8 @@ export class QueryHelper {
       // oxfmt-ignore
       if (Array.isArray(value) && !Utils.isOperator(key) && !QueryHelper.isSupportedOperator(key as string) && !(customExpression && Raw.getKnownFragment(key)!.params.length > 0) && options.type !== 'orderBy') {
         // comparing single composite key - use $eq instead of $in
-        const op = composite && !value.every(v => Array.isArray(v)) ? '$eq' : '$in';
-        o[key as string] = { [op]: value };
+        const tuple = (composite || !!keyColumns) && !value.every(v => Array.isArray(v));
+        o[key as string] = composite && tuple ? { $eq: value } : { $in: tuple ? [value] : value };
 
         return o;
       }
@@ -847,34 +843,6 @@ export class QueryHelper {
     return ret;
   }
 
-  /**
-   * Composite PK conditions are keyed by a hash of all the PK names, which `findProperty` cannot
-   * resolve, so the custom types have to be applied positionally instead.
-   */
-  private static processCompositeCustomTypes<T extends object>(
-    value: unknown[],
-    meta: EntityMetadata<T>,
-    platform: Platform,
-  ): unknown[] {
-    const props = meta.primaryKeys.map(pk => meta.properties[pk]);
-
-    if (!props.some(prop => prop.customType)) {
-      return value;
-    }
-
-    // the tuple can be longer than the PK when the user passes a malformed condition
-    const convert = (tuple: unknown[]) =>
-      tuple.map((val, idx) => {
-        if (!props[idx]?.customType) {
-          return val;
-        }
-
-        return QueryHelper.processCustomType(props[idx], val as FilterQuery<T>, platform, undefined, true);
-      });
-
-    return value.every(val => Array.isArray(val)) ? value.map(val => convert(val as unknown[])) : convert(value);
-  }
-
   private static isSupportedOperator(key: string): boolean {
     return !!QueryHelper.SUPPORTED_OPERATORS.find(op => key === op);
   }
@@ -897,108 +865,6 @@ export class QueryHelper {
     const meta = entityName ? options.metadata.find<T>(entityName) : undefined;
 
     return meta?.properties[propName];
-  }
-
-  /**
-   * Converts entity references for composite FK properties into flat arrays
-   * of correctly-ordered join column values, before processParams flattens them
-   * incorrectly due to shared FK columns.
-   */
-  private static convertCompositeEntityRefs<T extends object>(where: Dictionary, meta: EntityMetadata<T>): void {
-    if (!Utils.isPlainObject(where)) {
-      return;
-    }
-
-    for (const k of Object.keys(where)) {
-      if (k in GroupOperator) {
-        if (Array.isArray(where[k])) {
-          where[k].forEach((sub: Dictionary) => this.convertCompositeEntityRefs(sub, meta));
-        }
-
-        continue;
-      }
-
-      if (k === '$not') {
-        this.convertCompositeEntityRefs(where[k], meta);
-        continue;
-      }
-
-      const prop = meta.properties[k as EntityKey<T>];
-      const polymorphic = !!prop?.polymorphic && (prop.fieldNames?.length ?? 0) > 1;
-      const composite = (prop?.joinColumns?.length ?? 0) > 1;
-
-      if (!polymorphic && !composite) {
-        continue;
-      }
-
-      const expand = (entity: any) =>
-        polymorphic
-          ? this.extractPolymorphicJoinColumnValues(entity, prop)
-          : this.extractJoinColumnValues(entity, prop);
-      const expandItem = (item: unknown) => {
-        const entity = Reference.isReference(item) ? item.unwrap() : item;
-        return Utils.isEntity(entity) ? expand(entity) : item;
-      };
-      const w = where[k];
-      const expanded = expandItem(w);
-
-      if (expanded !== w) {
-        where[k] = expanded;
-      } else if (Array.isArray(w)) {
-        where[k] = w.map(expandItem);
-      } else if (Utils.isPlainObject(w)) {
-        for (const op of Object.keys(w)) {
-          if (!Utils.isOperator(op, false)) {
-            continue;
-          }
-
-          w[op] = Array.isArray(w[op]) ? w[op].map(expandItem) : expandItem(w[op]);
-        }
-      }
-    }
-  }
-
-  /**
-   * Extracts values for a FK's join columns from an entity by traversing the FK chain.
-   * Handles shared FK columns (e.g., tenant_id referenced by multiple FKs) correctly.
-   */
-  private static extractJoinColumnValues(entity: any, prop: EntityProperty): any[] {
-    return prop.referencedColumnNames.map(refCol => {
-      return this.extractColumnValue(entity, prop.targetMeta!, refCol);
-    });
-  }
-
-  /**
-   * Expands a polymorphic entity reference to `[discriminatorValue, ...joinColumnValues]`,
-   * matching the column order of `prop.fieldNames`.
-   */
-  private static extractPolymorphicJoinColumnValues(entity: any, prop: EntityProperty): any[] {
-    const discriminator = this.findDiscriminatorValue(prop.discriminatorMap!, entity.constructor);
-    return [discriminator, ...this.extractJoinColumnValues(entity, prop)];
-  }
-
-  /**
-   * Extracts the value for a specific column from an entity by finding which PK property
-   * owns that column and recursively traversing FK references.
-   */
-  private static extractColumnValue(entity: any, meta: EntityMetadata, columnName: string): any {
-    for (const pk of meta.primaryKeys) {
-      const pkProp = meta.properties[pk];
-      const colIdx = pkProp.fieldNames.indexOf(columnName);
-
-      if (colIdx !== -1) {
-        const value = entity[pk];
-
-        if (pkProp.targetMeta && Utils.isEntity(value, true)) {
-          const refCol = pkProp.referencedColumnNames[colIdx];
-          return this.extractColumnValue(value, pkProp.targetMeta, refCol);
-        }
-
-        return value;
-      }
-    }
-
-    return null;
   }
 
   /**

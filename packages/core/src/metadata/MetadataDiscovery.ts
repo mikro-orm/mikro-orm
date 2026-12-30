@@ -11,6 +11,7 @@ import {
 } from '../typings.js';
 import { compareArrays, Utils } from '../utils/Utils.js';
 import { QueryHelper } from '../utils/QueryHelper.js';
+import { CompositeKey } from '../utils/CompositeKey.js';
 import type { Configuration } from '../utils/Configuration.js';
 import { MetadataValidator } from './MetadataValidator.js';
 import { MetadataProvider } from './MetadataProvider.js';
@@ -248,6 +249,8 @@ export class MetadataDiscovery {
     this.#metadataProvider.combineCache();
     const referencingProperties = this.indexReferencingProperties(filtered);
 
+    discovered.forEach(meta => CompositeKey.initMetadata(meta));
+
     return discovered.map(meta => {
       meta = this.#metadata.get(meta.class);
       meta.sync(true);
@@ -256,6 +259,8 @@ export class MetadataDiscovery {
       if (meta.inheritanceType === 'tpt') {
         this.computeTPTOwnProps(meta);
       }
+
+      CompositeKey.initMetadata(meta);
 
       return meta;
     });

@@ -28,6 +28,7 @@ import type { Platform } from './platforms/Platform.js';
 import type { Configuration } from './utils/Configuration.js';
 import type { Raw } from './utils/RawQueryFragment.js';
 import { Utils } from './utils/Utils.js';
+import type { KeyColumn } from './utils/CompositeKey.js';
 import { EntityComparator } from './utils/EntityComparator.js';
 import type { EntityManager } from './EntityManager.js';
 import type { EventSubscriber } from './events/EventSubscriber.js';
@@ -1534,6 +1535,8 @@ export interface EntityProperty<Owner = any, Target = any> {
   generated?: string | Raw | GeneratedColumnCallback<Owner>;
   customType?: Type<any>;
   customTypes: (Type<any> | undefined)[];
+  /** @internal Columns of the composite key a condition on this relation is compared to. */
+  keyColumns?: KeyColumn[];
   hasConvertToJSValueSQL: boolean;
   hasConvertToDatabaseValueSQL: boolean;
   autoincrement?: boolean;
@@ -2066,6 +2069,8 @@ export interface EntityMetadata<Entity = any, Class extends EntityCtor<Entity> =
   primaryKeys: EntityKey<Entity>[];
   simplePK: boolean; // whether the PK can be compared via `===`, e.g. simple scalar without a custom mapped type
   compositePK: boolean;
+  /** @internal Columns of the primary key, set only when there are more of them. */
+  keyColumns?: KeyColumn[];
   versionProperty: EntityKey<Entity>;
   concurrencyCheckKeys: Set<EntityKey<Entity>>;
   serializedPrimaryKey?: EntityKey<Entity>;

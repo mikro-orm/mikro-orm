@@ -162,40 +162,7 @@ export class QueryBuilderHelper {
     const fields = Utils.splitPrimaryKeys(field);
 
     if (fields.length > 1) {
-      const parts: string[] = [];
-
-      for (const p of fields) {
-        const [a, f] = this.splitField(p);
-        const prop = this.getProperty(f, a);
-        const fkIdx2 = prop?.fieldNames.findIndex(name => name === f) ?? -1;
-
-        if (fkIdx2 !== -1) {
-          parts.push(
-            this.mapper(
-              a !== this.#alias ? `${a}.${prop!.fieldNames[fkIdx2]}` : prop!.fieldNames[fkIdx2],
-              type,
-              value,
-              alias,
-            ),
-          );
-        } else if (prop) {
-          parts.push(...prop.fieldNames.map(f => this.mapper(a !== this.#alias ? `${a}.${f}` : f, type, value, alias)));
-        } else {
-          parts.push(this.mapper(a !== this.#alias ? `${a}.${f}` : f, type, value, alias));
-        }
-      }
-
-      // flatten the value if we see we are expanding nested composite key
-      // hackish, but cleaner solution would require quite a lot of refactoring
-      if (fields.length !== parts.length && Array.isArray(value)) {
-        value.forEach(row => {
-          if (Array.isArray(row)) {
-            const tmp = Utils.flatten(row);
-            row.length = 0;
-            row.push(...tmp);
-          }
-        });
-      }
+      const parts = this.expandKeyFields(fields).map(column => this.mapper(column, type, value, alias));
 
       return raw('(' + parts.map(part => this.#platform.quoteIdentifier(part)).join(', ') + ')');
     }
@@ -883,10 +850,7 @@ export class QueryBuilderHelper {
       const singleTuple = !value[op].every((v: unknown) => Array.isArray(v));
 
       if (!this.#platform.allowsComparingTuples()) {
-        const mapped = fields.map(field => {
-          const [a, f] = this.splitField(field as EntityKey);
-          return this.mapper(a === this.#alias ? f : field, type);
-        });
+        const mapped = this.expandKeyFields(fields).map(f => this.mapper(f, type));
 
         if (op === '$in' || op === '$nin') {
           const conds = value[op].map(() => {
@@ -920,7 +884,7 @@ export class QueryBuilderHelper {
       if (singleTuple) {
         const tmp =
           value[op].length === 1 && Utils.isPlainObject(value[op][0]) ? fields.map(f => value[op][0][f]) : value[op];
-        const sql = `(${fields.map(() => '?').join(', ')})`;
+        const sql = `(${tmp.map(() => '?').join(', ')})`;
         value[op] = raw(sql, tmp);
       }
     }
@@ -1012,6 +976,17 @@ export class QueryBuilderHelper {
     }
 
     return { sql: parts.join(' and '), params };
+  }
+
+  /** A part of a composite key can be a relation with a composite key too, so it can stand for more columns. */
+  private expandKeyFields(fields: string[]): string[] {
+    return fields.flatMap(field => {
+      const [a, f] = this.splitField(field as EntityKey);
+      const prop = this.getProperty(f, a);
+      const columns = prop && !prop.fieldNames.includes(f) ? prop.fieldNames : [f];
+
+      return columns.map(column => (a !== this.#alias ? `${a}.${column}` : column));
+    });
   }
 
   private getValueReplacement(
