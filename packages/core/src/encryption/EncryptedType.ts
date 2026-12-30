@@ -21,6 +21,7 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
    */
   readonly #snapshots = new WeakMap<object, Snapshot>();
   readonly #runtimeType: string;
+  #binding?: string;
 
   constructor(
     readonly inner?: Type<any, any>,
@@ -35,7 +36,7 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
       return value;
     }
 
-    return this.encryptor.encrypt(this.serialize(value));
+    return this.encryptor.encrypt(this.serialize(value), this.binding);
   }
 
   override convertToJSValue(value: string | null | undefined): unknown {
@@ -78,11 +79,13 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
    */
   blindIndexFor(owner: unknown, value: unknown): string | null | undefined {
     if (value == null || typeof owner !== 'object' || owner === null) {
-      return value == null ? (value as null | undefined) : this.encryptor.blindIndex(this.getBlindIndexInput(value));
+      return value == null
+        ? (value as null | undefined)
+        : this.encryptor.blindIndex(this.getBlindIndexInput(value), this.binding);
     }
 
     const snapshot = this.getSnapshot(owner, value);
-    snapshot.blindIndex ??= this.encryptor.blindIndex(this.getBlindIndexInput(value));
+    snapshot.blindIndex ??= this.encryptor.blindIndex(this.getBlindIndexInput(value), this.binding);
 
     return snapshot.blindIndex;
   }
@@ -92,7 +95,7 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
    * @internal
    */
   getBlindIndexes(value: unknown): string[] {
-    return this.encryptor.blindIndexes(this.getBlindIndexInput(value));
+    return this.encryptor.blindIndexes(this.getBlindIndexInput(value), this.binding);
   }
 
   /** @internal */
@@ -109,9 +112,7 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
    * @internal
    */
   getPlaintextValue(value: unknown): string | undefined {
-    if (this.inner) {
-      value = this.inner.convertToDatabaseValue(value, this.platform!, { mode: 'serialization' });
-    }
+    value = this.toInnerDatabaseValue(value);
 
     if (typeof value === 'number' || typeof value === 'bigint') {
       return String(value);
@@ -147,7 +148,29 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
   }
 
   override getColumnType(prop: EntityProperty, platform: Platform): string {
-    return platform.getTextTypeDeclarationSQL({});
+    return platform.getEncryptedTypeDeclarationSQL();
+  }
+
+  /**
+   * The table and column the values belong to. They are part of what gets authenticated and hashed, so a value
+   * copied to another column does not decrypt, and equal values of different columns have different blind indexes.
+   * The schema is left out, so the same value works in every schema of a multi-tenant setup.
+   */
+  private get binding(): string {
+    if (this.#binding === undefined) {
+      const prop = this.prop!;
+      const options = typeof prop.encrypted === 'object' ? prop.encrypted.binding : undefined;
+      let owner = this.meta!;
+
+      // with table per type inheritance, the column lives in the table of the entity that declares it
+      while (owner.tptParent?.properties[prop.name]) {
+        owner = owner.tptParent;
+      }
+
+      this.#binding = JSON.stringify([options?.tableName ?? owner.tableName, options?.fieldName ?? prop.fieldNames[0]]);
+    }
+
+    return this.#binding;
   }
 
   private get encryptor(): Encryptor {
@@ -159,7 +182,7 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
     let snapshot = this.#snapshots.get(owner);
 
     if (snapshot?.plaintext !== plaintext) {
-      snapshot = { plaintext, ciphertext: this.encryptor.encrypt(plaintext) };
+      snapshot = { plaintext, ciphertext: this.encryptor.encrypt(plaintext, this.binding) };
       this.#snapshots.set(owner, snapshot);
     }
 
@@ -179,16 +202,28 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
     }
 
     try {
-      return this.encryptor.decrypt(value);
+      return this.encryptor.decrypt(value, this.binding);
     } catch (e) {
       throw new EncryptionError(`Failed to decrypt ${this.path}: ${(e as Error).message}`);
     }
   }
 
+  private toInnerDatabaseValue(value: unknown): unknown {
+    if (!this.inner) {
+      return value;
+    }
+
+    const converted = this.inner.convertToDatabaseValue(value, this.platform!, { mode: 'serialization' });
+    // some types wrap a string to control how it is quoted in a query, e.g. as a Unicode literal
+    const primitive = converted != null && typeof converted === 'object' ? converted.valueOf() : converted;
+
+    return typeof primitive === 'string' ? primitive : converted;
+  }
+
   /** The first character says how to restore the value, the rest is the value itself. */
   private serialize(value: unknown): string {
     if (this.inner) {
-      value = this.inner.convertToDatabaseValue(value, this.platform!, { mode: 'serialization' });
+      value = this.toInnerDatabaseValue(value);
     } else if (this.#runtimeType === 'Date' && (typeof value === 'string' || typeof value === 'number')) {
       value = new Date(value);
     }
@@ -238,7 +273,10 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
       }
     }
 
-    return this.inner ? this.inner.convertToJSValue(value, this.platform!, { mode: 'serialization' }) : value;
+    // `force` as the value comes from the ciphertext, never already parsed by the driver
+    return this.inner
+      ? this.inner.convertToJSValue(value, this.platform!, { mode: 'serialization', force: true })
+      : value;
   }
 
   /** Existing unencrypted values come from a text column, while the property can be of any type. */

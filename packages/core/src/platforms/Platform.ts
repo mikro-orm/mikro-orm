@@ -79,6 +79,11 @@ export abstract class Platform {
     return false;
   }
 
+  /** Column type of an encrypted property, it has to hold a text of any length. */
+  getEncryptedTypeDeclarationSQL(): string {
+    return this.getTextTypeDeclarationSQL({});
+  }
+
   /**
    * Returns the operand for comparing the column of an encrypted property with a value that is not encrypted yet,
    * or `undefined` when such a column cannot be compared. Used with the `encryption.allowPlaintext` option.

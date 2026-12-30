@@ -187,3 +187,69 @@ test('documents that are not encrypted yet can be found', async () => {
   await expect(find({ email: 'old@example.com' })).resolves.toEqual(['Old']);
   await plain.close(true);
 });
+
+test('raw updates with operators and dotted paths never store the plain value', async () => {
+  await seed();
+  const docs = () => orm.em.getCollection(Member).find().sort({ name: -1 }).toArray();
+  const where = { email: 'jon@snow.com' };
+
+  await orm.em.nativeUpdate(Member, where, { $set: { email: 'PLAIN1@x.com', salary: 11 } } as any);
+  await orm.em.nativeUpdate(Member, { email: 'PLAIN1@x.com' }, { 'profile.phone': 'PLAIN2' } as any);
+  await orm.em.nativeUpdate(Member, { email: 'PLAIN1@x.com' }, { $set: { 'profile.phone': 'PLAIN3' } } as any);
+  expect(JSON.stringify(await docs())).not.toMatch(/PLAIN\d/);
+
+  const jon = await orm.em.fork().findOneOrFail(Member, { profile: { phone: 'PLAIN3' } });
+  expect(jon).toMatchObject({ email: 'PLAIN1@x.com', salary: 11, profile: { phone: 'PLAIN3' } });
+
+  await orm.em.nativeUpdate(Member, { email: 'PLAIN1@x.com' }, { $unset: { 'profile.phone': '' } } as any);
+  const [doc] = await docs();
+  expect(doc).not.toHaveProperty('profile_phone');
+  expect(doc).not.toHaveProperty('profile_phoneBlindIndex');
+
+  await expect(orm.em.nativeUpdate(Member, { email: 'PLAIN1@x.com' }, { $inc: { salary: 1 } } as any)).rejects.toThrow(
+    'Operator $inc cannot be used with encrypted property EncMember.salary',
+  );
+  await expect(
+    orm.em.nativeUpdate(Member, { email: 'PLAIN1@x.com' }, { $rename: { name: 'email' } } as any),
+  ).rejects.toThrow('Operator $rename cannot be used with encrypted property EncMember.email');
+  await orm.em.nativeUpdate(Member, { email: 'PLAIN1@x.com' }, { $set: { name: 'Jon Snow' } } as any);
+  expect((await docs())[0].name).toBe('Jon Snow');
+
+  // removing the value removes its blind index too
+  await orm.em.nativeUpdate(Member, { email: 'PLAIN1@x.com' }, { $unset: { email: '' } } as any);
+  const [unset] = await docs();
+  expect(unset).not.toHaveProperty('email');
+  expect(unset).not.toHaveProperty('emailBlindIndex');
+});
+
+test('re-encrypting does not overwrite a concurrent write', async () => {
+  await seed();
+  orm.config.set('encryption', { keys: { 1: key1, 2: key2 } });
+  orm.config.resetServiceCache();
+  const driver = orm.em.getDriver();
+  const nativeUpdate = driver.nativeUpdate.bind(driver);
+  let done = false;
+
+  // another request changes a document after the batch was read, and before it is written
+  const spy = vi.spyOn(driver, 'nativeUpdate').mockImplementation(async (...args) => {
+    if (!done) {
+      done = true;
+      await orm.em.fork().nativeUpdate(Member, { name: 'Jon' }, { salary: 999 });
+    }
+
+    return nativeUpdate(...args);
+  });
+
+  try {
+    await orm.encryption.reencrypt();
+    spy.mockRestore();
+    await expect(orm.em.fork().findOneOrFail(Member, { name: 'Jon' })).resolves.toMatchObject({ salary: 999 });
+    await orm.encryption.reencrypt();
+    const docs = await orm.em.getCollection(Member).find().toArray();
+    expect(JSON.stringify(docs)).not.toContain('enc:v1:1:');
+  } finally {
+    spy.mockRestore();
+    orm.config.set('encryption', { keys: { 1: key1 } });
+    orm.config.resetServiceCache();
+  }
+});

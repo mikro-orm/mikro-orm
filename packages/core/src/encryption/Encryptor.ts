@@ -99,17 +99,22 @@ export class Encryptor {
     this.setKeys(keys);
   }
 
-  encrypt(plaintext: string): string {
+  /**
+   * The `binding` identifies what the value belongs to (its table and column). It is authenticated together with
+   * the value, so the ciphertext cannot be decrypted for anything else.
+   */
+  encrypt(plaintext: string, binding: string): string {
     this.ensureLoaded();
     const crypto = this.#crypto!;
     const iv = crypto.randomBytes(IV_LENGTH);
     const cipher = crypto.createCipheriv('aes-256-gcm', this.#keys.get(this.#currentKey!)!.cipher, iv);
+    cipher.setAAD(Buffer.from(binding, 'utf8'));
     const payload = Buffer.concat([iv, cipher.update(plaintext, 'utf8'), cipher.final(), cipher.getAuthTag()]);
 
     return `${PREFIX}${this.#currentKey}:${payload.toString('base64url')}`;
   }
 
-  decrypt(value: string): string {
+  decrypt(value: string, binding: string): string {
     this.ensureLoaded();
     const keyId = Encryptor.getKeyId(value);
     const key = this.#keys.get(keyId);
@@ -126,6 +131,7 @@ export class Encryptor {
 
     const decipher = this.#crypto!.createDecipheriv('aes-256-gcm', key.cipher, payload.subarray(0, IV_LENGTH));
     decipher.setAuthTag(payload.subarray(payload.length - TAG_LENGTH));
+    decipher.setAAD(Buffer.from(binding, 'utf8'));
 
     try {
       return (
@@ -133,24 +139,30 @@ export class Encryptor {
         decipher.final('utf8')
       );
     } catch {
-      throw new EncryptionError(`Value cannot be decrypted with the encryption key '${keyId}'`);
+      throw new EncryptionError(
+        `Value cannot be decrypted with the encryption key '${keyId}', it was modified, encrypted with another key, or encrypted for another column`,
+      );
     }
   }
 
   /** Computes the blind index with the current key. */
-  blindIndex(plaintext: string): string {
+  blindIndex(plaintext: string, binding: string): string {
     this.ensureLoaded();
-    return this.hmac(this.#keys.get(this.#currentKey!)!, plaintext);
+    return this.hmac(this.#keys.get(this.#currentKey!)!, plaintext, binding);
   }
 
   /** Computes the blind index with every known key, so values written before a key rotation can be still matched. */
-  blindIndexes(plaintext: string): string[] {
+  blindIndexes(plaintext: string, binding: string): string[] {
     this.ensureLoaded();
-    return [...this.#keys.values()].map(key => this.hmac(key, plaintext));
+    return [...this.#keys.values()].map(key => this.hmac(key, plaintext, binding));
   }
 
-  private hmac(key: DerivedKey, plaintext: string): string {
-    return this.#crypto!.createHmac('sha256', key.blindIndex).update(plaintext, 'utf8').digest('hex');
+  /** The binding is a JSON array, so where it ends and the value starts is never ambiguous. */
+  private hmac(key: DerivedKey, plaintext: string, binding: string): string {
+    return this.#crypto!.createHmac('sha256', key.blindIndex)
+      .update(binding, 'utf8')
+      .update(plaintext, 'utf8')
+      .digest('hex');
   }
 
   private ensureLoaded(): void {

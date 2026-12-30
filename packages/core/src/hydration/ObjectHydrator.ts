@@ -504,6 +504,8 @@ export class ObjectHydrator extends Hydrator {
 
               const prop3 = {
                 ...prop2,
+                // an encrypted value is bound to its column, which only the property of the owner knows
+                customType: childProp.customType instanceof EncryptedType ? childProp.customType : prop2?.customType,
                 name: childProp.name,
                 embedded: childProp.embedded,
                 embeddedProps: childProp.embeddedProps,

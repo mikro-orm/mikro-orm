@@ -14,12 +14,12 @@ import {
   type EntityName,
   type EntityProperty,
   EncryptedType,
+  EncryptionError,
   type FilterQuery,
   type FindByCursorOptions,
   type FindOneOptions,
   type FindOptions,
   GroupOperator,
-  isRaw,
   type NativeInsertUpdateManyOptions,
   type NativeInsertUpdateOptions,
   PolymorphicRef,
@@ -369,28 +369,98 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
 
   /**
    * Custom types are not applied to raw data in this driver, but an encrypted property must never be stored as is.
+   * Covers plain keys, dotted paths of embedded properties and the update operators.
    */
   private encryptData<T extends object>(
     entityName: EntityName<T>,
     data: EntityDictionary<T>,
     options: { convertCustomTypes?: boolean },
     properties = this.metadata.find(entityName)?.properties as Dictionary<EntityProperty> | undefined,
+    operator?: string,
   ): EntityDictionary<T> {
     if (options.convertCustomTypes === false || !properties) {
       return data;
     }
 
     const copy: Dictionary = { ...data };
-    QueryHelper.inlineBlindIndexes(copy, properties);
+    const assigns = !operator || operator === '$set' || operator === '$setOnInsert';
+    const find = (key: unknown) => {
+      let prop: EntityProperty | undefined;
+      let props: Dictionary<EntityProperty> | undefined = properties;
+
+      for (const part of String(key).split('.')) {
+        prop = props?.[part];
+        props = prop?.embeddedProps;
+      }
+
+      return prop?.customType instanceof EncryptedType ? prop : undefined;
+    };
+    const reject = (prop: EntityProperty) => {
+      const path = `${Utils.className(entityName)}.${prop.name}`;
+      return new EncryptionError(`Operator ${operator} cannot be used with encrypted property ${path}`);
+    };
+
+    if (assigns) {
+      QueryHelper.inlineBlindIndexes(copy, properties);
+    }
 
     for (const k of Object.keys(copy)) {
-      const prop = properties[k];
+      const value = copy[k];
 
-      if (prop?.customType instanceof EncryptedType && !isRaw(copy[k])) {
-        copy[k] = prop.customType.convertToDatabaseValue(copy[k]);
-      } else if (prop?.kind === ReferenceKind.EMBEDDED && prop.embeddedProps && Utils.isPlainObject(copy[k])) {
-        copy[k] = this.encryptData(entityName, copy[k] as EntityDictionary<T>, options, prop.embeddedProps);
+      if (k.startsWith('$') && Utils.isPlainObject(value)) {
+        copy[k] = this.encryptData(entityName, value as EntityDictionary<T>, options, properties, k);
+        continue;
       }
+
+      const prop = find(k);
+      const renamed = operator === '$rename' ? find(value) : undefined;
+
+      if (renamed) {
+        throw reject(renamed);
+      }
+
+      if (!prop) {
+        const embedded = properties[k];
+
+        if (
+          assigns &&
+          embedded?.kind === ReferenceKind.EMBEDDED &&
+          embedded.embeddedProps &&
+          Utils.isPlainObject(value)
+        ) {
+          copy[k] = this.encryptData(
+            entityName,
+            value as EntityDictionary<T>,
+            options,
+            embedded.embeddedProps,
+            operator,
+          );
+        }
+
+        continue;
+      }
+
+      // a dotted path is replaced with the property of the owner, which is what the column is mapped by
+      const dotted = k.includes('.');
+      const type = prop.customType as EncryptedType;
+
+      if (operator === '$unset') {
+        if (prop.blindIndex && dotted) {
+          copy[prop.blindIndex] = value;
+        } else if (prop.blindIndex) {
+          copy[Object.keys(properties).find(key => properties[key].name === prop.blindIndex)!] = value;
+        }
+      } else if (!assigns) {
+        throw reject(prop);
+      } else if (dotted && prop.blindIndex) {
+        copy[prop.blindIndex] = type.blindIndexFor(undefined, value);
+      }
+
+      if (dotted) {
+        delete copy[k];
+      }
+
+      copy[dotted ? prop.name : k] = operator === '$unset' ? value : type.convertToDatabaseValue(value);
     }
 
     return copy as EntityDictionary<T>;

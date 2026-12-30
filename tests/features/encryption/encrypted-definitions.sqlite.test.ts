@@ -24,8 +24,6 @@ const Customer = defineEntity({
     avatar: p.blob().encrypted().nullable(),
     roles: p.array().encrypted().nullable(),
     address: () => p.embedded(Address).nullable(),
-    billing: () => p.embedded(Address).object().nullable(),
-    previous: () => p.embedded(Address).array().nullable(),
   },
 });
 
@@ -115,24 +113,15 @@ test('defineEntity with various types, lazy properties and embeddables', async (
     avatar: Buffer.from([1, 2, 3]),
     roles: ['king', 'crow'],
     address: { city: 'Winterfell', street: 'Main 1' },
-    billing: { city: 'Castle Black', street: 'Wall 2' },
-    previous: [
-      { city: 'Winterfell', street: 'Crypt 3' },
-      { city: 'Dragonstone', street: 'Cave 4' },
-    ],
   });
   await orm.em.flush();
   orm.em.clear();
 
   const [row] = await orm.em.execute('select * from customer');
-  expect(JSON.stringify(row)).not.toMatch(/@snow|knows nothing|123\.45|9007199254740993|Main 1|Wall 2|Crypt 3|Cave 4/i);
+  expect(JSON.stringify(row)).not.toMatch(/@snow|knows nothing|123\.45|9007199254740993|Main 1/i);
   expect(row.address_city).toBe('Winterfell');
   expect(row.address_street).toMatch(/^enc:v1:main:/);
   expect(row.address_street_blind_index).toMatch(/^[0-9a-f]{64}$/);
-  expect(JSON.parse(row.billing)).toMatchObject({
-    city: 'Castle Black',
-    street: expect.stringMatching(/^enc:v1:main:/),
-  });
 
   const mock = mockLogger(orm);
   const loaded = await orm.em.findOneOrFail(Customer, { email: 'jon@snow.COM' });
@@ -145,11 +134,6 @@ test('defineEntity with various types, lazy properties and embeddables', async (
   expect(loaded.avatar).toEqual(Buffer.from([1, 2, 3]));
   expect(loaded.roles).toEqual(['king', 'crow']);
   expect(loaded.address).toEqual({ city: 'Winterfell', street: 'Main 1' });
-  expect(loaded.billing).toEqual({ city: 'Castle Black', street: 'Wall 2' });
-  expect(loaded.previous).toEqual([
-    { city: 'Winterfell', street: 'Crypt 3' },
-    { city: 'Dragonstone', street: 'Cave 4' },
-  ]);
 
   await orm.em.populate(loaded, ['notes']);
   expect(loaded.notes).toBe('knows nothing');
@@ -159,18 +143,14 @@ test('defineEntity with various types, lazy properties and embeddables', async (
 
   await expect(orm.em.count(Customer, { address: { street: 'Main 1' } })).resolves.toBe(1);
   await expect(orm.em.count(Customer, { address: { street: 'Main 2' } })).resolves.toBe(0);
-  await expect(orm.em.count(Customer, { billing: { street: 'Wall 2' } })).resolves.toBe(1);
-  await expect(orm.em.count(Customer, { billing: { street: 'Wall 3' } })).resolves.toBe(0);
 
   loaded.address!.street = 'Main 2';
-  loaded.billing!.street = 'Wall 3';
   loaded.avatar![0] = 9;
   await orm.em.flush();
   expect(mock.mock.calls.filter(call => call[0].includes('update'))).toHaveLength(1);
   orm.em.clear();
 
   const reloaded = await orm.em.findOneOrFail(Customer, { address: { street: 'Main 2' } });
-  expect(reloaded.billing!.street).toBe('Wall 3');
   expect(reloaded.avatar).toEqual(Buffer.from([9, 2, 3]));
 });
 

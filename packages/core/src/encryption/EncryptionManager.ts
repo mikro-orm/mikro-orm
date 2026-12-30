@@ -10,7 +10,7 @@ import type {
   FilterQuery,
 } from '../typings.js';
 import { Utils } from '../utils/Utils.js';
-import { QueryOrder } from '../enums.js';
+import { LockMode, QueryOrder } from '../enums.js';
 import { EncryptionError } from '../errors.js';
 import { EncryptedType } from './EncryptedType.js';
 import { Encryptor } from './Encryptor.js';
@@ -114,6 +114,12 @@ export class EncryptionManager {
     const meta = this.#em.getMetadata().get(entityName);
     const type = meta.properties[property]?.customType;
 
+    if (meta.embeddable) {
+      throw new EncryptionError(
+        `${meta.className} is an embeddable, use the entity that embeds it and the name of its embedded property, e.g. 'address_${property}'`,
+      );
+    }
+
     if (!(type instanceof EncryptedType)) {
       throw new EncryptionError(`${meta.className}.${property} is not an encrypted property`);
     }
@@ -139,9 +145,10 @@ export class EncryptionManager {
     options: ReencryptOptions,
   ): Promise<number> {
     const driver = this.#em.getDriver();
+    const platform = this.#em.getPlatform();
     const currentKey = this.#em.config.getEncryptor().currentKey;
     const batchSize = options.batchSize ?? 500;
-    const transactional = this.#em.getPlatform().supportsTransactions() && this.#em.config.get('implicitTransactions');
+    const transactional = platform.supportsTransactions() && this.#em.config.get('implicitTransactions');
     const pks = meta.primaryKeys;
     const fields = Utils.unique([
       ...pks,
@@ -156,7 +163,7 @@ export class EncryptionManager {
       // rows keep their position while being updated, so a composite key can be paged by offset
       const where = (last && pks.length === 1 ? { [pks[0]]: { $gt: last[pks[0]] } } : {}) as FilterQuery<any>;
       const batch = async (ctx?: Transaction) => {
-        const rows = await driver.find<any>(meta.class, where, {
+        const page: Dictionary[] = await driver.find<any>(meta.class, where, {
           ctx,
           fields: fields as never[],
           orderBy: orderBy as never,
@@ -164,20 +171,51 @@ export class EncryptionManager {
           offset: pks.length === 1 ? undefined : offset,
           convertCustomTypes: false,
         } as never);
+        let rows = page;
 
-        for (const row of rows as Dictionary[]) {
+        // a row changed after it was read would be overwritten with its old value, so the batch is read again
+        // with a lock, in a query of its own, as not every database can lock the rows of a limited query
+        if (ctx && page.length > 0) {
+          const keys = page.map(row => Object.fromEntries(pks.map(pk => [pk, row[pk]])));
+          const cond = pks.length === 1 ? { [pks[0]]: { $in: keys.map(key => key[pks[0]]) } } : { $or: keys };
+          rows = await driver.find<any>(
+            meta.class,
+            cond as FilterQuery<any>,
+            {
+              ctx,
+              fields: fields as never[],
+              convertCustomTypes: false,
+              lockMode: LockMode.PESSIMISTIC_WRITE,
+            } as never,
+          );
+        }
+
+        for (const row of rows) {
           const data = this.reencryptRow(row, props, currentKey, !!options.force);
 
           if (data) {
-            const cond = Object.fromEntries(pks.map(pk => [pk, row[pk]])) as FilterQuery<any>;
-            await driver.nativeUpdate<any>(meta.class, cond, data, { ctx, convertCustomTypes: false });
-            updated++;
+            const cond = Object.fromEntries(pks.map(pk => [pk, row[pk]])) as Dictionary;
+
+            // without a lock, the row is updated only when it still holds what was read
+            for (const prop of ctx ? [] : props) {
+              const operand = prop.name in data ? platform.getPlaintextOperand(row[prop.name]) : undefined;
+
+              if (operand !== undefined) {
+                cond[prop.name] = operand;
+              }
+            }
+
+            const res = await driver.nativeUpdate<any>(meta.class, cond as FilterQuery<any>, data, {
+              ctx,
+              convertCustomTypes: false,
+            });
+            updated += res.affectedRows > 0 ? 1 : 0;
           }
         }
 
-        last = rows.at(-1);
+        last = page.at(-1);
 
-        return rows.length;
+        return page.length;
       };
       const count = transactional
         ? await this.#em.fork().transactional(em => batch(em.getTransactionContext()))

@@ -6,9 +6,9 @@ sidebar_label: Encryption
 import Tabs from '@theme/Tabs';
 import TabItem from '@theme/TabItem';
 
-MikroORM can encrypt the value of a property before it is sent to the database, and decrypt it when the entity is loaded. The encryption happens in your application, so the database, its backups, replicas and query logs only ever see the ciphertext, and the keys never leave the application. It works the same way with every driver, including MongoDB and SQLite.
+MikroORM can encrypt the value of a property before it is sent to the database, and decrypt it when the entity is loaded. The encryption happens in your application, so the database, its backups, replicas and query logs only ever see the ciphertext, and the keys never leave the application. It is available with every driver, including MongoDB and SQLite. The few differences between them are noted below.
 
-Values are encrypted with AES-256-GCM, which also detects any tampering with the stored value. To query an encrypted property, you can maintain a [blind index](#querying-with-a-blind-index) next to it.
+Values are encrypted with AES-256-GCM, which also authenticates them: a stored value that was modified, or copied from another column, fails to decrypt (see [what a value is bound to](#what-a-value-is-bound-to)). To query an encrypted property, you can maintain a [blind index](#querying-with-a-blind-index) next to it.
 
 ## Setup
 
@@ -165,7 +165,7 @@ console.log(loaded.ssn); // '123-45-6789'
 console.log(loaded.salary); // 1000
 ```
 
-Any scalar property can be encrypted, including numbers, dates, JSON, arrays, enums, buffers and properties with a [custom type](./custom-types.md), as well as properties of [embeddables](./embeddables.md). The column is always created as `text`, regardless of the property type, as it holds the ciphertext:
+Scalar properties of any type can be encrypted, including numbers, dates, JSON, arrays, enums, buffers and properties with a [custom type](./custom-types.md), as well as properties of inline [embeddables](./embeddables.md). The column is always created as `text` (`nvarchar(max)` on MS SQL Server, `clob` on Oracle), regardless of the property type, as it holds the ciphertext:
 
 ```
 enc:v1:1:xIVKTPpW0sZdg2qDxb2Cs6c36nf7VRTfzfk7SdU96iyT4M94Doko
@@ -173,7 +173,7 @@ enc:v1:1:xIVKTPpW0sZdg2qDxb2Cs6c36nf7VRTfzfk7SdU96iyT4M94Doko
 
 An unchanged value keeps its ciphertext, so loading an entity and flushing it does not produce any update query. A changed value is encrypted again with a new random IV.
 
-The following cannot be encrypted: primary keys, relations, versioning and concurrency check properties, generated columns, and properties with a database default or a check constraint.
+The following cannot be encrypted: primary keys, relations, versioning and concurrency check properties, generated columns, properties with a database default or a check constraint, and properties of embeddables stored as JSON (`object: true` or `array: true`), whose values are out of reach for conditions, indexes and re-encryption.
 
 :::caution
 
@@ -295,7 +295,7 @@ where (`u0`.`email_blind_index` = '3d1d0efc36e152ff...' and `u0`.`email_blind_in
    or (`u0`.`email_blind_index` is null and `u0`.`email` = 'jon@snow.com')
 ```
 
-This covers the equality operators with string and numeric values. It is not available on MS SQL Server and Oracle, where a `text` or `clob` column cannot be compared, so there the rows are found once they are encrypted.
+This covers the equality operators with string and numeric values. It is not available on Oracle, where a `clob` column cannot be compared, so there the rows are found once they are encrypted. Note that such a query carries the plain value, so it can show up in the query log until the data are encrypted.
 
 An entity loaded with a value that is not encrypted yet gets it encrypted the next time it is flushed.
 
@@ -303,7 +303,7 @@ If the column holds values encrypted by your own [custom type](./custom-types.md
 
 ## Rotating the keys
 
-To replace a key, add the new one to `keys`. The last key is used for encrypting, the others only for decrypting the existing values. Use the `currentKey` option if you want to pick the encryption key explicitly:
+To replace a key, add the new one to `keys`. The last key is used for encrypting, the others only for decrypting the existing values. JavaScript lists numeric keys of an object first, in ascending order, regardless of how you wrote them, so `{ legacy: ..., 2: ... }` ends with `legacy`. Set the `currentKey` option to pick the encryption key explicitly, which is the safer choice whenever there is more than one:
 
 ```ts
 await MikroORM.init({
@@ -312,6 +312,7 @@ await MikroORM.init({
       1: process.env.ENCRYPTION_KEY_OLD,
       2: process.env.ENCRYPTION_KEY,
     },
+    currentKey: 2,
   },
 });
 ```
@@ -329,11 +330,40 @@ const result = await orm.encryption.reencrypt();
 // { User: 1250, Account: 0 }
 ```
 
-The rows are processed in batches (500 by default, see the `batchSize` option), each in its own transaction, and it is safe to run the command again if it gets interrupted. Once it finishes, the old key is no longer used and you can remove it.
+The rows are processed in batches (500 by default, see the `batchSize` option), each in its own transaction that locks the rows it rewrites, so a concurrent update of the same row waits instead of being overwritten. Without transactions (e.g. on a standalone MongoDB server), a row is rewritten only if it still holds the value that was read. It is safe to run the command again if it gets interrupted. Once it reports no updated rows, the old key is no longer used and you can remove it.
+
+Re-encryption covers the tables of the discovered entities in their configured schema. With a wildcard schema, run it for each tenant schema yourself.
 
 :::info
 
 During the rotation, a unique constraint on a blind index cannot see that two rows hold the same value when their blind indexes were computed with different keys. Finish the rotation before relying on the constraint again.
+
+:::
+
+## What a value is bound to
+
+Every value is bound to the table and the column it is stored in. Both names are authenticated together with the ciphertext and are part of what the blind index hashes, so:
+
+- a ciphertext copied to another column or table does not decrypt,
+- the same value has different blind indexes in different columns, so they cannot be correlated.
+
+The schema is not part of it, so the values of a multi-tenant setup with one schema per tenant are interchangeable between the tenants. A value is not bound to its row either: copying a ciphertext to another row of the same column, or putting back an older one, is not detected.
+
+For an embedded property, the column is the prefixed one (e.g. `address_street`). With single table inheritance, the table is the one of the root entity, and with table per type inheritance, the one of the entity that declares the property. In MongoDB, it is the collection and the field name.
+
+:::caution Renaming a table or a column
+
+The existing values stay bound to the old names. After a rename, they can no longer be decrypted and their blind indexes no longer match, unless you say what they were encrypted for via the `binding` option:
+
+```ts
+// the table was renamed from `user` to `customer`, the column from `email` to `mail`
+mail: p.string().encrypted({
+  blindIndex: true,
+  binding: { tableName: 'user', fieldName: 'email' },
+}),
+```
+
+Both keys are optional and default to the current name. Keep the option for as long as the data exist, or rewrite the data: there is no automated way to move the values to a new binding yet. The same applies to changing the prefix of an embedded property, as it changes the column names.
 
 :::
 
@@ -355,7 +385,8 @@ await em.execute('update user set ssn = ? where id = ?', [
 ## Good to know
 
 - **[Result cache](./caching.md)** holds the encrypted values, the same as the database does.
-- **Logging** of queries shows the ciphertext and the blind indexes, never the plain values.
+- **Logging** of queries shows the ciphertext and the blind indexes. The plain value appears only in the lookups of data that are [not encrypted yet](#encrypting-existing-data). Error messages that print the condition you passed, like the one of `em.findOneOrFail()`, contain what you passed.
 - **Length of the ciphertext** is about 1.4 times the length of the value plus 50 characters, so it reveals the approximate length of the value.
+- **MongoDB** raw updates (`em.nativeUpdate()` and `em.upsert()`) encrypt the values given directly, via a dotted path, or in `$set` and `$setOnInsert`. Other update operators (`$inc`, `$rename`, ...) throw when used with an encrypted property.
 - **Losing a key** means losing the data encrypted with it. Back the keys up separately from the database.
-- **Other applications** reading the same database need the key to decrypt the values. The format is `enc:v1:<key id>:<payload>`, where the payload is the base64url encoded 12-byte IV, the ciphertext and the 16-byte authentication tag. The AES key is derived from the configured key via HKDF-SHA256 with the info `mikro-orm:encryption` (and `mikro-orm:blind-index` for the HMAC key), and the plain value is prefixed with one character describing its type (`s` for strings, `j` for JSON, `d` for dates, `b` for base64 encoded binary data and `n` for bigints).
+- **Other applications** reading the same database need the key to decrypt the values. The format is `enc:v1:<key id>:<payload>`, where the payload is the base64url encoded 12-byte IV, the ciphertext and the 16-byte authentication tag. The AES key is derived from the configured key via HKDF-SHA256 with the info `mikro-orm:encryption` (and `mikro-orm:blind-index` for the HMAC key). The additional authenticated data are the JSON array of the table and the column name, e.g. `["user","email"]`, and the blind index is the HMAC-SHA256 of that array followed by the plain value. The plain value is prefixed with one character describing its type (`s` for strings, `j` for JSON, `d` for dates, `b` for base64 encoded binary data and `n` for bigints).

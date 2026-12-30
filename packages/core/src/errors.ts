@@ -707,6 +707,16 @@ export class MetadataError<T extends AnyEntity = AnyEntity> extends ValidationEr
     );
   }
 
+  static encryptedPropertyInObjectEmbeddable(
+    meta: EntityMetadata,
+    embedded: EntityProperty,
+    prop: EntityProperty,
+  ): MetadataError {
+    return new MetadataError(
+      `${meta.className}.${embedded.name} is stored as JSON, so its property '${prop.name}' cannot be encrypted. Encrypted properties are supported only in inline embeddables.`,
+    );
+  }
+
   static duplicateBlindIndexProperty(meta: EntityMetadata, prop: EntityProperty, name: string): MetadataError {
     return new MetadataError(
       `${meta.className}.${prop.name} needs the '${name}' property for its blind index, but the entity already defines it.`,

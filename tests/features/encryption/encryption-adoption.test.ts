@@ -113,3 +113,38 @@ describe.each(Utils.keys(options))('encrypting properties of an existing table [
     await after.close(true);
   });
 });
+
+test('existing unicode values survive on mssql', async () => {
+  const Before = defineEntity({
+    name: 'AdoptNote',
+    properties: { id: p.integer().primary(), text: p.string() },
+  });
+  const After = defineEntity({
+    name: 'AdoptNote',
+    properties: { id: p.integer().primary(), text: p.string().encrypted({ blindIndex: true }) },
+  });
+  const init = (entities: (typeof Before | typeof After)[], encryption = {}) =>
+    MikroORM.init<IDatabaseDriver>({
+      driver: PLATFORMS.mssql,
+      dbName: 'mikro_orm_encryption_adoption',
+      password: 'Root.Root',
+      entities,
+      encryption,
+    });
+  const text = 'Žluťoučký kůň 日本 🎉';
+
+  const before = await init([Before]);
+  await before.schema.refresh();
+  before.em.create(Before, { text });
+  await before.em.flush();
+  await before.close(true);
+
+  const orm = await init([After], { keys, allowPlaintext: true });
+  await orm.schema.update();
+  await expect(orm.schema.getUpdateSchemaSQL({ wrap: false })).resolves.toBe('');
+  await expect(orm.em.fork().findOneOrFail(After, { text })).resolves.toMatchObject({ text });
+  await expect(orm.encryption.reencrypt()).resolves.toEqual({ AdoptNote: 1 });
+  await expect(orm.em.fork().findOneOrFail(After, { text })).resolves.toMatchObject({ text });
+  await orm.schema.dropDatabase();
+  await orm.close(true);
+});

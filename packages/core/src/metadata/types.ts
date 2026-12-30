@@ -879,4 +879,10 @@ export interface EncryptedOptions {
    * the same blind index, so anyone with read access to the database can tell which rows hold the same value.
    */
   blindIndex?: boolean | BlindIndexOptions;
+  /**
+   * Every value is bound to the table and column it is stored in: it cannot be decrypted, and its blind index
+   * does not match, anywhere else. After renaming the table or the column, set the names the existing values
+   * were encrypted with here, otherwise they become unreadable. Defaults to the current table and column names.
+   */
+  binding?: { tableName?: string; fieldName?: string };
 }

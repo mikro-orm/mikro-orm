@@ -101,3 +101,24 @@ test('helpers for raw queries', async () => {
   expect(() => orm.encryption.encrypt(Raw, 'id', 1)).toThrow('Raw.id is not an encrypted property');
   await orm.close();
 });
+
+test('properties of object and array embeddables cannot be encrypted', async () => {
+  const Address = defineEntity({
+    name: 'Address',
+    embeddable: true,
+    properties: { city: p.string(), street: p.string().encrypted() },
+  });
+  const init = (address: () => any) => {
+    const User = defineEntity({ name: 'User', properties: { id: p.integer().primary(), address } });
+    return MikroORM.init({ entities: [User, Address], dbName: ':memory:' });
+  };
+
+  await expect(init(() => p.embedded(Address).object())).rejects.toThrow(
+    "User.address is stored as JSON, so its property 'street' cannot be encrypted. Encrypted properties are supported only in inline embeddables.",
+  );
+  await expect(init(() => p.embedded(Address).array())).rejects.toThrow(
+    "User.address is stored as JSON, so its property 'street' cannot be encrypted.",
+  );
+  const orm = await init(() => p.embedded(Address));
+  await orm.close();
+});

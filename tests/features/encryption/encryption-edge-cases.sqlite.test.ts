@@ -291,3 +291,35 @@ test('`node:crypto` is required', () => {
   vi.spyOn(process, 'getBuiltinModule').mockReturnValue(undefined as never);
   expect(() => Encryptor.generateKey()).toThrow('Encrypted properties require the `node:crypto` module');
 });
+
+test('numeric types keep their runtime type', async () => {
+  const Price = defineEntity({
+    name: 'Price',
+    properties: {
+      id: p.integer().primary(),
+      rate: p.double().encrypted({ blindIndex: true }),
+      amount: p.decimal('number').encrypted({ blindIndex: true }),
+      precise: p.decimal().encrypted({ blindIndex: true }),
+      views: p.bigint('number').encrypted({ blindIndex: true }),
+      total: p.bigint().encrypted({ blindIndex: true }),
+      ratio: p.float().encrypted({ blindIndex: true }),
+    },
+  });
+  const orm = await MikroORM.init({ entities: [Price], dbName: ':memory:', encryption: { keys: { 1: key } } });
+  orms.push(orm);
+  await orm.schema.create();
+  const values = { rate: 1.5, amount: 2.5, precise: '3.50', views: 7, total: 9007199254740993n, ratio: 0.25 };
+  orm.em.create(Price, values);
+  await orm.em.flush();
+  orm.em.clear();
+
+  const price = await orm.em.findOneOrFail(Price, 1);
+  expect({ ...price }).toEqual({ id: 1, ...values });
+  const mock = mockLogger(orm);
+  await orm.em.flush();
+  expect(mock).not.toHaveBeenCalled();
+
+  for (const [name, value] of Object.entries(values)) {
+    await expect(orm.em.fork().count(Price, { [name]: value })).resolves.toBe(1);
+  }
+});

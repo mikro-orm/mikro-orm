@@ -531,8 +531,10 @@ export class QueryHelper {
         // the ciphertext is random, the value can be matched only via its blind index
         const alias = name.substring(0, name.length - prop.name.length);
         const target = prop.blindIndex ? alias + prop.blindIndex : name;
-        const cond = QueryHelper.processEncryptedCondition(prop, value, path);
-        const plaintext = QueryHelper.getPlaintextCondition(prop, value, platform, name, target);
+        // in an embeddable, the property of its owner is the one that knows the column the value is bound to
+        const owned = QueryHelper.findOwnedProperty(prop, options.embeddedProps);
+        const cond = QueryHelper.processEncryptedCondition(owned, value, path);
+        const plaintext = QueryHelper.getPlaintextCondition(owned, value, platform, name, target);
 
         if (plaintext) {
           plaintextConditions.push({ $or: [{ $and: [{ [target]: cond }, { [target]: { $ne: null } }] }, plaintext] });
@@ -595,6 +597,9 @@ export class QueryHelper {
           ...options,
           where: value,
           entityName: targetMeta?.class ?? entityName,
+          embeddedProps: targetMeta
+            ? QueryHelper.findOwnedProperty(prop!, options.embeddedProps).embeddedProps
+            : options.embeddedProps,
           root: false,
         });
       } else {
@@ -1118,6 +1123,15 @@ export class QueryHelper {
     return platform.processJsonCondition(o, value, path, alias);
   }
 
+  /**
+   * Embeddables are shared, so their property is mapped to the one of the entity (and column) it is used in.
+   * @internal
+   */
+  static findOwnedProperty<T>(prop: EntityProperty<T>, embeddedProps?: Dictionary<EntityProperty>): EntityProperty<T> {
+    const owned = Object.values(embeddedProps ?? {}).find(p => p.embedded?.[1] === prop.name && p.kind === prop.kind);
+    return (owned ?? prop) as EntityProperty<T>;
+  }
+
   static findProperty<T>(fieldName: string, options: ProcessWhereOptions<T>): EntityProperty<T> | undefined {
     if (!fieldName.includes('.') && !fieldName.endsWith(']')) {
       return options.metadata.find<T>(options.entityName)?.properties[fieldName as EntityKey<T>];
@@ -1183,6 +1197,8 @@ interface ProcessWhereOptions<T> {
   convertCustomTypes?: boolean;
   root?: boolean;
   type?: 'where' | 'orderBy';
+  /** properties of the current embeddable as defined in its owner */
+  embeddedProps?: Dictionary<EntityProperty>;
   /** The condition is a copy already, so it can be modified in place. */
   cloned?: boolean;
 }

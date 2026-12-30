@@ -1897,6 +1897,11 @@ export class MetadataDiscovery {
       delete meta.properties[name].stiFieldNames;
       meta.properties[name].embedded = [embeddedProp.name, prop.name];
 
+      // values nested in a JSON column are out of reach for conditions, indexes and `reencrypt()`
+      if (prop.encrypted && prop.persist !== false && (object || array)) {
+        throw MetadataError.encryptedPropertyInObjectEmbeddable(meta, embeddedProp, prop);
+      }
+
       // the blind index and its encrypted property refer to each other by name, which is prefixed in the owner
       for (const key of ['blindIndex', 'blindIndexOf'] as const) {
         if (prop[key]) {
@@ -2908,6 +2913,11 @@ export class MetadataDiscovery {
     }
 
     if (prop.encrypted && prop.kind === ReferenceKind.SCALAR && !(prop.customType instanceof EncryptedType)) {
+      if (prop.customType) {
+        // the wrapped type keeps describing the plain value, e.g. whether a decimal is a number or a string
+        prop.customType.prop = { ...prop };
+      }
+
       prop.customType = new EncryptedType(prop.customType, prop.runtimeType);
       prop.customType.platform = this.#platform;
       prop.customType.meta = meta;
