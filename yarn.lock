@@ -1496,7 +1496,7 @@ __metadata:
     reflect-metadata: "npm:0.2.2"
     rimraf: "npm:6.1.7"
     tsimp: "npm:2.0.12"
-    tsx: "npm:4.23.16"
+    tsx: "npm:4.23.17"
     typescript: "npm:7.1.2"
     unplugin-swc: "npm:2.0.0"
     uuid: "npm:14.0.3"
@@ -8537,9 +8537,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tsx@npm:4.23.16":
-  version: 4.23.16
-  resolution: "tsx@npm:4.23.16"
+"tsx@npm:4.23.17":
+  version: 4.23.17
+  resolution: "tsx@npm:4.23.17"
   dependencies:
     esbuild: "npm:~0.28.0"
     fsevents: "npm:~2.3.3"
@@ -8548,7 +8548,7 @@ __metadata:
       optional: true
   bin:
     tsx: dist/cli.mjs
-  checksum: 10/0d585ac23ebb3ca224ed821281a864a2f6ee1c27a8a05a4eca51c1bb14aabba8c55d59bf80b0eb0592c3a7ffa1799aa427e3f2c490d2d3cb5f14a3bb50d72570
+  checksum: 10/e8ae54393f51b1c931f8620d1e0f276f52b531d91ae6651e5916e5b30ca349544e28c69428389b9b78148195a4ebdc50763dc3ebb4497d2f04ef6375939ba202
   languageName: node
   linkType: hard
 
