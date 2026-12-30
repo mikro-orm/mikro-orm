@@ -62,11 +62,7 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
    * Same as `convertToJSValue()`, but remembers the ciphertext of the value for the given object.
    * @internal
    */
-  decryptFor(owner: unknown, value: string | null | undefined): unknown {
-    if (value == null) {
-      return value;
-    }
-
+  decryptFor(owner: unknown, value: string): unknown {
     const plaintext = this.decrypt(value);
 
     if (plaintext != null && typeof owner === 'object' && owner !== null) {
@@ -258,8 +254,6 @@ export class EncryptedType extends Type<unknown, string | null | undefined> {
         return value === 'true' || value === '1' || value === 't';
       case 'date':
         return this.parsePlaintextDate(value);
-      case 'bigint':
-        return BigInt(value);
       default:
         return value;
     }

@@ -5,22 +5,10 @@ import { Utils } from '../utils/Utils.js';
 import { EncryptedType } from './EncryptedType.js';
 
 function findProperty(meta: EntityMetadata, key: string, metadata: MetadataStorage): EntityProperty | undefined {
-  if (meta.properties[key]) {
-    return meta.properties[key];
-  }
-
   // table per type inheritance keeps the properties of a child entity out of its parents
-  if (!meta.root.inheritanceType) {
-    return undefined;
-  }
+  const hierarchy = [meta, ...[...metadata.getAll().values()].filter(child => child.root === meta.root)];
 
-  for (const child of metadata.getAll().values()) {
-    if (child.root === meta.root && child.properties[key]) {
-      return child.properties[key];
-    }
-  }
-
-  return undefined;
+  return hierarchy.find(child => child.properties[key])?.properties[key];
 }
 
 /**
@@ -56,10 +44,10 @@ export function mapEncryptedData<T extends Dictionary | Dictionary[]>(
 
     if (prop.customType instanceof EncryptedType) {
       mapped = encrypt ? prop.customType.convertToDatabaseValue(value) : prop.customType.convertToJSValue(value);
-    } else if (prop.kind === ReferenceKind.EMBEDDED && prop.embeddedProps) {
+    } else if (prop.kind === ReferenceKind.EMBEDDED) {
       mapped = mapEncryptedData(meta, value, metadata, encrypt, prop.embeddedProps);
-    } else if (prop.kind !== ReferenceKind.SCALAR && prop.targetMeta && typeof value === 'object') {
-      mapped = mapEncryptedData(prop.targetMeta, value, metadata, encrypt);
+    } else if (prop.kind !== ReferenceKind.SCALAR && typeof value === 'object') {
+      mapped = mapEncryptedData(prop.targetMeta!, value, metadata, encrypt);
     }
 
     if (mapped !== value) {

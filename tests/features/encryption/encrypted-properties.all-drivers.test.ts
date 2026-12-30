@@ -184,6 +184,21 @@ describe.each(Utils.keys(options))('encrypted properties [%s]', type => {
     });
   });
 
+  // an in-memory database is not shared between two connections
+  test.skipIf(type === 'sqlite')('lookups with `allowPlaintext` enabled', async () => {
+    await seed();
+    const plain = await MikroORM.init<IDatabaseDriver>({
+      entities: [Team, Member],
+      driver: PLATFORMS[type],
+      dbName: 'mikro_orm_encryption',
+      encryption: { keys: { 1: Buffer.alloc(32, 1).toString('base64') }, allowPlaintext: true },
+      ...options[type],
+    });
+    await expect(plain.em.findOneOrFail(Member, { email: 'jon@snow.com' })).resolves.toMatchObject({ name: 'Jon' });
+    await expect(plain.em.count(Member, { email: { $ne: 'jon@snow.com' } })).resolves.toBe(1);
+    await plain.close(true);
+  });
+
   test('key rotation', async () => {
     await seed();
     orm.config.set('encryption', {

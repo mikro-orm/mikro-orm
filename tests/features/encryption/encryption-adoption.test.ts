@@ -1,6 +1,6 @@
 import { defineEntity, type IDatabaseDriver, MikroORM, p, Utils } from '@mikro-orm/core';
 import type { SqlEntityManager } from '@mikro-orm/sql';
-import { rmSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { PLATFORMS } from '../../bootstrap.js';
 import { TEMP_DIR } from '../../helpers.js';
 
@@ -32,6 +32,7 @@ const options = {
 };
 const keys = { 1: Buffer.alloc(32, 1).toString('base64') };
 
+beforeAll(() => mkdirSync(TEMP_DIR, { recursive: true }));
 afterAll(() => rmSync(options.sqlite.dbName, { force: true }));
 
 const bornAt = new Date('2020-01-02T03:04:05.000Z');

@@ -1001,12 +1001,8 @@ export class EntityComparator {
       const convertorKey = this.registerCustomType(prop, context);
 
       if (['number', 'string', 'boolean', 'bigint'].includes(prop.customType.compareAsType().toLowerCase())) {
-        const owner = this.usesOwner(prop)
-          ? `, entity${path
-              .slice(0, -1)
-              .map(k => this.wrap(k))
-              .join('')}`
-          : '';
+        // properties of embeddables are handled with their embedded property, so this one is held by the entity
+        const owner = this.usesOwner(prop) ? ', entity' : '';
 
         return (
           ret +

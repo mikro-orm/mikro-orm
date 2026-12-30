@@ -193,6 +193,13 @@ test('EntitySchema with single table inheritance and a composite unique constrai
 
   orm.em.create(Account, { tenant: 'b', iban: 'CZ1', type: 'basic' });
   await expect(orm.em.flush()).rejects.toThrow(/unique/i);
+  orm.em.clear();
+
+  // the columns of the whole hierarchy belong to the root entity
+  await expect(orm.encryption.reencrypt({ entities: [Account, PinAccount], force: true })).resolves.toEqual({
+    Account: 3,
+  });
+  await expect(orm.em.findOneOrFail(PinAccount, { pin: '1234' })).resolves.toMatchObject({ iban: 'CZ2' });
 });
 
 test('table per type inheritance', async () => {
@@ -224,6 +231,7 @@ test('table per type inheritance', async () => {
 
 test('result cache stores the ciphertext', async () => {
   orm.em.create(Vehicle, { vin: 'VIN1' });
+  orm.em.create(Car, { vin: 'VIN3', plate: 'XYZ 789' });
   await orm.em.flush();
   orm.em.clear();
 
@@ -239,4 +247,14 @@ test('result cache stores the ciphertext', async () => {
   expect(second.map(vehicle => vehicle.vin)).toEqual(first.map(vehicle => vehicle.vin));
   await orm.em.flush();
   expect(mock).not.toHaveBeenCalled();
+  orm.em.clear();
+
+  // the properties of a child entity are found via the hierarchy
+  mock.mockRestore();
+  await orm.em.find(Vehicle, {}, { cache: ['all-vehicles', 5000] });
+  const all = JSON.stringify(await orm.config.getResultCacheAdapter().get('all-vehicles'));
+  expect(all).not.toMatch(/XYZ 789|VIN3/);
+  orm.em.clear();
+  const vehicles = await orm.em.find(Vehicle, {}, { cache: ['all-vehicles', 5000] });
+  expect(vehicles.map(vehicle => vehicle.vin).sort()).toEqual(['VIN1', 'VIN3']);
 });

@@ -116,6 +116,20 @@ test('raw writes and upsert', async () => {
   await expect(orm.em.findOneOrFail(Member, { email: 'arya@faceless.com' })).resolves.toMatchObject({ salary: 5 });
   orm.em.clear();
 
+  await orm.em.insert(Member, { name: 'Bran', email: 'bran@stark.com', profile: { phone: '+420789' } });
+  const [bran] = await orm.em.getCollection(Member).find({ name: 'Bran' }).toArray();
+  expect(bran).toMatchObject({
+    email: expect.stringMatching(/^enc:v1:1:/),
+    emailBlindIndex: expect.stringMatching(/^[0-9a-f]{64}$/),
+    profile_phone: expect.stringMatching(/^enc:v1:1:/),
+    profile_phoneBlindIndex: expect.stringMatching(/^[0-9a-f]{64}$/),
+  });
+  await expect(orm.em.findOneOrFail(Member, { profile: { phone: '+420789' } })).resolves.toMatchObject({
+    email: 'bran@stark.com',
+  });
+  await orm.em.nativeDelete(Member, { email: 'bran@stark.com' });
+  orm.em.clear();
+
   await orm.em.upsert(Member, { name: 'Jon Snow', email: 'jon@snow.com' });
   await orm.em.upsertMany(Member, [
     { name: 'Arya Stark', email: 'arya@faceless.com' },

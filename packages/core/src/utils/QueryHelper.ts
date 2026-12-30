@@ -512,13 +512,25 @@ export class QueryHelper {
       }
 
       // done regardless of `convertCustomTypes`, the condition never holds a database value of an encrypted property
-      if (prop?.customType instanceof EncryptedType && !QueryHelper.isRawCondition(value)) {
+      if (
+        prop?.customType instanceof EncryptedType &&
+        !QueryHelper.isRawCondition(value) &&
+        !QueryHelper.isNullCondition(value)
+      ) {
         const path = `${meta?.className}.${prop.name}`;
+        const name = key as string;
+        const split = QueryHelper.splitNullItems(name, value);
+
+        if (split) {
+          plaintextConditions.push(
+            QueryHelper.processWhere({ ...options, where: split as FilterQuery<T>, root: false }),
+          );
+          return o;
+        }
 
         // the ciphertext is random, the value can be matched only via its blind index
-        const name = key as string;
-        const prefix = name.endsWith(prop.name) ? name.substring(0, name.length - prop.name.length) : '';
-        const target = prop.blindIndex ? prefix + prop.blindIndex : name;
+        const alias = name.substring(0, name.length - prop.name.length);
+        const target = prop.blindIndex ? alias + prop.blindIndex : name;
         const cond = QueryHelper.processEncryptedCondition(prop, value, path);
         const plaintext = QueryHelper.getPlaintextCondition(prop, value, platform, name, target);
 
@@ -890,6 +902,37 @@ export class QueryHelper {
     }
   }
 
+  /** A `null` in a list is matched via the column itself, the same as when it is compared on its own. */
+  private static splitNullItems(name: string, cond: unknown): Dictionary | undefined {
+    const op = Utils.isPlainObject(cond) && Object.keys(cond).length === 1 ? Object.keys(cond)[0] : '$in';
+    const list = Utils.isPlainObject(cond) ? cond[op] : cond;
+
+    if (!Array.isArray(list) || !['$in', '$nin'].includes(op) || !list.some(item => item == null)) {
+      return undefined;
+    }
+
+    const rest = list.filter(item => item != null);
+    const conds = [
+      { [name]: op === '$in' ? null : { $ne: null } },
+      ...(rest.length > 0 ? [{ [name]: { [op]: rest } }] : []),
+    ];
+
+    return { [op === '$in' ? '$or' : '$and']: conds };
+  }
+
+  /** Whether a value is set can be told from the column itself, a row that is not encrypted yet has no blind index. */
+  private static isNullCondition(cond: unknown): boolean {
+    if (!Utils.isPlainObject(cond)) {
+      return cond == null;
+    }
+
+    const keys = Object.keys(cond);
+
+    return (
+      keys.length > 0 && keys.every(key => key === '$exists' || (['$eq', '$ne'].includes(key) && cond[key] == null))
+    );
+  }
+
   /** A condition holding only raw fragments compares the column itself, so it is not about the value of the property. */
   private static isRawCondition(cond: unknown): boolean {
     if (Utils.isPlainObject(cond)) {
@@ -933,7 +976,7 @@ export class QueryHelper {
 
     const type = prop.customType as EncryptedType;
     const operands = values.map(value => {
-      const plaintext = value == null || isRaw(value) ? undefined : type.getPlaintextValue(value);
+      const plaintext = type.getPlaintextValue(value);
       return plaintext === undefined ? undefined : platform.getPlaintextOperand(plaintext);
     });
 
