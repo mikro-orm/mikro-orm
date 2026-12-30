@@ -85,18 +85,6 @@ export function lookupCompiledQuery(
 
   // formulas and custom types can produce other SQL than when the query was recorded
   if (!query.isCurrent()) {
-    // once they keep doing so, the query is recorded again
-    if ((entry.stale = (entry.stale ?? 0) + 1) >= 16) {
-      entry.query = undefined;
-      entry.seen = entry.stale = 0;
-    }
-
-    return undefined;
-  }
-
-  entry.stale &&= 0;
-
-  if (query.stock?.(em) === false || (caller !== em && query.stock?.(caller) === false)) {
     return undefined;
   }
 
@@ -137,7 +125,7 @@ export function takeReplayedFilterCond(
 }
 
 /**
- * Callbacks reading the EntityManager or the options cannot be repeated, so a dry run never invokes them on its throwaway fork.
+ * Callbacks declaring the EntityManager can query through it, so a dry run never invokes them on its throwaway fork.
  * @internal
  */
 export function skipsFilterCall(em: EntityManager, filter: FilterDef): boolean {
@@ -150,32 +138,6 @@ export function skipsFilterCall(em: EntityManager, filter: FilterDef): boolean {
   compilation.dynamic = true;
 
   return true;
-}
-
-/**
- * The signature of a callback does not tell whether it reads the EntityManager or the options, so a dry run watches them.
- * @internal
- */
-export function watchFilterArg<T extends object | undefined>(em: EntityManager, arg: T): T {
-  const compilation = compilations.get(em);
-
-  if (!compilation || !arg) {
-    return arg;
-  }
-
-  const mark = () => (compilation.dynamic = true);
-
-  return new Proxy(arg, {
-    get(target, key) {
-      mark();
-      const value = Reflect.get(target, key, target);
-
-      // methods of the EntityManager use private fields, which are not reachable through a proxy
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-    has: (target, key) => mark() && Reflect.has(target, key),
-    ownKeys: target => (mark(), Reflect.ownKeys(target)),
-  });
 }
 
 /**

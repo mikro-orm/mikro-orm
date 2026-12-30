@@ -412,8 +412,6 @@ export interface QueryCompilation {
   filterLeaves?: unknown[];
   /** SQL produced by user code for this query, set by the driver for dry runs */
   guards?: { fn: () => string; sql: string }[];
-  /** whether the driver and the given EntityManager build queries the stock way, set by the driver */
-  stock?: (em: unknown) => boolean;
 }
 
 /** @internal `$in`/`$nin` list keyed by its size bucket */
@@ -481,8 +479,6 @@ export class CompiledQuery {
     readonly runs: CompiledQueryListRun[] = [],
     /** SQL produced by formulas and custom types when the query was recorded */
     readonly guards?: QueryCompilation['guards'],
-    /** a hook patched on the driver or an EntityManager instance later changes how queries are built */
-    readonly stock?: QueryCompilation['stock'],
   ) {}
 
   /** Whether user code still produces the SQL this query was recorded with. */
@@ -570,8 +566,6 @@ export interface CompiledQueryEntry {
   pending?: number;
   bypass?: boolean;
   query?: CompiledQuery;
-  /** lookups in a row that found the SQL of user code changed */
-  stale?: number;
 }
 
 function sameFilterCalls(a?: CompiledFilterCall[], b?: CompiledFilterCall[]): boolean {
@@ -819,7 +813,6 @@ export class CompiledQueryRecording {
       joinedFilters,
       runs,
       dry.guards,
-      dry.stock,
     );
     const bound = query.bind(leaves, platform);
     const params = bound && [...bound];
@@ -855,8 +848,7 @@ export class CompiledQueryCache {
   readonly #size: number;
   #hand = 0;
   #lists = NO_LISTS;
-  #configFilters: FilterDef[] = [];
-  #configFiltersKey = '';
+  #configFiltersKey?: string;
   readonly #recordAfter: number;
   readonly verify: boolean;
 
@@ -1031,21 +1023,9 @@ export class CompiledQueryCache {
     return bail ? undefined : key;
   }
 
-  /** Key of the filters registered in the configuration, computed again when they get added or removed in place. */
+  /** Key of the filters registered in the configuration. */
   getConfigFiltersKey(filters: Dictionary<FilterDef>): string {
-    let idx = 0;
-    let same = true;
-
-    for (const name in filters) {
-      same &&= this.#configFilters[idx++] === filters[name];
-    }
-
-    if (!same || idx !== this.#configFilters.length) {
-      this.#configFilters = Object.values(filters);
-      this.#configFiltersKey = idx > 0 ? '|' + CompiledQueryCache.filtersKey(filters, true) : '';
-    }
-
-    return this.#configFiltersKey;
+    return (this.#configFiltersKey ??= CompiledQueryCache.filtersKey(filters, true));
   }
 
   /** Describes the set of filters registered on an EntityManager, part of the cache key. */

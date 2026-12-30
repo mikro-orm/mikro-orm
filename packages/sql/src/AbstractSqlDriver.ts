@@ -75,35 +75,6 @@ import { SqlEntityManager } from './SqlEntityManager.js';
 import type { InternalField } from './typings.js';
 import { PivotCollectionPersister } from './PivotCollectionPersister.js';
 
-// EntityManager methods that shape the condition and options of a query before it reaches the driver
-const EM_QUERY_HOOKS = [
-  'find',
-  'findOne',
-  'count',
-  'processWhere',
-  'applyFilters',
-  'applyDiscriminatorCondition',
-  'getJoinedFilters',
-  'autoJoinRefsForFilters',
-  'createPopulateWhere',
-  'preparePopulate',
-  'prepareOptions',
-];
-/** The hooks as shipped, so a prototype patched later is told apart from them. */
-const STOCK_EM_HOOKS = EM_QUERY_HOOKS.map(name => (SqlEntityManager.prototype as Dictionary)[name]);
-const DRIVER_QUERY_HOOKS = ['find', 'findOne', 'count'];
-
-/** Whether a method of the driver or the EntityManager is replaced on the instance. */
-function shadowsMethod(instance: object): boolean {
-  for (const key of Object.keys(instance)) {
-    if (typeof (instance as Dictionary)[key] === 'function' && key in Object.getPrototypeOf(instance)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
 /** Extracts cancellation controls from any options bag that extends `AbortQueryOptions`. */
 function pickAbortOptions(options?: AbortQueryOptions): AbortQueryOptions | undefined {
   if (!options || (options.signal == null && options.inflightQueryAbortStrategy == null)) {
@@ -263,26 +234,10 @@ export abstract class AbstractSqlDriver<
    */
   private checkCompilation(compilation?: QueryCompilation, em?: SqlEntityManager): QueryCompilation | undefined {
     if (compilation) {
-      compilation.stock = em => this.isStock(em as SqlEntityManager);
-      compilation.dynamic ||= !this.isStock(em);
+      compilation.dynamic ||= [this, em].some(o => o && !Object.hasOwn(o.constructor, 'compilesQueries'));
     }
 
     return compilation;
-  }
-
-  /** The query methods as shipped, so a prototype patched later is told apart from them. */
-  static readonly #stockHooks = DRIVER_QUERY_HOOKS.map(name => (AbstractSqlDriver.prototype as Dictionary)[name]);
-
-  private isStock(em?: SqlEntityManager): boolean {
-    return (
-      Object.hasOwn(this.constructor, 'compilesQueries') &&
-      DRIVER_QUERY_HOOKS.every((name, idx) => (this as Dictionary)[name] === AbstractSqlDriver.#stockHooks[idx]) &&
-      !shadowsMethod(this) &&
-      (!em ||
-        (Object.hasOwn(em.constructor, 'compilesQueries') &&
-          EM_QUERY_HOOKS.every((name, idx) => (em as Dictionary)[name] === STOCK_EM_HOOKS[idx]) &&
-          !shadowsMethod(em)))
-    );
   }
 
   private async createQueryBuilderFromOptions<T extends object>(

@@ -20,7 +20,6 @@ import {
   startCompilation,
   takeReplayedFilterCond,
   useCompiledQuery,
-  watchFilterArg,
 } from './utils/compiled-query-utils.js';
 import { TransactionContext } from './utils/TransactionContext.js';
 import { isRaw, Raw } from './utils/RawQueryFragment.js';
@@ -1069,13 +1068,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
           throw new Error(`No arguments provided for filter '${filter.name}'`);
         }
 
-        cond = await filter.cond(
-          args,
-          type,
-          watchFilterArg(this, this),
-          watchFilterArg(this, findOptions),
-          Utils.className(entityName),
-        );
+        cond = await filter.cond(args, type, this, findOptions, Utils.className(entityName));
         const local = this.#filters[filter.name] === filter;
         cond = recordFilterCall(this, filter, cond, args, type, Utils.className(entityName), local);
       } else {
