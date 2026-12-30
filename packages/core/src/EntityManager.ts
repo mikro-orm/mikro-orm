@@ -1418,7 +1418,11 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     if (!lookup?.params) {
       where = await em.processWhere(entityName, where, options, 'read');
-      validateEmptyWhere(where);
+
+      // the `params` of a virtual entity can be the only condition
+      if (!meta.virtual || !options.params) {
+        validateEmptyWhere(where);
+      }
     }
 
     em.checkLockRequirements(options.lockMode, meta);
