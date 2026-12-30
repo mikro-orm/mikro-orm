@@ -29,6 +29,8 @@ Please provide steps to reproduce for found bug or ideally fork the repository a
 
 Before you submit your pull request, consider the following guidelines:
 
+- Read our [AI policy](AI_POLICY.md). We block accounts that farm contributions with generated pull requests, without further discussion.
+
 - Search [GitHub](https://github.com/mikro-orm/mikro-orm/pulls) for an open or closed PR that relates to your submission. You don't want to duplicate effort.
 
 - Fork the project, install NPM dependencies, and start docker to have all databases ready. This project uses `yarn/berry`, so you will need to install it, preferably by [enabling `corepack`](https://yarnpkg.com/getting-started/install). You will also need to adjust your `/etc/hosts` file or equivalent (e.g.: `C:\Windows\System32\drivers\etc` on Windows).
