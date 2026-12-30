@@ -466,8 +466,8 @@ export class QueryHelper {
       // wrap top level operators (except platform allowed operators) with PK
       if (Utils.isOperator(key) && root && meta && !platform.isAllowedTopLevelOperator(key as string)) {
         const rootPrimaryKey = Utils.getPrimaryKeyHash(meta.primaryKeys);
-        o[rootPrimaryKey] = { [key]: QueryHelper.processWhere<T>({ ...options, where: value, root: false }) };
-        return o;
+        const cond = { [rootPrimaryKey]: { [key]: value } } as FilterQuery<T>;
+        return Object.assign(o, QueryHelper.processWhere<T>({ ...options, where: cond, root: false }));
       }
 
       const prop = customExpression ? null : this.findProperty(key, options);
@@ -476,11 +476,14 @@ export class QueryHelper {
 
       if (prop?.customType && convertCustomTypes && !isRaw(value)) {
         value = QueryHelper.processCustomType<T>(prop, value, platform, undefined, true);
+      } else if (convertCustomTypes && prop?.targetMeta?.compositePK && !prop.polymorphic) {
+        const owner = [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind) && prop.owner;
+        const columns = owner ? prop.referencedColumnNames : undefined;
+        value = QueryHelper.processCompositeCustomTypes(value, prop.targetMeta, platform, columns) as typeof value;
       } else if (
         !prop &&
         meta?.compositePK &&
         convertCustomTypes &&
-        Array.isArray(value) &&
         key === Utils.getPrimaryKeyHash(meta.primaryKeys)
       ) {
         value = QueryHelper.processCompositeCustomTypes(value, meta, platform) as typeof value;
@@ -720,31 +723,69 @@ export class QueryHelper {
   }
 
   /**
-   * Composite PK conditions are keyed by a hash of all the PK names, which `findProperty` cannot
-   * resolve, so the custom types have to be applied positionally instead.
+   * Conditions on a composite PK (or a relation to an entity with one) hold tuples, which have no single
+   * property to take the custom type from, so the types of the PK parts are applied positionally instead.
+   * Conditions on properties of the target entity are left for the nested `processWhere` call.
    */
-  private static processCompositeCustomTypes<T extends object>(
-    value: unknown[],
-    meta: EntityMetadata<T>,
+  private static processCompositeCustomTypes(
+    value: unknown,
+    meta: EntityMetadata,
     platform: Platform,
-  ): unknown[] {
-    const props = meta.primaryKeys.map(pk => meta.properties[pk]);
+    columns: string[] = meta.getPrimaryProps().flatMap(pk => pk.fieldNames),
+  ): unknown {
+    const pks = meta.getPrimaryProps();
+    const columnProps = columns.map(column => QueryHelper.findPrimaryColumnProperty(meta, column));
 
-    if (!props.some(prop => prop.customType)) {
+    // also covers relations with `targetKey`, those hold a single value instead of a tuple
+    if (!columnProps.some(prop => prop?.customType)) {
       return value;
     }
 
-    // the tuple can be longer than the PK when the user passes a malformed condition
-    const convert = (tuple: unknown[]) =>
-      tuple.map((val, idx) => {
-        if (!props[idx]?.customType) {
-          return val;
+    const convertTuple = (tuple: unknown[]) => {
+      // parts that are composite themselves are either flattened to one value per column, or nested tuples
+      const props = tuple.length === columns.length ? columnProps : pks;
+
+      return tuple.map((val, idx) => {
+        const prop = props[idx];
+
+        if (prop?.customType) {
+          return QueryHelper.processCustomType(prop, val as FilterQuery<any>, platform, undefined, true);
         }
 
-        return QueryHelper.processCustomType(props[idx], val as FilterQuery<T>, platform, undefined, true);
+        return prop?.targetMeta?.compositePK && Array.isArray(val)
+          ? QueryHelper.processCompositeCustomTypes(val, prop.targetMeta, platform, prop.referencedColumnNames)
+          : val;
       });
+    };
 
-    return value.every(val => Array.isArray(val)) ? value.map(val => convert(val as unknown[])) : convert(value);
+    const convert = (cond: unknown): unknown => {
+      if (Array.isArray(cond)) {
+        const list = cond.every(val => Array.isArray(val) || Utils.isPlainObject(val));
+        return list ? cond.map(val => (Array.isArray(val) ? convertTuple(val) : convert(val))) : convertTuple(cond);
+      }
+
+      if (!Utils.isPlainObject<Dictionary>(cond)) {
+        return cond;
+      }
+
+      const ret = { ...cond };
+      Object.keys(ret)
+        .filter(k => Utils.isOperator(k))
+        .forEach(k => (ret[k] = convert(ret[k])));
+
+      return ret;
+    };
+
+    return convert(value);
+  }
+
+  /** Finds the property holding the value of a PK column, following the relations to entities with a composite PK. */
+  private static findPrimaryColumnProperty(meta: EntityMetadata, column: string): EntityProperty | undefined {
+    const prop = meta.getPrimaryProps().find(pk => pk.fieldNames.includes(column));
+
+    return prop?.targetMeta?.compositePK && !prop.targetKey
+      ? this.findPrimaryColumnProperty(prop.targetMeta, prop.referencedColumnNames[prop.fieldNames.indexOf(column)])
+      : prop;
   }
 
   private static isSupportedOperator(key: string): boolean {
