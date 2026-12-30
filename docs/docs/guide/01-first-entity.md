@@ -663,7 +663,7 @@ export class User {
 When using decorators, you'll need to choose a metadata provider to handle type inference. See the [Using Decorators](../using-decorators.md) guide for a comprehensive overview of:
 
 - Legacy vs ES spec decorators and their differences
-- `TsMorphMetadataProvider` for DRY entity definitions
+- `TsMorphMetadataProvider` and `TypeScriptMetadataProvider` for DRY entity definitions
 - `ReflectMetadataProvider` for lightweight setup
 
 ### Folder-based Discovery

@@ -12,11 +12,12 @@ Entities can be defined in two ways:
 - **`defineEntity` helper** - Define entities programmatically with full TypeScript type inference. You can use it with a class (recommended) or without one. Read more about this in the [`defineEntity` section](./define-entity.md).
 - **Decorated classes** - the attributes of the entity, as well as each property are provided via decorators. You use `@Entity()` decorator on the class. Entity properties are decorated either with `@Property` decorator, or with one of reference decorators: `@ManyToOne`, `@OneToMany`, `@OneToOne` and `@ManyToMany`. Check out the full [decorator reference](./decorators.md).
 
-Moreover, how the metadata extraction from decorators happens is controlled via `MetadataProvider`. Three main metadata providers are:
+Moreover, how the metadata extraction from decorators happens is controlled via `MetadataProvider`. The main metadata providers are:
 
 - `MetadataProvider` - default provider that only enforces the types are provided explicitly.
 - `ReflectMetadataProvider` - uses `reflect-metadata` to read the property types. Faster but simpler and more verbose.
 - `TsMorphMetadataProvider` - uses `ts-morph` to read the type information from the TypeScript compiled API. Heavier (requires full TS as a dependency), but allows DRY entity definition. With `ts-morph` you are able to extract the type as it is defined in the code, including interface names, as well as optionality of properties.
+- `TypeScriptMetadataProvider` - reads the same type information through the TypeScript 7 API, without `ts-morph`. Faster, requires `typescript` 7.1 or newer.
 
 Read more about them in the [Metadata Providers section](./metadata-providers.md). For a comprehensive guide on using decorators (including the new ES spec decorators in v7), see the [Using Decorators guide](./using-decorators.md). For glob-based entity discovery, see [Folder-based Discovery](./folder-based-discovery.md).
 

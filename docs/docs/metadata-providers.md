@@ -12,7 +12,7 @@ For a comprehensive guide on using decorators with metadata providers, including
 
 :::
 
-There are 3 built-in metadata providers you can use:
+There are 4 built-in metadata providers you can use:
 
 ## TsMorphMetadataProvider
 
@@ -40,6 +40,25 @@ After the discovery process ends, all [metadata will be cached](./metadata-cache
 > You can generate production cache via CLI command `mikro-orm cache:generate`.
 
 > You can implement custom cache adapter by implementing `CacheAdapter` interface.
+
+## TypeScriptMetadataProvider
+
+Works like `TsMorphMetadataProvider`, but reads types through the TypeScript 7 API instead of `ts-morph`, which makes discovery several times faster on large projects. The metadata is the same, except union members may be printed in a different order (`'a' | 'b'` instead of `'b' | 'a'`).
+
+It ships with `@mikro-orm/core` under the `@mikro-orm/core/ts-reflection` entry, so `ts-morph` and `@mikro-orm/reflection` are not needed, only `typescript` 7.1+ has to be installed. It needs Node.js, the TypeScript API does not run under Deno yet:
+
+```ts
+import { TypeScriptMetadataProvider } from '@mikro-orm/core/ts-reflection';
+
+await MikroORM.init({
+  metadataProvider: TypeScriptMetadataProvider,
+  // ...
+});
+```
+
+Prefer it over `TsMorphMetadataProvider` when your project is on TypeScript 7.1 or newer, and keep using ts-morph with older TypeScript versions. `typescript` is an optional peer dependency of `@mikro-orm/core` and is loaded only when the types have to be read, so with a [pre-built metadata cache](./deployment.md#deploy-pre-built-cache) it does not need to be installed in production. The same rules for `entities`, `entitiesTs` and `.d.ts` files apply as with `TsMorphMetadataProvider`, and the metadata cache is enabled by default too.
+
+The compiler options are read from `./tsconfig.json` in the current working directory, use `discovery.tsConfigPath` to point to a different file. The provider is not part of the JSR package.
 
 ## ReflectMetadataProvider
 
