@@ -3368,7 +3368,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mdx-js/react@npm:3.1.1, @mdx-js/react@npm:^3.0.0":
+"@mdx-js/react@npm:3.2.0":
+  version: 3.2.0
+  resolution: "@mdx-js/react@npm:3.2.0"
+  dependencies:
+    "@types/mdx": "npm:^2.0.0"
+  peerDependencies:
+    "@types/react": ">=16"
+    react: ">=16"
+  checksum: 10/2553e79b3130db6ee32b9156de3f5c7cdd0da66465b212ff13d2d40f303bc678124114c186567be99ba5b6279a38e69163130b8c6f0bf12f8231c9eeb74a8103
+  languageName: node
+  linkType: hard
+
+"@mdx-js/react@npm:^3.0.0":
   version: 3.1.1
   resolution: "@mdx-js/react@npm:3.1.1"
   dependencies:
@@ -7454,7 +7466,7 @@ __metadata:
     "@docusaurus/theme-mermaid": "npm:3.10.2"
     "@docusaurus/types": "npm:3.10.2"
     "@giscus/react": "npm:^3.1.0"
-    "@mdx-js/react": "npm:3.1.1"
+    "@mdx-js/react": "npm:3.2.0"
     "@monaco-editor/react": "npm:4.7.0"
     "@signalwire/docusaurus-plugin-llms-txt": "npm:^1.2.2"
     "@types/react": "npm:^19.1.6"
