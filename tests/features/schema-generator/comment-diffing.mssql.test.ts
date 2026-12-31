@@ -58,7 +58,7 @@ async function bootstrap(schema?: string) {
     password: 'Root.Root',
     schema,
   });
-  await orm.schema.refresh();
+  await orm.schema.refresh({ dropDb: true });
   return orm;
 }
 

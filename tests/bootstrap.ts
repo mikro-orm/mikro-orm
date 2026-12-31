@@ -62,7 +62,7 @@ export const PLATFORMS = {
 let ensureIndexes = true; // ensuring indexes is slow, and it is enough to make it once
 
 export async function initORMMongo(replicaSet = false, overrideOptions: Partial<Options> = {}) {
-  const dbName = `mikro-orm-test-${(Math.random() + 1).toString(36).substring(2)}`;
+  const dbName = randomDbName();
   const clientUrl = replicaSet ? `${process.env.MONGO_URI}/${dbName}` : `mongodb://localhost:27017/${dbName}`;
   const orm = await MikroORM.init({
     entities: ['entities'],
