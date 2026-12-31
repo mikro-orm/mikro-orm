@@ -79,6 +79,10 @@ export class CompositeKey {
     prop?: EntityProperty,
     allowObjects = true,
   ): unknown {
+    if (cond === null || typeof cond !== 'object') {
+      return cond;
+    }
+
     if (Utils.isEntity<object>(cond, true)) {
       return columns ? CompositeKey.fromEntity(cond, meta, columns, prop) : cond;
     }
@@ -101,7 +105,7 @@ export class CompositeKey {
       return cond;
     }
 
-    if (allowObjects && Utils.getObjectKeysSize(cond) === meta.primaryKeys.length) {
+    if (allowObjects) {
       const tuple = toTuple(cond);
 
       if (tuple) {
@@ -110,7 +114,9 @@ export class CompositeKey {
     }
 
     for (const key of Object.keys(cond)) {
-      const child = meta.properties[key as EntityKey];
+      const child =
+        meta.properties[key as EntityKey] ??
+        prop?.polymorphTargets?.find(target => target.properties[key as EntityKey])?.properties[key as EntityKey];
 
       if (Utils.isOperator(key)) {
         // items of group operators are conditions on the entity, not its keys
@@ -119,14 +125,30 @@ export class CompositeKey {
         // a single key is a valid value too, e.g. `{ $in: [1, 2] }`
         const single = ['$in', '$nin'].includes(key) && CompositeKey.isTuple(value, prop?.polymorphic ? [] : columns);
         cond[key] = single ? [value] : value;
-      } else if (meta.relations.includes(child)) {
-        cond[key] = CompositeKey.normalize(cond[key], child.targetMeta!, child.keyColumns, child);
+      } else if (child) {
+        cond[key] = CompositeKey.normalizeProperty(cond[key], child);
       } else if (meta.compositePK && key === Utils.getPrimaryKeyHash(meta.primaryKeys)) {
         cond[key] = CompositeKey.normalize(cond[key], meta, meta.keyColumns);
       }
     }
 
     return cond;
+  }
+
+  private static normalizeProperty(cond: any, prop: EntityProperty): unknown {
+    if (prop.kind === ReferenceKind.EMBEDDED) {
+      if (Utils.isPlainObject<Dictionary>(cond)) {
+        for (const key of Object.keys(cond).filter(key => prop.embeddedProps[key])) {
+          cond[key] = CompositeKey.normalizeProperty(cond[key], prop.embeddedProps[key]);
+        }
+      }
+
+      return cond;
+    }
+
+    return prop.kind !== ReferenceKind.SCALAR && prop.targetMeta
+      ? CompositeKey.normalize(cond, prop.targetMeta, prop.keyColumns, prop)
+      : cond;
   }
 
   /** Maps values of all the (already normalized) keys in the condition, e.g. to convert their custom types. */
@@ -155,7 +177,7 @@ export class CompositeKey {
       item =>
         Array.isArray(item) ||
         Utils.isPlainObject(item) ||
-        (Utils.isEntity(item, true) && helper(item).__meta.root === meta.root),
+        (Utils.isEntity(item, true) && helper(item).__meta.root.class === meta.root.class),
     );
   }
 
@@ -208,9 +230,23 @@ export class CompositeKey {
     const idx = meta.primaryKeys.indexOf(key);
 
     if (Array.isArray(source)) {
+      if (CompositeKey.isTuple(source, meta.keyColumns)) {
+        return source[meta.keyColumns!.findIndex(column => Utils.equals(column.path, path))];
+      }
+
       return source.length === meta.primaryKeys.length
         ? CompositeKey.getValue(source[idx], targetMeta, rest)
         : undefined;
+    }
+
+    // other conditions next to the key would get lost in the tuple
+    if (
+      Utils.isPlainObject(source) &&
+      !Utils.getObjectQueryKeys(source).every(
+        k => k === key || (idx !== -1 && meta.primaryKeys.includes(k as EntityKey)),
+      )
+    ) {
+      return undefined;
     }
 
     if (Utils.isEntity(source) || Utils.isPlainObject(source)) {

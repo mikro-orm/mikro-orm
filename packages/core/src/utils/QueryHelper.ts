@@ -404,7 +404,7 @@ export class QueryHelper {
       QueryHelper.inlinePrimaryKeyObjects(where as Dictionary, meta, metadata);
     }
 
-    if (meta && root) {
+    if (meta && root && options.type !== 'orderBy') {
       where = CompositeKey.normalizeCondition(where, meta) as FilterQuery<T>;
     }
 
