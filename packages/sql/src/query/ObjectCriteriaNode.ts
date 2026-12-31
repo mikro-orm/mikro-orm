@@ -12,7 +12,7 @@ import {
   ValidationError,
 } from '@mikro-orm/core';
 import { CriteriaNode } from './CriteriaNode.js';
-import type { ICriteriaNodeProcessOptions, IQueryBuilder } from '../typings.js';
+import type { ICriteriaNode, ICriteriaNodeProcessOptions, IQueryBuilder } from '../typings.js';
 import { JoinType, QueryType } from './enums.js';
 
 const COLLECTION_OPERATORS = ['$some', '$none', '$every', '$size', '$all'];
@@ -165,7 +165,7 @@ export class ObjectCriteriaNode<T extends object> extends CriteriaNode<T> {
       // we need to keep the prefixing for formulas otherwise we would lose aliasing context when nesting inside group operators
       const virtual = childNode.prop?.persist === false && !childNode.prop?.formula && !!options?.type;
       // if key is missing (inside group operator), or inside $not not directly under a relation prop, prefix with alias
-      let notParent: CriteriaNode<T> | undefined = this.key === '$not' ? this.parent : undefined;
+      let notParent: ICriteriaNode<T> | undefined = this.key === '$not' ? this.parent : undefined;
       while (notParent?.key === '$not') {
         notParent = notParent.parent;
       }
