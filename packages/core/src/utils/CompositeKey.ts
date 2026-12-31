@@ -83,52 +83,66 @@ export class CompositeKey {
       return cond;
     }
 
-    if (Utils.isEntity<object>(cond, true)) {
-      return columns ? CompositeKey.fromEntity(cond, meta, columns, prop) : cond;
-    }
-
     // keys of polymorphic relations are supported only in the form of entities or ready tuples (including the type)
-    const toTuple = (key: unknown[] | Dictionary) =>
-      columns && !prop?.polymorphic ? CompositeKey.toTuple(key, meta, columns) : undefined;
+    const tupleColumns = prop?.polymorphic ? undefined : columns;
 
     if (Array.isArray(cond)) {
-      if (columns && !prop?.polymorphic && !CompositeKey.isList(cond, meta)) {
-        return toTuple(cond) ?? cond;
+      if (tupleColumns && !CompositeKey.isList(cond, meta)) {
+        return CompositeKey.toTuple(cond, meta, tupleColumns) ?? cond;
       }
 
-      return cond.map(item =>
-        Array.isArray(item) ? (toTuple(item) ?? item) : CompositeKey.normalize(item, meta, columns, prop, allowObjects),
-      );
+      for (let i = 0; i < cond.length; i++) {
+        const item = cond[i];
+
+        if (!Array.isArray(item)) {
+          cond[i] = CompositeKey.normalize(item, meta, columns, prop, allowObjects);
+        } else if (tupleColumns) {
+          cond[i] = CompositeKey.toTuple(item, meta, tupleColumns) ?? item;
+        }
+      }
+
+      return cond;
+    }
+
+    // the constructor check is only a shortcut for object literals
+    if (cond.constructor !== Object && Utils.isEntity<object>(cond, true)) {
+      return columns ? CompositeKey.fromEntity(cond, meta, columns, prop) : cond;
     }
 
     if (!Utils.isPlainObject<Dictionary>(cond)) {
       return cond;
     }
 
-    if (allowObjects) {
-      const tuple = toTuple(cond);
+    const tuple = allowObjects && tupleColumns && CompositeKey.toTuple(cond, meta, tupleColumns);
 
-      if (tuple) {
-        return tuple;
-      }
+    if (tuple) {
+      return tuple;
     }
 
     for (const key of Object.keys(cond)) {
+      const value = cond[key];
+
+      if (value === null || typeof value !== 'object') {
+        continue;
+      }
+
       const child =
         meta.properties[key as EntityKey] ??
         prop?.polymorphTargets?.find(target => target.properties[key as EntityKey])?.properties[key as EntityKey];
 
-      if (Utils.isOperator(key)) {
+      if (child) {
+        if (child.kind !== ReferenceKind.SCALAR) {
+          cond[key] = CompositeKey.normalizeProperty(value, child);
+        }
+      } else if (Utils.isOperator(key)) {
         // items of group operators are conditions on the entity, not its keys
         const nested = !(key in GroupOperator) && key !== '$not';
-        const value = CompositeKey.normalize(cond[key], meta, columns, prop, nested);
+        const ret = CompositeKey.normalize(value, meta, columns, prop, nested);
         // a single key is a valid value too, e.g. `{ $in: [1, 2] }`
-        const single = ['$in', '$nin'].includes(key) && CompositeKey.isTuple(value, prop?.polymorphic ? [] : columns);
-        cond[key] = single ? [value] : value;
-      } else if (child) {
-        cond[key] = CompositeKey.normalizeProperty(cond[key], child);
+        const single = tupleColumns && (key === '$in' || key === '$nin') && CompositeKey.isTuple(ret, tupleColumns);
+        cond[key] = single ? [ret] : ret;
       } else if (meta.compositePK && key === Utils.getPrimaryKeyHash(meta.primaryKeys)) {
-        cond[key] = CompositeKey.normalize(cond[key], meta, meta.keyColumns);
+        cond[key] = CompositeKey.normalize(value, meta, meta.keyColumns);
       }
     }
 
@@ -151,12 +165,22 @@ export class CompositeKey {
       : cond;
   }
 
-  /** Maps values of all the (already normalized) keys in the condition, e.g. to convert their custom types. */
-  static mapValues(cond: unknown, columns: KeyColumn[], cb: (value: unknown, column: KeyColumn) => unknown): unknown {
+  /** Converts custom types of all the (already normalized) keys in the condition. */
+  static mapCustomTypes(
+    cond: unknown,
+    columns: KeyColumn[],
+    convert: (value: unknown, prop: EntityProperty) => unknown,
+  ): unknown {
     if (Array.isArray(cond)) {
-      return cond.every(item => Array.isArray(item) || Utils.isPlainObject(item))
-        ? cond.map(item => CompositeKey.mapValues(item, columns, cb))
-        : cond.map((value, idx) => (cond.length === columns.length ? cb(value, columns[idx]) : value));
+      if (cond.every(item => typeof item === 'object' && (Array.isArray(item) || Utils.isPlainObject(item)))) {
+        return cond.map(item => CompositeKey.mapCustomTypes(item, columns, convert));
+      }
+
+      if (cond.length !== columns.length) {
+        return cond;
+      }
+
+      return cond.map((value, idx) => (columns[idx].prop.customType ? convert(value, columns[idx].prop) : value));
     }
 
     if (!Utils.isPlainObject<Dictionary>(cond)) {
@@ -165,8 +189,10 @@ export class CompositeKey {
 
     const ret = { ...cond };
 
-    for (const key of Object.keys(ret).filter(k => Utils.isOperator(k))) {
-      ret[key] = CompositeKey.mapValues(ret[key], columns, cb);
+    for (const key of Object.keys(ret)) {
+      if (Utils.isOperator(key)) {
+        ret[key] = CompositeKey.mapCustomTypes(ret[key], columns, convert);
+      }
     }
 
     return ret;
@@ -176,8 +202,7 @@ export class CompositeKey {
     return value.every(
       item =>
         Array.isArray(item) ||
-        Utils.isPlainObject(item) ||
-        (Utils.isEntity(item, true) && helper(item).__meta.root.class === meta.root.class),
+        (Utils.isEntity(item, true) ? helper(item).__meta.root.class === meta.root.class : Utils.isPlainObject(item)),
     );
   }
 
@@ -187,73 +212,88 @@ export class CompositeKey {
     columns: KeyColumn[],
     prop?: EntityProperty,
   ): unknown[] {
-    const tuple = columns.map(column => CompositeKey.getValue(entity, meta, column.path) ?? null);
+    const tuple: unknown[] = columns.map(column => CompositeKey.getValue(entity, meta, column.path) ?? null);
 
-    if (!prop?.polymorphic) {
-      return tuple;
+    if (prop?.polymorphic) {
+      const target = helper(Reference.unwrapReference(entity)).__meta.class;
+      tuple.unshift(QueryHelper.findDiscriminatorValue(prop.discriminatorMap!, target));
     }
 
-    const target = helper(Reference.unwrapReference(entity)).__meta.class;
-
-    return [QueryHelper.findDiscriminatorValue(prop.discriminatorMap!, target), ...tuple];
+    return tuple;
   }
 
   /** Returns `undefined` if the value does not hold the whole key. */
-  private static toTuple(value: unknown[] | Dictionary, meta: EntityMetadata, columns: KeyColumn[]) {
+  private static toTuple(
+    value: unknown[] | Dictionary,
+    meta: EntityMetadata,
+    columns: KeyColumn[],
+  ): unknown[] | undefined {
     if (CompositeKey.isTuple(value, columns)) {
       return value;
     }
 
-    const tuple = columns.map(column => CompositeKey.getValue(value, meta, column.path));
+    const tuple: unknown[] = [];
 
-    return !tuple.includes(undefined) && CompositeKey.isTuple(tuple, columns) ? tuple : undefined;
+    for (const column of columns) {
+      const part = CompositeKey.getValue(value, meta, column.path);
+
+      if (part === undefined || !CompositeKey.isKeyPart(part)) {
+        return undefined;
+      }
+
+      tuple.push(part);
+    }
+
+    return tuple;
   }
 
-  private static isTuple(value: unknown, columns: KeyColumn[] = []): value is unknown[] {
+  private static isTuple(value: unknown, columns?: KeyColumn[]): value is unknown[] {
+    return Array.isArray(value) && value.length === columns?.length && value.every(CompositeKey.isKeyPart);
+  }
+
+  private static isKeyPart(this: void, value: unknown): boolean {
     return (
-      columns.length > 0 &&
-      Array.isArray(value) &&
-      value.length === columns.length &&
-      value.every(item => !Array.isArray(item) && !Utils.isPlainObject(item) && !Utils.isEntity(item, true))
+      value === null ||
+      typeof value !== 'object' ||
+      (!Array.isArray(value) && !Utils.isPlainObject(value) && !Utils.isEntity(value, true))
     );
   }
 
-  private static getValue(value: unknown, meta: EntityMetadata, path: string[]): unknown {
-    if (path.length === 0 || value == null) {
+  private static getValue(value: unknown, meta: EntityMetadata, path: string[], depth = 0): unknown {
+    if (depth === path.length || value == null) {
       return Utils.isScalarReference(value) ? value.unwrap() : value;
     }
 
-    const [key, ...rest] = path;
-    const source: Dictionary = Reference.unwrapReference(value as object);
+    const key = path[depth] as EntityKey;
+    const source = Reference.unwrapReference(value as object) as Dictionary;
     const targetMeta = meta.properties[key].targetMeta!;
+
+    if (Utils.isEntity(source as unknown)) {
+      return CompositeKey.getValue(source[key], targetMeta, path, depth + 1);
+    }
 
     const idx = meta.primaryKeys.indexOf(key);
 
     if (Array.isArray(source)) {
       if (CompositeKey.isTuple(source, meta.keyColumns)) {
-        return source[meta.keyColumns!.findIndex(column => Utils.equals(column.path, path))];
+        return source[meta.keyColumns!.findIndex(column => Utils.equals(column.path, path.slice(depth)))];
       }
 
       return source.length === meta.primaryKeys.length
-        ? CompositeKey.getValue(source[idx], targetMeta, rest)
+        ? CompositeKey.getValue(source[idx], targetMeta, path, depth + 1)
         : undefined;
     }
 
-    // other conditions next to the key would get lost in the tuple
-    if (
-      Utils.isPlainObject(source) &&
-      !Utils.getObjectQueryKeys(source).every(
+    if (Utils.isPlainObject(source)) {
+      // other conditions next to the key would get lost in the tuple
+      const complete = Utils.getObjectQueryKeys(source).every(
         k => k === key || (idx !== -1 && meta.primaryKeys.includes(k as EntityKey)),
-      )
-    ) {
-      return undefined;
-    }
+      );
 
-    if (Utils.isEntity(source) || Utils.isPlainObject(source)) {
-      return CompositeKey.getValue((source as Dictionary)[key], targetMeta, rest);
+      return complete ? CompositeKey.getValue(source[key], targetMeta, path, depth + 1) : undefined;
     }
 
     // a simple PK can stand for the whole entity
-    return idx === 0 && !meta.compositePK ? CompositeKey.getValue(source, targetMeta, rest) : undefined;
+    return idx === 0 && !meta.compositePK ? CompositeKey.getValue(source, targetMeta, path, depth + 1) : undefined;
   }
 }

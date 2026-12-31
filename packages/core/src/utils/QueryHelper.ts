@@ -63,6 +63,10 @@ export class QueryHelper {
   }
 
   static processParams(params: unknown, props?: Dictionary<EntityProperty>, json?: boolean): any {
+    if (typeof params === 'string' || typeof params === 'number') {
+      return params;
+    }
+
     if (Reference.isReference(params)) {
       params = params.unwrap();
     }
@@ -227,7 +231,7 @@ export class QueryHelper {
       const value = where[k];
       const prop = meta.properties[k as EntityKey<T>];
 
-      if (!prop || ![ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind)) {
+      if (!prop || (prop.kind !== ReferenceKind.MANY_TO_ONE && prop.kind !== ReferenceKind.ONE_TO_ONE)) {
         continue;
       }
 
@@ -260,10 +264,16 @@ export class QueryHelper {
   ): boolean {
     if (Array.isArray(where)) {
       where.forEach((item, i) => {
-        if (this.inlinePrimaryKeyObjects(item, meta, metadata, key)) {
+        if (
+          typeof item === 'object' &&
+          !Utils.isEntity(item, true) &&
+          this.inlinePrimaryKeyObjects(item, meta, metadata, key)
+        ) {
           where[i] = Utils.getPrimaryKeyValues(item, meta, true);
         }
       });
+
+      return false;
     }
 
     if (!Utils.isPlainObject(where) || (key && meta.properties[key as EntityKey<T>]?.customType instanceof JsonType)) {
@@ -305,6 +315,11 @@ export class QueryHelper {
 
     Object.keys(where).forEach(k => {
       const prop = meta.properties[QueryHelper.splitPolymorphicKey(k)[0] as EntityKey<T>];
+
+      if (!prop?.polymorphic && (where[k] === null || typeof where[k] !== 'object')) {
+        return;
+      }
+
       const meta2 = metadata.find(QueryHelper.findTargetMeta(prop, k)?.class as any) || meta;
 
       if (prop?.polymorphic) {
@@ -375,7 +390,10 @@ export class QueryHelper {
   /** Copies the plain object and array structure of the condition, keeping the leaf values (e.g. entities) by reference. */
   private static cloneWhere<T>(where: T): T {
     if (Array.isArray(where)) {
-      return where.map(item => QueryHelper.cloneWhere(item)) as T;
+      // the check for entities is cheaper than the one for plain objects
+      return where.map(item =>
+        typeof item !== 'object' || Utils.isEntity(item, true) ? item : QueryHelper.cloneWhere(item),
+      ) as T;
     }
 
     if (!Utils.isPlainObject<Dictionary>(where)) {
@@ -383,7 +401,11 @@ export class QueryHelper {
     }
 
     const ret: Dictionary = {};
-    Utils.getObjectQueryKeys(where).forEach(k => (ret[k as string] = QueryHelper.cloneWhere(where[k as string])));
+
+    for (const key of Utils.getObjectQueryKeys(where) as string[]) {
+      const value = where[key];
+      ret[key] = typeof value === 'object' ? QueryHelper.cloneWhere(value) : value;
+    }
 
     return ret as T;
   }
@@ -394,7 +416,7 @@ export class QueryHelper {
     const meta = metadata.find<T>(entityName);
 
     // the condition is normalized in place, so work on a copy to keep the one the caller passed in intact
-    if (root) {
+    if (root && !options.cloned) {
       where = QueryHelper.cloneWhere(where);
     }
 
@@ -466,7 +488,7 @@ export class QueryHelper {
 
       if (key in GroupOperator) {
         o[key as string] = (value as unknown[]).map((sub: any) =>
-          QueryHelper.processWhere<T>({ ...options, where: sub, root }),
+          QueryHelper.processWhere<T>({ ...options, where: sub, root, cloned: true }),
         );
         return o;
       }
@@ -486,8 +508,8 @@ export class QueryHelper {
       if (prop?.customType && convertCustomTypes && !isRaw(value)) {
         value = QueryHelper.processCustomType<T>(prop, value, platform, undefined, true);
       } else if (keyColumns?.some(column => column.prop.customType) && convertCustomTypes) {
-        value = CompositeKey.mapValues(value, keyColumns, (val, { prop }) =>
-          prop.customType ? QueryHelper.processCustomType(prop, val as FilterQuery<T>, platform, undefined, true) : val,
+        value = CompositeKey.mapCustomTypes(value, keyColumns, (val, prop) =>
+          QueryHelper.processCustomType(prop, val as FilterQuery<T>, platform, undefined, true),
         ) as typeof value;
       }
 
@@ -547,6 +569,10 @@ export class QueryHelper {
 
   /** @internal Splits a polymorphic target key like `imageable[Article]` into the property and target class names. */
   static splitPolymorphicKey(key: string): [string, string?] {
+    if (!key.endsWith(']')) {
+      return [key];
+    }
+
     const match = /^(\w+)\[([\w,]+)]$/.exec(key);
     return match ? [match[1], match[2]] : [key];
   }
@@ -560,7 +586,9 @@ export class QueryHelper {
 
   /** @internal Resolves the target entity of a condition key, including polymorphic target keys like `imageable[Article]`. */
   static findTargetMeta(prop: EntityProperty | null | undefined, key: string): EntityMetadata | undefined {
-    return QueryHelper.splitPolymorphicKey(key)[1] ? QueryHelper.findTargetMetas(prop, key)[0] : prop?.targetMeta;
+    return key.endsWith(']') && QueryHelper.splitPolymorphicKey(key)[1]
+      ? QueryHelper.findTargetMetas(prop, key)[0]
+      : prop?.targetMeta;
   }
 
   /**
@@ -617,6 +645,10 @@ export class QueryHelper {
    * the first non-null value. Nested relations and formulas are ordered via the first target defining them.
    */
   private static splitPolymorphicOrderBy(meta: EntityMetadata, orderBy: Dictionary): Dictionary {
+    if (!Object.keys(orderBy).some(key => meta.properties[key as EntityKey]?.polymorphTargets)) {
+      return orderBy;
+    }
+
     const ret: Dictionary = {};
 
     for (const key of Utils.getObjectQueryKeys(orderBy) as string[]) {
@@ -858,6 +890,10 @@ export class QueryHelper {
   }
 
   static findProperty<T>(fieldName: string, options: ProcessWhereOptions<T>): EntityProperty<T> | undefined {
+    if (!fieldName.includes('.') && !fieldName.endsWith(']')) {
+      return options.metadata.find<T>(options.entityName)?.properties[fieldName as EntityKey<T>];
+    }
+
     const parts = fieldName.split('.');
     const propName = QueryHelper.splitPolymorphicKey(parts.pop()!)[0] as EntityKey<T>;
     const alias = parts.length > 0 ? parts.join('.') : undefined;
@@ -918,4 +954,6 @@ interface ProcessWhereOptions<T> {
   convertCustomTypes?: boolean;
   root?: boolean;
   type?: 'where' | 'orderBy';
+  /** The condition is a copy already, so it can be modified in place. */
+  cloned?: boolean;
 }
