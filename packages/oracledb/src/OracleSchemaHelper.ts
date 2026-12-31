@@ -707,6 +707,34 @@ export class OracleSchemaHelper extends SchemaHelper {
   override alterTableColumn(column: Column, table: DatabaseTable, changedProperties: Set<string>): string[] {
     const parts: string[] = [];
     const quotedTableName = table.getQuotedName();
+    const isLob = (type?: string) => /^(n?clob|blob)\b/i.test(type ?? '');
+
+    // MODIFY can't change a column to or from a LOB type, so the column is replaced by a new one
+    if (changedProperties.has('type') && isLob(column.type) !== isLob(table.getColumn(column.name)?.type)) {
+      const name = this.quote(column.name);
+      const tmpName = this.quote(`${column.name}__tmp`);
+      const colParts = [tmpName, column.type];
+      Utils.runIfNotEmpty(() => colParts.push(this.getCollateSQL(column.collation!)), column.collation);
+      parts.push(`alter table ${quotedTableName} add ${colParts.join(' ')}`);
+      parts.push(`update ${quotedTableName} set ${tmpName} = ${name}`);
+      parts.push(`alter table ${quotedTableName} drop column ${name}`);
+      parts.push(`alter table ${quotedTableName} rename column ${tmpName} to ${name}`);
+
+      const constraints: string[] = [];
+      const hasDefault = column.default != null && column.default !== 'null';
+      Utils.runIfNotEmpty(() => constraints.push(`default ${column.default}`), hasDefault);
+      Utils.runIfNotEmpty(() => constraints.push('not null'), !column.nullable);
+      Utils.runIfNotEmpty(
+        () => parts.push(`alter table ${quotedTableName} modify ${name} ${constraints.join(' ')}`),
+        constraints.length > 0,
+      );
+      Utils.runIfNotEmpty(() => {
+        const comment = this.platform.quoteValue(this.processComment(column.comment!));
+        parts.push(`comment on column ${quotedTableName}.${name} is ${comment}`);
+      }, column.comment);
+
+      return parts;
+    }
 
     // Oracle uses MODIFY for column changes, and always requires the column type
     if (
