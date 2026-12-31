@@ -381,6 +381,18 @@ export class TransactionManager {
 
     // Setup: Register deletion handler before execution
     this.registerDeletionHandler(fork, parentEm);
+    const parentUoW = parentEm.getUnitOfWork(false);
+    const flushedOrphanRemovals = new Set<object>();
+
+    fork.getEventManager().registerSubscriber({
+      beforeFlush: (args: FlushEventArgs) => {
+        for (const entity of args.uow.getOrphanRemoveStack()) {
+          if (parentUoW.getIdentityMap().getByEntity(entity) === entity) {
+            flushedOrphanRemovals.add(entity);
+          }
+        }
+      },
+    });
 
     try {
       // Execute callback and flush
@@ -392,12 +404,14 @@ export class TransactionManager {
 
       return ret;
     } catch (e) {
-      const parentUoW = parentEm.getUnitOfWork(false);
       for (const entity of fork.getUnitOfWork(false).getOrphanRemoveStack()) {
         if (parentUoW.getIdentityMap().getByEntity(entity) === entity) {
-          helper(entity).__em = parentEm;
-          parentUoW.getOrphanRemoveStack().add(entity);
+          flushedOrphanRemovals.add(entity);
         }
+      }
+      for (const entity of flushedOrphanRemovals) {
+        helper(entity).__em = parentEm;
+        parentUoW.getOrphanRemoveStack().add(entity);
       }
       throw e;
     }

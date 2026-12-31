@@ -414,6 +414,7 @@ export class EntityHelper {
     }
   }
 
+  /** @internal */
   static getActiveUnitOfWork<T extends object>(entity: T, fallbackEm: EntityManager): UnitOfWork {
     return getActiveUnitOfWork(entity, fallbackEm)!;
   }

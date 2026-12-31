@@ -168,3 +168,55 @@ test('GH 9105: unrelated fork transaction does not steal orphanRemoval', async (
     { id: 2, parent: { id: 1 } },
   ]);
 });
+
+test('GH 9105: flush inside transactional() followed by rollback restores orphanRemoval to outer em', async () => {
+  await orm.em.fork().insertMany(Parent, [{ id: 1 }]);
+  await orm.em.fork().insertMany(Kid, [{ id: 1, parent: 1 }, { id: 2, parent: 1 }]);
+
+  const em = orm.em.fork();
+  const parent = await em.findOneOrFail(Parent, 1, { populate: ['kids'] });
+
+  await expect(
+    em.transactional(async (tx) => {
+      parent.kids.remove(parent.kids[0]);
+      await tx.flush();
+      throw new Error('rollback after flush');
+    }),
+  ).rejects.toThrow('rollback after flush');
+
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 1, parent: { id: 1 } },
+    { id: 2, parent: { id: 1 } },
+  ]);
+
+  await em.flush();
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 2, parent: { id: 1 } },
+  ]);
+});
+
+test('GH 9105: failed final flush in transactional() restores orphanRemoval to outer em', async () => {
+  await orm.em.fork().insertMany(Parent, [{ id: 1 }]);
+  await orm.em.fork().insertMany(Kid, [{ id: 1, parent: 1 }, { id: 2, parent: 1 }]);
+  await orm.em.fork().insertMany(RequiredKid, [{ id: 1, parent: 1 }]);
+
+  const em = orm.em.fork();
+  const parent = await em.findOneOrFail(Parent, 1, { populate: ['kids'] });
+
+  await expect(
+    em.transactional(async (tx) => {
+      parent.kids.remove(parent.kids[0]);
+      tx.persist(tx.create(RequiredKid, { id: 1, parent: 1 })); // duplicate PK causes flush failure
+    }),
+  ).rejects.toThrow();
+
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 1, parent: { id: 1 } },
+    { id: 2, parent: { id: 1 } },
+  ]);
+
+  await em.flush();
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 2, parent: { id: 1 } },
+  ]);
+});
