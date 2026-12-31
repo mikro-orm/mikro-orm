@@ -59,6 +59,16 @@ test('GH 9104: $not on relation PK inside $and/$or/$some uses relation alias', a
   const r3 = await em.find(Author, { books: { $some: { $and: [{ $not: { id: 11 } }] } } });
   expect(r3.map(a => a.id)).toEqual([1]);
   expect(mock.mock.calls[0][0]).toContain('not (`b1`.`id` = ?)');
+
+  mock.mockClear();
+  const r4 = await em.find(Author, { books: { $none: { $and: [{ $not: { id: 11 } }] } } });
+  expect(r4.map(a => a.id)).toEqual([2]);
+  expect(mock.mock.calls[0][0]).toContain('not (`b1`.`id` = ?)');
+
+  mock.mockClear();
+  const r5 = await em.find(Author, { books: { $and: [{ $not: { $not: { id: 11 } } }] } });
+  expect(r5.map(a => a.id)).toEqual([2]);
+  expect(mock.mock.calls[0][0]).toContain('not (not (`b1`.`id` = ?))');
 });
 
 test('GH 9104: m:1 direct $not and $and/$not on relation PK', async () => {
