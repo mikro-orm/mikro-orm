@@ -25,7 +25,6 @@ import { helper, wrap } from './wrap.js';
 import { EntityHelper } from './EntityHelper.js';
 import type { EntityLoaderOptions } from './EntityLoader.js';
 import { QueryHelper } from '../utils/QueryHelper.js';
-import { TransactionContext } from '../utils/TransactionContext.js';
 import { inspect } from '../logging/inspect.js';
 
 /** Options for the `Collection.matching()` method to query a subset of collection items from the database. */
@@ -328,7 +327,7 @@ export class Collection<T extends object, O extends object = object> {
       }
 
       if (this.property.orphanRemoval && em) {
-        em.getUnitOfWork().scheduleOrphanRemoval(entity);
+        EntityHelper.getActiveUnitOfWork(entity, em).scheduleOrphanRemoval(entity);
       }
     }
 
@@ -479,10 +478,6 @@ export class Collection<T extends object, O extends object = object> {
       }
     }
 
-    if (em) {
-      em = TransactionContext.getEntityManager(em.name) ?? em;
-    }
-
     if (!em && required) {
       throw ValidationError.entityNotManaged(this.owner);
     }
@@ -567,7 +562,7 @@ export class Collection<T extends object, O extends object = object> {
     }
 
     for (const item of items) {
-      em.getUnitOfWork().cancelOrphanRemoval(item);
+      EntityHelper.getActiveUnitOfWork(item, em).cancelOrphanRemoval(item);
     }
   }
 

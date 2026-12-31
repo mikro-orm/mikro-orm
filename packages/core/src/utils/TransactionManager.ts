@@ -382,13 +382,24 @@ export class TransactionManager {
     // Setup: Register deletion handler before execution
     this.registerDeletionHandler(fork, parentEm);
 
-    // Execute callback and flush
-    const ret = await cb(fork);
-    await fork.flush();
+    try {
+      // Execute callback and flush
+      const ret = await cb(fork);
+      await fork.flush();
 
-    // Synchronization: Merge entities back to the parent
-    this.mergeEntitiesToParent(fork, parentEm);
+      // Synchronization: Merge entities back to the parent
+      this.mergeEntitiesToParent(fork, parentEm);
 
-    return ret;
+      return ret;
+    } catch (e) {
+      const parentUoW = parentEm.getUnitOfWork(false);
+      for (const entity of fork.getUnitOfWork(false).getOrphanRemoveStack()) {
+        if (parentUoW.getIdentityMap().getByEntity(entity) === entity) {
+          helper(entity).__em = parentEm;
+          parentUoW.getOrphanRemoveStack().add(entity);
+        }
+      }
+      throw e;
+    }
   }
 }

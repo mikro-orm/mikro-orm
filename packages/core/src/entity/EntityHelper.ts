@@ -24,12 +24,16 @@ import { getEnv } from '../utils/env-vars.js';
 import { TransactionContext } from '../utils/TransactionContext.js';
 import type { UnitOfWork } from '../unit-of-work/UnitOfWork.js';
 
-function getActiveUnitOfWork<T extends object>(entity: T): UnitOfWork | undefined {
-  const em = helper(entity).__em;
+function getActiveUnitOfWork<T extends object>(entity: T, fallbackEm?: EntityManager): UnitOfWork | undefined {
+  const em = helper(entity).__em ?? fallbackEm;
   if (!em) {
     return undefined;
   }
-  return (TransactionContext.getEntityManager(em.name) ?? em).getUnitOfWork();
+  const txEm = TransactionContext.getEntityManager(em.name);
+  if (txEm?.getUnitOfWork(false).getIdentityMap().getByEntity(entity) === entity) {
+    return txEm.getUnitOfWork(false);
+  }
+  return em.getUnitOfWork();
 }
 
 // Globally registered so the marker survives the CJS/ESM dual-package hazard
@@ -408,6 +412,10 @@ export class EntityHelper {
       delete helper(old).__data[prop2.name];
       old[prop2.name] = null!;
     }
+  }
+
+  static getActiveUnitOfWork<T extends object>(entity: T, fallbackEm: EntityManager): UnitOfWork {
+    return getActiveUnitOfWork(entity, fallbackEm)!;
   }
 
   static ensurePropagation<T extends object>(entity: T) {

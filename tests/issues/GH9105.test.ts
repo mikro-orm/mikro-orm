@@ -97,7 +97,7 @@ test('GH 9105: 1:1 orphanRemoval inside transactional() on forked em', async () 
   expect(await orm.em.fork().count(Profile)).toBe(0);
 });
 
-test('GH 9105: rolled-back transactional() does not leave orphanRemoval queued on outer em', async () => {
+test('GH 9105: rolled-back transactional() restores orphanRemoval to outer em', async () => {
   await orm.em.fork().insertMany(Parent, [{ id: 1 }]);
   await orm.em.fork().insertMany(Kid, [{ id: 1, parent: 1 }, { id: 2, parent: 1 }]);
 
@@ -111,7 +111,60 @@ test('GH 9105: rolled-back transactional() does not leave orphanRemoval queued o
     }),
   ).rejects.toThrow('rollback');
 
-  expect(await orm.em.fork().count(Kid)).toBe(2);
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 1, parent: { id: 1 } },
+    { id: 2, parent: { id: 1 } },
+  ]);
+
+  // Flushing the outer em afterwards deletes the removed orphan rather than leaving an orphaned null FK
   await em.flush();
-  expect(await orm.em.fork().count(Kid)).toBe(2);
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 2, parent: { id: 1 } },
+  ]);
+});
+
+test('GH 9105: nested rollback restores orphanRemoval to outer transaction', async () => {
+  await orm.em.fork().insertMany(Parent, [{ id: 1 }]);
+  await orm.em.fork().insertMany(Kid, [{ id: 1, parent: 1 }, { id: 2, parent: 1 }]);
+
+  const em = orm.em.fork();
+  const parent = await em.findOneOrFail(Parent, 1, { populate: ['kids'] });
+
+  await em.transactional(async (tx) => {
+    await expect(
+      tx.transactional(async () => {
+        parent.kids.remove(parent.kids[0]);
+        throw new Error('inner rollback');
+      }),
+    ).rejects.toThrow('inner rollback');
+  });
+
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 2, parent: { id: 1 } },
+  ]);
+});
+
+test('GH 9105: unrelated fork transaction does not steal orphanRemoval', async () => {
+  await orm.em.fork().insertMany(Parent, [{ id: 1 }]);
+  await orm.em.fork().insertMany(Kid, [{ id: 1, parent: 1 }, { id: 2, parent: 1 }]);
+
+  const em1 = orm.em.fork();
+  const parent = await em1.findOneOrFail(Parent, 1, { populate: ['kids'] });
+
+  const em2 = orm.em.fork();
+  await em2.transactional(async () => {
+    parent.kids.remove(parent.kids[0]);
+  });
+
+  // Unrelated transaction did not delete kid 1
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 1, parent: { id: 1 } },
+    { id: 2, parent: { id: 1 } },
+  ]);
+
+  // Flushing em1 deletes kid 1
+  await em1.flush();
+  expect(await orm.em.fork().find(Kid, {}, { orderBy: { id: 'asc' } })).toMatchObject([
+    { id: 2, parent: { id: 1 } },
+  ]);
 });
