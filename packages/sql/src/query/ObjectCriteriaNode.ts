@@ -164,8 +164,9 @@ export class ObjectCriteriaNode<T extends object> extends CriteriaNode<T> {
       const isRawField = RawQueryFragment.isKnownFragmentSymbol(field);
       // we need to keep the prefixing for formulas otherwise we would lose aliasing context when nesting inside group operators
       const virtual = childNode.prop?.persist === false && !childNode.prop?.formula && !!options?.type;
-      // if key is missing, we are inside group operator and we need to prefix with alias
-      const primaryKey = this.key && this.metadata.find(this.entityName)?.primaryKeys.includes(field as EntityKey);
+      // inside group operator we need to prefix with alias
+      const primaryKey =
+        !this.isInsideGroup() && this.metadata.find(this.entityName)?.primaryKeys.includes(field as EntityKey);
       const isToOne =
         childNode.prop && [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(childNode.prop.kind);
 
@@ -254,6 +255,11 @@ export class ObjectCriteriaNode<T extends object> extends CriteriaNode<T> {
       });
 
     return !!this.prop && this.prop.kind !== ReferenceKind.SCALAR && !scalar && !operator;
+  }
+
+  /** Items of group operators have no key, `$not` belongs to the same context as the node it negates. */
+  private isInsideGroup(): boolean {
+    return this.key === '$not' ? (this.parent as ObjectCriteriaNode<T>).isInsideGroup() : !this.key;
   }
 
   private getChildKey(k: EntityKey, prop: EntityProperty, childAlias?: string, alias?: string): string {
