@@ -21,6 +21,16 @@ import { ReferenceKind } from '../enums.js';
 import { helper } from './wrap.js';
 import { inspect } from '../logging/inspect.js';
 import { getEnv } from '../utils/env-vars.js';
+import { TransactionContext } from '../utils/TransactionContext.js';
+import type { UnitOfWork } from '../unit-of-work/UnitOfWork.js';
+
+function getActiveUnitOfWork<T extends object>(entity: T): UnitOfWork | undefined {
+  const em = helper(entity).__em;
+  if (!em) {
+    return undefined;
+  }
+  return (TransactionContext.getEntityManager(em.name) ?? em).getUnitOfWork();
+}
 
 // Globally registered so the marker survives the CJS/ESM dual-package hazard
 // (#7515) — `tsx` registers both an ESM and a CJS hook for the CLI and ends up
@@ -323,7 +333,7 @@ export class EntityHelper {
 
       if (prop.kind === ReferenceKind.MANY_TO_ONE && Utils.isCollection<T, T>(inverse) && inverse.isInitialized()) {
         inverse.addWithoutPropagation(owner);
-        helper(owner).__em?.getUnitOfWork().cancelOrphanRemoval(owner);
+        getActiveUnitOfWork(owner)?.cancelOrphanRemoval(owner);
       }
 
       if (prop.kind === ReferenceKind.ONE_TO_ONE) {
@@ -348,7 +358,7 @@ export class EntityHelper {
 
         if (old && old !== value && prop.orphanRemoval) {
           helper(old).__pk ??= helper(old).getPrimaryKey()!;
-          helper(old).__em?.getUnitOfWork().scheduleOrphanRemoval(old);
+          getActiveUnitOfWork(old)?.scheduleOrphanRemoval(old);
         }
       }
     }
@@ -375,7 +385,7 @@ export class EntityHelper {
       delete helper(other).__data[prop.name];
 
       if (prop2.orphanRemoval) {
-        helper(other).__em?.getUnitOfWork().scheduleOrphanRemoval(other);
+        getActiveUnitOfWork(other)?.scheduleOrphanRemoval(other);
       }
     }
 
