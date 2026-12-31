@@ -161,6 +161,11 @@ test.each([
   await expect(ids({ place: { inner: { slot } } })).resolves.toEqual([2]);
 });
 
+test('PK object with a list of values for one part of the key', async () => {
+  await expect(ids({ slot: { shelf: [1, 5], position: 2 } })).resolves.toEqual([2]);
+  await expect(ids({ slot: { shelf: [5, 6], position: 2 } })).resolves.toEqual([]);
+});
+
 test('PK object with a flat tuple of a nested key', async () => {
   await expect(ids({ deep: { $in: [{ tag: [1, 2, 'a'], n: 7 }] } })).resolves.toEqual([2]);
   await expect(ids({ deep: { $ne: { tag: [1, 1, 'a'], n: 7 } } })).resolves.toEqual([2]);

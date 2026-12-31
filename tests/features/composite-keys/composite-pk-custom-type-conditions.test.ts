@@ -238,6 +238,42 @@ test('nested composite PK without tuple comparison support', async () => {
   await mssql.close(true);
 });
 
+test('comparison operators without tuple comparison support', async () => {
+  const mssql = new MsSqlMikroORM({
+    metadataProvider: ReflectMetadataProvider,
+    entities: [Shelf, Slot, Tag, Item],
+    dbName: 'not-used',
+  });
+  const slot = {
+    $ne: 'not (slot_shelf_id = 1 and slot_position = 2)',
+    $gt: '((slot_shelf_id > 1) or (slot_shelf_id = 1 and slot_position > 2))',
+  };
+  const tag = {
+    $ne: "not (tag_slot_shelf_id = 1 and tag_slot_position = 2 and tag_name = N'a')",
+    $gt: "((tag_slot_shelf_id > 1) or (tag_slot_shelf_id = 1 and tag_slot_position > 2) or (tag_slot_shelf_id = 1 and tag_slot_position = 2 and tag_name > N'a'))",
+  };
+
+  for (const op of ['$ne', '$gt'] as const) {
+    for (const [where, expected] of [
+      [{ slot: { [op]: ['id-1', 2] } }, slot[op]],
+      [{ tag: { [op]: ['id-1', 2, 'a'] } }, tag[op]],
+      [{ tag: { [op]: [['id-1', 2], 'a'] } }, tag[op]],
+      [{ tag: { [op]: { slot: { shelf: 'id-1', position: 2 }, name: 'a' } } }, tag[op]],
+    ] as [any, string][]) {
+      const aliased = expected.replace(/(slot|tag)_\w+/g, '[i].[$&]');
+      const plain = expected.replace(/(slot|tag)_\w+/g, '[$&]');
+      const sql = (qb: { getFormattedQuery(): string }) => qb.getFormattedQuery();
+      expect(sql(mssql.em.createQueryBuilder(Item, 'i').where(where))).toBe(
+        `select [i].* from [item] as [i] where ${aliased}`,
+      );
+      expect(sql(mssql.em.createQueryBuilder(Item).delete(where))).toContain(`delete from [item] where ${plain};`);
+      expect(sql(mssql.em.createQueryBuilder(Item).update({ slot: null }).where(where))).toContain(` where ${plain};`);
+    }
+  }
+
+  await mssql.close(true);
+});
+
 test('M:N to an entity with composite PK', async () => {
   const { em, slot } = await loadSlot(2);
   await expect(em.find(Shelf, { featured: slot })).resolves.toHaveLength(1);

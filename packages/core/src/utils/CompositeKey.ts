@@ -176,11 +176,8 @@ export class CompositeKey {
         return cond.map(item => CompositeKey.mapCustomTypes(item, columns, convert));
       }
 
-      if (cond.length !== columns.length) {
-        return cond;
-      }
-
-      return cond.map((value, idx) => (columns[idx].prop.customType ? convert(value, columns[idx].prop) : value));
+      // the tuple can be longer than the key when the user passes a malformed condition
+      return cond.map((value, idx) => (columns[idx]?.prop.customType ? convert(value, columns[idx].prop) : value));
     }
 
     if (!Utils.isPlainObject<Dictionary>(cond)) {
