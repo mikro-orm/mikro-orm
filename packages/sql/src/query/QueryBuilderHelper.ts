@@ -883,7 +883,10 @@ export class QueryBuilderHelper {
       const singleTuple = !value[op].every((v: unknown) => Array.isArray(v));
 
       if (!this.#platform.allowsComparingTuples()) {
-        const mapped = fields.map(f => this.mapper(f, type));
+        const mapped = fields.map(field => {
+          const [a, f] = this.splitField(field as EntityKey);
+          return this.mapper(a === this.#alias ? f : field, type);
+        });
 
         if (op === '$in' || op === '$nin') {
           const conds = value[op].map(() => {
@@ -895,9 +898,23 @@ export class QueryBuilderHelper {
           return { sql: parts.join(' and '), params };
         }
 
-        parts.push(...mapped.map(field => `${this.#platform.quoteIdentifier(field)} = ?`));
-        params.push(...Utils.flatten(value[op]));
-        return { sql: parts.join(' and '), params };
+        const tuple = Utils.flatten(value[op]) as unknown[];
+        const columns = mapped.map(field => this.#platform.quoteIdentifier(field));
+
+        // `(a, b) >= (1, 2)` is the same as `(a > 1) or (a = 1 and b >= 2)`
+        if (['$gt', '$gte', '$lt', '$lte'].includes(op)) {
+          const conds = columns.map((column, idx) => {
+            const operator = idx === columns.length - 1 ? replacement : replacement[0];
+            params.push(...tuple.slice(0, idx + 1));
+            return `(${[...columns.slice(0, idx).map(c => `${c} = ?`), `${column} ${operator} ?`].join(' and ')})`;
+          });
+
+          return { sql: `(${conds.join(' or ')})`, params };
+        }
+
+        const sql = columns.map(column => `${column} = ?`).join(' and ');
+        params.push(...tuple);
+        return { sql: op === '$ne' ? `not (${sql})` : sql, params };
       }
 
       if (singleTuple) {
