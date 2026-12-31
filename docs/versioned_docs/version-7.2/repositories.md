@@ -448,11 +448,11 @@ They were confusing as they gave a false sense of working with a scoped context 
 If you want to keep those methods on repository level, you can define a custom base repository and use it globally:
 
 ```ts
-import { EntityManager, EntityRepository } from '@mikro-orm/mysql';
+import { EntityRepository, SqlEntityManager } from '@mikro-orm/mysql';
 
 export class ExtendedEntityRepository<T extends object> extends EntityRepository<T> {
 
-  persist(entity: object | object[]): EntityManager {
+  persist(entity: object | object[]): SqlEntityManager {
     return this.em.persist(entity);
   }
 
@@ -461,7 +461,7 @@ export class ExtendedEntityRepository<T extends object> extends EntityRepository
     await this.em.flush();
   }
 
-  remove(entity: object): EntityManager {
+  remove(entity: object): SqlEntityManager {
     return this.em.remove(entity);
   }
 
