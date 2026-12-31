@@ -289,10 +289,20 @@ export class TransactionManager {
   }
 
   /**
-   * Registers a deletion handler to unset entity identities after flush.
+   * Registers a deletion handler to sync orphan removals before flush and unset entity identities after it.
    */
   private registerDeletionHandler(fork: EntityManager, parent: EntityManager): void {
+    const orphans = parent.getUnitOfWork(false).getOrphanRemoveStack();
+    let synced = new Set(orphans);
+
     fork.getEventManager().registerSubscriber({
+      // entities loaded before the transaction schedule (and cancel) their orphan removals in the parent
+      beforeFlush: () => {
+        const forkOrphans = fork.getUnitOfWork(false).getOrphanRemoveStack();
+        [...synced].filter(e => !orphans.has(e)).forEach(e => forkOrphans.delete(e));
+        [...orphans].filter(e => !synced.has(e)).forEach(e => forkOrphans.add(e));
+        synced = new Set(orphans);
+      },
       afterFlush: (args: FlushEventArgs) => {
         const deletionChangeSets = args.uow
           .getChangeSets()
