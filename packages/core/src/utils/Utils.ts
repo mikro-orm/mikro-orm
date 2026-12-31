@@ -491,7 +491,7 @@ export class Utils {
    * Checks whether the argument looks like primary key (string, number or ObjectId).
    */
   static isPrimaryKey<T>(key: any, allowComposite = false): key is Primary<T> {
-    if (['string', 'number', 'bigint'].includes(typeof key)) {
+    if (typeof key === 'string' || typeof key === 'number' || typeof key === 'bigint') {
       return true;
     }
 

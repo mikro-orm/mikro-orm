@@ -114,7 +114,7 @@ describe('GH issue 1041, 1043', () => {
       'select `u0`.* from `user` as `u0` left join `user_apps` as `u1` on `u0`.`id` = `u1`.`user_id` where `u1`.`app_id` in (1, 2, 3) limit 1',
     );
     expect(log.mock.calls[1][0]).toMatch(
-      'select `u0`.`app_id`, `u0`.`user_id`, `a1`.`id` as `a1__id`, `a1`.`name` as `a1__name` from `user_apps` as `u0` inner join `app` as `a1` on `u0`.`app_id` = `a1`.`id` where `u0`.`user_id` in (123) and `a1`.`id` in (1, 2, 3)',
+      'select `u0`.`app_id`, `u0`.`user_id`, `a1`.`id` as `a1__id`, `a1`.`name` as `a1__name` from `user_apps` as `u0` inner join `app` as `a1` on `u0`.`app_id` = `a1`.`id` where `u0`.`user_id` in (123) and `u0`.`app_id` in (1, 2, 3)',
     );
   });
 
