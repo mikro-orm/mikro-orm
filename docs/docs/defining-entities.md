@@ -1603,7 +1603,7 @@ For full control over the generated DDL, use the `expression` escape hatch inste
 
 ### Deferrable triggers (PostgreSQL)
 
-Since v7.3, you can set `deferMode` to create a deferrable [constraint trigger](https://www.postgresql.org/docs/current/sql-createtrigger.html), which can run when the transaction commits instead of at the end of the statement. It accepts the same values as `deferMode` on unique constraints and foreign keys: `'deferred'` runs the trigger at commit, `'immediate'` runs it at the end of the statement unless the transaction defers it via `set constraints`.
+Set `deferMode` to create a deferrable [constraint trigger](https://www.postgresql.org/docs/current/sql-createtrigger.html), which can run when the transaction commits instead of at the end of the statement. It accepts the same values as `deferMode` on unique constraints and foreign keys: `'deferred'` runs the trigger at commit, `'immediate'` runs it at the end of the statement unless the transaction defers it via `set constraints`.
 
 ```ts
 @Entity()
