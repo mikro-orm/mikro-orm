@@ -1601,6 +1601,39 @@ For full control over the generated DDL, use the `expression` escape hatch inste
 
 > When using `expression`, changes to the expression value are not detected by subsequent schema diffs. To update an expression-based trigger, drop and recreate it manually. Prefer `body` for triggers that should be fully managed by the migration system.
 
+### Deferrable triggers (PostgreSQL)
+
+Since v7.3, you can set `deferMode` to create a deferrable [constraint trigger](https://www.postgresql.org/docs/current/sql-createtrigger.html), which can run when the transaction commits instead of at the end of the statement. It accepts the same values as `deferMode` on unique constraints and foreign keys: `'deferred'` runs the trigger at commit, `'immediate'` runs it at the end of the statement unless the transaction defers it via `set constraints`.
+
+```ts
+@Entity()
+@Trigger({
+  name: 'check_balance',
+  timing: 'after',
+  events: ['insert', 'update'],
+  deferMode: 'deferred',
+  body: `
+    IF EXISTS (SELECT 1 FROM account WHERE id = NEW.id AND balance < 0) THEN
+      RAISE EXCEPTION 'balance of account % must not be negative', NEW.id;
+    END IF;
+    RETURN NULL;
+  `,
+})
+class Account {
+  @PrimaryKey()
+  id!: number;
+
+  @Property()
+  balance!: number;
+}
+```
+
+A violating write now fails when the transaction commits, so intermediate states inside the transaction are allowed. A deferred trigger runs once per queued row event with the `NEW` row as it was at that event, so re-read the table (as above) when the check must see the final state.
+
+The `deferMode` option requires `timing: 'after'` and `forEach: 'row'` (the default), cannot be combined with `expression`, and is only supported by PostgreSQL (including PGlite). Anything else throws a `MetadataError` during discovery.
+
+> **Upgrading to v7.3:** if you edited a migration by hand to turn a `body` trigger into a deferrable constraint trigger, the next schema diff will recreate it as a plain trigger, unless you set `deferMode` in its definition.
+
 ## Custom Types
 
 You can define custom types by extending `Type` abstract class. It has 4 optional methods:

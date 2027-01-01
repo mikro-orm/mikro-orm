@@ -386,6 +386,7 @@ export class DatabaseSchema {
           body: body ?? '',
           when: trigger.when,
           expression: trigger.expression,
+          deferMode: trigger.deferMode,
         });
       }
 

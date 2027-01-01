@@ -1235,6 +1235,8 @@ export interface TriggerDef<T = any> {
   when?: string;
   /** Raw DDL escape hatch — full CREATE TRIGGER statement. Mutually exclusive with `body`. */
   expression?: string;
+  /** Creates a deferrable constraint trigger with the given initial mode (PostgreSQL only). Requires `timing: 'after'` and `forEach: 'row'`. */
+  deferMode?: DeferMode | `${DeferMode}`;
 }
 
 export type RoutineParamDirection = 'in' | 'out' | 'inout';
