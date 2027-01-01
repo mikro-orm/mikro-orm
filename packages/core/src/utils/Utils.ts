@@ -513,6 +513,21 @@ export class Utils {
   }
 
   /**
+   * Returns the properties holding the columns of given property, expanding inline embeddables recursively.
+   *
+   * @internal
+   */
+  static expandEmbedded(prop: EntityProperty): EntityProperty[] {
+    if (prop.kind !== ReferenceKind.EMBEDDED || prop.object) {
+      return [prop];
+    }
+
+    return Object.values(prop.embeddedProps)
+      .filter(child => child.persist !== false || child.formula)
+      .flatMap(child => this.expandEmbedded(child));
+  }
+
+  /**
    * Extracts primary key from `data`. Accepts objects or primary keys directly.
    */
   static extractPK<T extends object>(data: any, meta?: EntityMetadata<T>, strict = false): Primary<T> | string | null {

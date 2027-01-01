@@ -229,7 +229,7 @@ export class SqlEntityManager<Driver extends AbstractSqlDriver = AbstractSqlDriv
     for (const row of rows) {
       const keyParts = fields.flatMap(f => {
         const prop = meta.properties[f as EntityKey<Entity>];
-        const cols = prop?.fieldNames?.length ? prop.fieldNames : [f];
+        const cols = prop?.fieldNames?.length ? Utils.expandEmbedded(prop).flatMap(p => p.fieldNames) : [f];
         return cols.map(col => String(row[col]));
       });
       const key = keyParts.join(Utils.PK_SEPARATOR);

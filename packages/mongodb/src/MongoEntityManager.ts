@@ -82,7 +82,10 @@ export class MongoEntityManager<Driver extends MongoDriver = MongoDriver> extend
     const where = await em.processWhere(entityName, rawWhere ?? ({} as FilterQuery<Entity>), options as any, 'read');
     const renamedWhere = em.getDriver().renameFields(meta.class, where as Entity, true);
 
-    const fieldNames = fields.map(f => meta.properties[f as EntityKey<Entity>]?.fieldNames?.[0] ?? f);
+    const fieldNames = fields.flatMap(f => {
+      const prop = meta.properties[f as EntityKey<Entity>];
+      return prop?.fieldNames?.length ? Utils.expandEmbedded(prop).map(p => p.fieldNames[0]) : [f];
+    });
     const groupId =
       fieldNames.length === 1 ? `$${fieldNames[0]}` : Object.fromEntries(fieldNames.map(f => [f, `$${f}`]));
 
