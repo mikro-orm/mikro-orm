@@ -60,6 +60,7 @@ import {
   ReferenceKind,
   type RequiredEntityData,
   type StreamOptions,
+  type Subquery,
   type Transaction,
   type UpsertManyOptions,
   type UpsertOptions,
@@ -2174,6 +2175,72 @@ export abstract class AbstractSqlDriver<
     for (const persister of Utils.values(groups)) {
       await this.rethrow(persister.execute());
     }
+  }
+
+  /** @inheritDoc */
+  createCollectionQuery(
+    collection: Collection<any>,
+    target: EntityMetadata,
+    targetKey?: string,
+    derived?: boolean,
+  ): Subquery {
+    const prop = collection.property;
+    const owner = helper(collection.owner);
+    const createQuery = (meta: EntityMetadata, select: string[], where: Dictionary) => {
+      const schema = meta.schema === '*' ? owner.__schema : owner.__em?.schema;
+      return this.createQueryBuilder<any>(meta.class, undefined, undefined, true)
+        .withSchema(this.getSchemaName(meta, { schema }))
+        .select(select)
+        .where(where);
+    };
+    const wrap = (qb: AnyQueryBuilder<any>, select: string[]) =>
+      derived ? this.createQueryBuilder<any>(qb).select(select) : qb;
+    const targetMeta = prop.polymorphTargets?.find(t => t.root.class === target.root.class) ?? prop.targetMeta!;
+    const select = targetKey ? [targetKey] : targetMeta.primaryKeys;
+    // a `null` in the results would make `not in` match nothing
+    const notNull = targetKey ? { [targetKey]: { $ne: null } } : {};
+
+    if (targetMeta.compositePK && !this.platform.allowsComparingTuples()) {
+      throw new ValidationError(
+        `${this.platform.constructor.name} cannot compare a composite primary key with a collection, load ${owner.__meta.className}.${prop.name} first and use it without \`asQuery()\``,
+      );
+    }
+
+    if (prop.kind === ReferenceKind.ONE_TO_MANY) {
+      return wrap(createQuery(targetMeta, select, { $and: [collection.createOwnerCondition(), notNull] }), select);
+    }
+
+    const pivotMeta = this.metadata.get(prop.pivotEntity);
+    let targetProp = pivotMeta.relations[prop.owner ? 1 : 0];
+    let ownerProp = pivotMeta.relations[prop.owner ? 0 : 1];
+    const cond: Dictionary = {};
+
+    if (prop.discriminatorColumn) {
+      const union = QueryHelper.isUnionTargetPolymorphic(prop);
+      const virtual = (meta: EntityMetadata) => pivotMeta.properties[`${prop.discriminator}_${meta.tableName}`];
+      const direct = pivotMeta.relations.find(r => r.persist !== false && !r.polymorphic)!;
+      const polymorphicOwner = !union && direct.targetMeta!.class === prop.targetMeta!.class;
+      targetProp = polymorphicOwner ? direct : virtual(targetMeta);
+      ownerProp = polymorphicOwner
+        ? virtual(this.metadata.get(pivotMeta.polymorphicDiscriminatorMap![prop.discriminatorValue!]))
+        : direct;
+      cond[prop.discriminatorColumn] = union
+        ? QueryHelper.findDiscriminatorValue(prop.discriminatorMap!, targetMeta.class)
+        : prop.discriminatorValue;
+    }
+
+    cond[ownerProp.name] = owner.__meta.compositePK ? owner.__primaryKeys : owner.getPrimaryKey();
+    const pivotQuery = createQuery(pivotMeta, [targetProp.name], cond);
+
+    if (!prop.where && !targetKey) {
+      return wrap(pivotQuery, [targetProp.name]);
+    }
+
+    const pk = Utils.getPrimaryKeyHash(targetMeta.primaryKeys);
+    return wrap(
+      createQuery(targetMeta, select, { $and: [{ [pk]: { $in: pivotQuery } }, prop.where ?? {}, notNull] }),
+      select,
+    );
   }
 
   override async loadFromPivotTable<T extends object, O extends object>(

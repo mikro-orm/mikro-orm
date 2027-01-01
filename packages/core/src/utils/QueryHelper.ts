@@ -1,5 +1,6 @@
 import { CompiledQueryCache } from './CompiledQueryCache.js';
 import { CompositeKey } from './CompositeKey.js';
+import { Collection } from '../entity/Collection.js';
 import { Reference } from '../entity/Reference.js';
 import { DANGEROUS_PROPERTY_NAMES, Utils } from './Utils.js';
 import type {
@@ -20,6 +21,11 @@ import { helper } from '../entity/wrap.js';
 import { isRaw, isSubquery, Raw } from './RawQueryFragment.js';
 import { MetadataError, ValidationError } from '../errors.js';
 import type { FilterOptions } from '../drivers/IDatabaseDriver.js';
+
+// operators accepting a collection, mapped to the ones comparing a list
+const COLLECTION_OPERATORS: Dictionary<'$in' | '$nin'> = { $eq: '$in', $in: '$in', $ne: '$nin', $nin: '$nin' };
+// PK-only conditions of these are inlined, so `{ $some: { id: collection } }` becomes `{ $some: collection }`
+const QUANTIFIERS = ['$some', '$none', '$every'];
 
 /** @internal */
 export class QueryHelper {
@@ -355,7 +361,8 @@ export class QueryHelper {
    */
   private static inlinePolymorphicPrimaryKeys(value: unknown, meta: EntityMetadata, prop: EntityProperty): unknown {
     const pk = meta.primaryKeys[0];
-    const isScalar = (v: unknown) => v != null && !Array.isArray(v) && Utils.isPrimaryKey(v);
+    const isScalar = (v: unknown) =>
+      v != null && !Array.isArray(v) && !Collection.isCollection(v) && Utils.isPrimaryKey(v);
     const isPrimaryKeyObject = (v: unknown): v is Dictionary =>
       Utils.isPlainObject(v) && Utils.getObjectKeysSize(v) === 1 && pk in v;
     // lists of plain values are how `[type, id]` tuples get normalized (`{ $in: [type, id] }`), so only PK objects are inlined
@@ -441,7 +448,7 @@ export class QueryHelper {
       return where;
     }
 
-    if (meta && Utils.isPrimaryKey(where, meta.compositePK)) {
+    if (meta && (Utils.isPrimaryKey(where, meta.compositePK) || Collection.isCollection(where))) {
       where = { [Utils.getPrimaryKeyHash(meta.primaryKeys)]: where } as FilterQuery<T>;
     }
 
@@ -467,6 +474,10 @@ export class QueryHelper {
 
     if (!Utils.isPlainObject(where)) {
       return where;
+    }
+
+    if (meta && options.type !== 'orderBy') {
+      where = QueryHelper.processCollections(meta, where, options) as FilterQuery<T>;
     }
 
     if (meta) {
@@ -558,6 +569,7 @@ export class QueryHelper {
           where: value,
           entityName: targetMeta?.class ?? entityName,
           root: false,
+          negated: options.negated || ['$not', '$none', '$every'].includes(key as string),
         });
       } else {
         o[key as string] = value;
@@ -565,6 +577,218 @@ export class QueryHelper {
 
       return o;
     }, {} as Dictionary) as FilterQuery<T>;
+  }
+
+  /** Replaces collections used as values with a condition matching their items, without loading them. */
+  private static processCollections<T extends object>(
+    meta: EntityMetadata<T>,
+    payload: Dictionary,
+    options: ProcessWhereOptions<T>,
+  ): Dictionary {
+    let ret = payload;
+
+    for (const key of Object.keys(payload)) {
+      const value = payload[key];
+      const plain = Collection.isCollection(value);
+      const rootOperator = plain && options.root !== false && key in COLLECTION_OPERATORS;
+      const conds: Dictionary = rootOperator ? { [key]: value } : plain ? { $in: value } : value;
+      const nested = Array.isArray(value) && (value.find(item => Collection.isCollection(item)) as Collection<any>);
+
+      if (nested) {
+        throw ValidationError.invalidCollectionCondition(nested, `${meta.className}.${key}`);
+      }
+
+      if (!plain && (!Utils.isPlainObject(value) || Utils.isOperator(key))) {
+        continue;
+      }
+
+      const prop = meta.properties[key as EntityKey<T>];
+
+      // the collection knows its type, so the discriminator has to match too, not just the FK
+      if (prop?.polymorphTargets && [ReferenceKind.MANY_TO_ONE, ReferenceKind.ONE_TO_ONE].includes(prop.kind)) {
+        const items = plain ? value : Object.values(value)[0];
+        const target =
+          (plain || Utils.getObjectKeysSize(value) === 1) &&
+          Collection.isCollection(items) &&
+          prop.polymorphTargets.find(t => t.root.class === items.property.targetMeta?.root.class);
+
+        if (target && (plain || target.primaryKeys[0] in value || target.serializedPrimaryKey! in value)) {
+          ret = { ...ret, [`${key}[${target.className}]`]: { [Utils.getPrimaryKeyHash(target.primaryKeys)]: items } };
+          delete ret[key];
+          continue;
+        }
+      }
+
+      const operators = Object.keys(conds).filter(op => Utils.isOperator(op) && Collection.isCollection(conds[op]));
+
+      if (operators.length === 0) {
+        continue;
+      }
+
+      const field = rootOperator ? Utils.getPrimaryKeyHash(meta.primaryKeys) : key;
+      const rest = Object.fromEntries(Object.entries(conds).filter(([op]) => !operators.includes(op)));
+      const extra: Dictionary[] = [];
+      ret = { ...ret };
+      delete ret[key];
+
+      for (const operator of operators) {
+        const quantifier = QUANTIFIERS.includes(operator);
+        const op = quantifier ? operator : COLLECTION_OPERATORS[operator];
+        const { values, cond } = QueryHelper.createCollectionCondition(
+          meta,
+          field,
+          quantifier ? '$in' : operator,
+          conds[operator],
+          options,
+        );
+
+        if (quantifier) {
+          rest[op] = { $in: values };
+        } else if (cond || op in rest) {
+          extra.push(cond ?? { [field]: { [op]: values } });
+        } else {
+          rest[op] = values;
+        }
+      }
+
+      if (Utils.hasObjectKeys(rest)) {
+        extra.unshift({ [field]: rest });
+      }
+
+      for (const cond of extra) {
+        if (Object.keys(cond).some(k => k in ret)) {
+          ret.$and = [...(ret.$and ?? []), cond];
+        } else {
+          Object.assign(ret, cond);
+        }
+      }
+    }
+
+    return ret;
+  }
+
+  /** Returns either the `values` to compare the property with (a list or a sub-query), or a condition replacing it. */
+  private static createCollectionCondition<T extends object>(
+    meta: EntityMetadata<T>,
+    key: string,
+    operator: string,
+    collection: Collection<any>,
+    options: ProcessWhereOptions<T>,
+  ): { values?: unknown; cond?: Dictionary } {
+    const { property: relation, owner } = collection;
+    const op = COLLECTION_OPERATORS[operator];
+    const composite = key === Utils.getPrimaryKeyHash(meta.primaryKeys) && meta.compositePK;
+    const prop = composite ? undefined : QueryHelper.findProperty(key, options);
+    const aliased = key.includes('.');
+    const keyMeta =
+      aliased && prop ? options.metadata.find(options.aliasMap![key.slice(0, key.lastIndexOf('.'))]) : meta;
+    const primary =
+      composite ||
+      (!!prop &&
+        !prop.targetMeta &&
+        !keyMeta!.compositePK &&
+        (prop.primary || prop.name === keyMeta!.serializedPrimaryKey));
+    const target = primary ? keyMeta! : prop?.targetMeta;
+
+    if (
+      !op ||
+      !target ||
+      !(relation.polymorphTargets ?? [relation.targetMeta!]).some(t => t.root.class === target.root.class) ||
+      // the values would need the discriminator too
+      (!primary && prop!.polymorphTargets) ||
+      (prop?.referencedProps && !prop.targetKey)
+    ) {
+      throw ValidationError.invalidCollectionCondition(collection, `${meta.className}.${key}`, operator);
+    }
+
+    if (collection.isInitialized() && !collection.isDirty()) {
+      const values = QueryHelper.getCollectionValues(collection.getItems(), target, prop);
+
+      if (values) {
+        return { values };
+      }
+    }
+
+    if (!helper(owner).hasPrimaryKey()) {
+      throw ValidationError.collectionWithoutOwnerPK(collection);
+    }
+
+    const ownerKey = relation.mappedBy && relation.targetMeta!.properties[relation.mappedBy].targetKey;
+
+    // nothing can reference the owner, while comparing the FK with `null` would match rows without it
+    if (ownerKey && helper(owner).getTargetKeyValue(ownerKey) == null) {
+      return { values: [] };
+    }
+
+    // the FK is on the queried entity (or in its array of references), so the owner is all that is needed
+    const direct =
+      primary &&
+      !aliased &&
+      !!relation.mappedBy &&
+      (target.class === relation.targetMeta!.class || target.class.prototype instanceof relation.targetMeta!.class);
+    // `not (fk = ?)` skips rows without the FK, unlike a sub-query of primary keys
+    const simple =
+      direct && relation.kind === ReferenceKind.ONE_TO_MANY && op === '$in' && !options.negated && !relation.where;
+    const values = simple
+      ? undefined
+      : options.platform
+          .getConfig()
+          .getDriver()
+          .createCollectionQuery?.(collection, target, prop?.targetKey, options.aliased === false);
+
+    if (values) {
+      return { values };
+    }
+
+    if (direct) {
+      const cond = collection.createOwnerCondition();
+
+      if (op === '$in') {
+        return { cond };
+      }
+
+      if (!relation.where && !relation.targetMeta!.properties[relation.mappedBy].polymorphic) {
+        return { cond: { [relation.mappedBy]: { $ne: cond[relation.mappedBy] } } };
+      }
+    }
+
+    // `asQuery()` gives a detached collection, the actual one knows the references even when narrowed
+    const source = owner[relation.name as keyof typeof owner] as Collection<any> | undefined;
+    const detached = source !== collection;
+    const snapshot = detached ? source?.getReferences() : !collection.isPartial() && collection.getSnapshot();
+    const known =
+      relation.owner && source?.isInitialized() && snapshot && QueryHelper.getCollectionValues(snapshot, target, prop);
+
+    if (!known) {
+      const solution = relation.owner && !prop?.targetKey ? 'reload its owner via `em.refresh()` first' : undefined;
+      throw ValidationError.collectionNotLoaded(
+        collection,
+        detached ? (solution ?? 'load all of them and use it without `asQuery()`') : undefined,
+      );
+    }
+
+    return { values: known };
+  }
+
+  /** Returns the values of the items to compare with given property (or a PK), or `undefined` when some are not known. */
+  private static getCollectionValues(
+    items: object[],
+    target: EntityMetadata,
+    prop: EntityProperty | undefined,
+  ): unknown[] | undefined {
+    const values = items
+      // collections with multiple targets can hold entities of other types
+      .filter(item => helper(item).__meta.root.class === target.root.class)
+      .map(item => {
+        if (target.compositePK) {
+          const columns = prop?.keyColumns ?? target.keyColumns;
+          return columns ? CompositeKey.fromEntity(item, target, columns) : helper(item).__primaryKeys;
+        }
+
+        return helper(item).getTargetKeyValue(prop?.targetKey);
+      });
+
+    return values.some(value => value == null) ? undefined : values;
   }
 
   /** @internal Splits a polymorphic target key like `imageable[Article]` into the property and target class names. */
@@ -952,6 +1176,8 @@ interface ProcessWhereOptions<T> {
   aliased?: boolean;
   aliasMap?: Dictionary<EntityName>;
   convertCustomTypes?: boolean;
+  /** set for conditions nested in a negation */
+  negated?: boolean;
   root?: boolean;
   type?: 'where' | 'orderBy';
   /** The condition is a copy already, so it can be modified in place. */
