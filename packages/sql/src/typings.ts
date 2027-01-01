@@ -166,6 +166,7 @@ export interface SqlTriggerDef {
   body: string;
   when?: string;
   expression?: string;
+  deferMode?: DeferMode | `${DeferMode}`;
 }
 
 /** Resolved routine definition for schema operations (callback bodies resolved to strings). */

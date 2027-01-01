@@ -203,12 +203,8 @@ export class CompositeKey {
     );
   }
 
-  private static fromEntity(
-    entity: object,
-    meta: EntityMetadata,
-    columns: KeyColumn[],
-    prop?: EntityProperty,
-  ): unknown[] {
+  /** Returns the flat tuple for given columns, polymorphic relations have it prefixed with the discriminator value. */
+  static fromEntity(entity: object, meta: EntityMetadata, columns: KeyColumn[], prop?: EntityProperty): unknown[] {
     const tuple: unknown[] = columns.map(column => CompositeKey.getValue(entity, meta, column.path) ?? null);
 
     if (prop?.polymorphic) {

@@ -756,11 +756,11 @@ export class MsSqlSchemaHelper extends SchemaHelper {
       (schemaName && schemaName !== this.platform.getDefaultSchemaName() ? schemaName + '.' : '') + tableName;
     const quotedName = this.quote(name);
 
-    // indexes need to be first dropped to be able to change a column type
+    // indexes need to be first dropped to be able to alter their columns
     const changedTypes = Object.values(tableDiff.changedColumns).filter(col => col.changedProperties.has('type'));
 
     for (const index of indexes) {
-      if (changedTypes.some(col => index.columnNames.includes(col.column.name))) {
+      if (this.isIndexRebuilt(tableDiff, index)) {
         ret.push(this.getDropIndexSQL(name, index));
         this.skipDroppedIndex(tableDiff, index);
       }
@@ -781,23 +781,31 @@ export class MsSqlSchemaHelper extends SchemaHelper {
   override getPostAlterTable(tableDiff: TableDifference, safe: boolean): string[] {
     const ret: string[] = [];
     const indexes = tableDiff.fromTable.getIndexes();
-    const parts = tableDiff.name.split('.');
-    const tableName = parts.pop()!;
-    const schemaName = parts.pop();
-    /* v8 ignore next */
-    const name =
-      (schemaName && schemaName !== this.platform.getDefaultSchemaName() ? schemaName + '.' : '') + tableName;
-
-    // indexes need to be first dropped to be able to change a column type
-    const changedTypes = Object.values(tableDiff.changedColumns).filter(col => col.changedProperties.has('type'));
 
     for (const index of indexes) {
-      if (this.isIndexKept(tableDiff, index) && changedTypes.some(col => index.columnNames.includes(col.column.name))) {
-        this.append(ret, this.getCreateIndexSQL(name, index));
+      if (this.isIndexKept(tableDiff, index) && this.isIndexRebuilt(tableDiff, index)) {
+        this.append(ret, this.createIndex(index, tableDiff.toTable));
       }
     }
 
     return ret;
+  }
+
+  /** Indexes block altering their columns, and a unique index is filtered based on the nullability of its columns. */
+  private isIndexRebuilt(tableDiff: TableDifference, index: IndexDef): boolean {
+    return Object.values(tableDiff.changedColumns).some(({ column, changedProperties }) => {
+      if (!index.columnNames.includes(column.name)) {
+        return false;
+      }
+
+      if (changedProperties.has('type') || index.primary) {
+        return changedProperties.has('type');
+      }
+
+      // a plain index only blocks making the column required
+      const nullable = changedProperties.has('nullable') && (index.unique || !column.nullable);
+      return nullable || changedProperties.has('collation');
+    });
   }
 
   override getCreateNamespaceSQL(name: string): string {

@@ -19,6 +19,7 @@ import type {
   Prefixes,
   IndexName,
   InferExpressionParams,
+  Subquery,
 } from '../typings.js';
 import type { AbortQueryOptions, Connection, QueryResult, Transaction } from '../connections/Connection.js';
 import type {
@@ -179,6 +180,18 @@ export interface IDatabaseDriver<C extends Connection = Connection> {
     options?: FindOptions<T, any, any, any>,
     pivotJoin?: boolean,
   ): Promise<Dictionary<T[]>>;
+
+  /**
+   * @internal Creates a query returning primary keys (or `targetKey` values) of `target` entities in given collection.
+   * With `derived`, it selects from a derived table, as MySQL cannot query the table it modifies otherwise.
+   * Not implemented by drivers without sub-queries.
+   */
+  createCollectionQuery?(
+    collection: Collection<any>,
+    target: EntityMetadata,
+    targetKey?: string,
+    derived?: boolean,
+  ): Subquery;
 
   /** Returns the database platform abstraction for this driver. */
   getPlatform(): Platform;

@@ -1541,6 +1541,7 @@ export interface EntityMetadataWithProperties<
     body?: string | Raw | TriggerCallback<InferEntityFromProperties<TProperties, TPK, TBase>>;
     when?: string;
     expression?: string;
+    deferMode?: DeferMode | `${DeferMode}`;
   }[];
 }
 

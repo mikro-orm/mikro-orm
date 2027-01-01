@@ -839,8 +839,17 @@ export class MongoDriver extends DatabaseDriver<MongoConnection> {
           }
         } else if (prop.polymorphic && prop.fieldNames?.length >= 2) {
           // Polymorphic M:1: split into discriminator + FK fields
-          const value = copiedData[k];
+          let value = copiedData[k];
           delete copiedData[k];
+
+          // `[discriminator, id]` tuples in conditions get normalized to `{ $in: [discriminator, id] }`
+          if (
+            Utils.isPlainObject(value) &&
+            value.$in?.length === prop.fieldNames.length &&
+            value.$in[0] in prop.discriminatorMap!
+          ) {
+            value = value.$in;
+          }
 
           if (value instanceof PolymorphicRef) {
             copiedData[prop.fieldNames[0]] = value.discriminator;

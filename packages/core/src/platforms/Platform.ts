@@ -1047,6 +1047,11 @@ export abstract class Platform {
     return false;
   }
 
+  /** Whether the platform supports deferrable (constraint) triggers. */
+  supportsDeferrableTriggers(): boolean {
+    return false;
+  }
+
   /** Whether the driver can apply the session context on every pooled connection acquire (`sessionContext: 'connection'`). */
   supportsConnectionSessionContext(): boolean {
     return false;
@@ -1084,6 +1089,10 @@ export abstract class Platform {
       if (prop.sequence.incrementBy != null && !this.supportsAutoincrementIncrement()) {
         throw MetadataError.sequenceIncrementNotSupported(meta, prop, this.constructor.name);
       }
+    }
+
+    if (!this.supportsDeferrableTriggers() && meta.triggers?.some(t => t.deferMode)) {
+      throw MetadataError.deferrableTriggersNotSupportedByDriver(meta);
     }
 
     const declaresRls = meta.policies.length > 0 || !!meta.rowLevelSecurity;
