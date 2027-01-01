@@ -169,8 +169,6 @@ const res4 = await em.find(Author, {
 
 ### Collections as values
 
-> Added in v7.3
-
 A primary key or a relation can be compared with a `Collection` of the same entity. The collection does not have to be loaded, only its owner does:
 
 ```ts
