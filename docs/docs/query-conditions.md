@@ -167,6 +167,66 @@ const res4 = await em.find(Author, {
 });
 ```
 
+### Collections as values
+
+A primary key or a relation can be compared with a `Collection` of the same entity. The collection does not have to be loaded, only its owner does:
+
+```ts
+const user = await em.findOneOrFail(User, 1);
+
+await em.find(Workspace, { id: user.workspaces });
+await em.find(Workspace, { $or: [{ id: { $in: ids } }, { id: user.workspaces }] });
+await em.find(Workspace, { id: { $nin: user.workspaces } });
+await em.find(Task, { workspace: user.workspaces });
+await em.nativeUpdate(Task, { id: user.tasks }, { archived: true });
+```
+
+Plain value and `$eq` work the same as `$in`, `$ne` works the same as `$nin`. Use `{ $in: collection }` on the top level for entities with a composite primary key. The collection is type-checked, so `{ id: user.tasks }` is an error when querying `Workspace`.
+
+| Collection | SQL | MongoDB |
+|---|---|---|
+| loaded | `id in (1, 2)` | `{ _id: { $in: [1, 2] } }` |
+| 1:M | `owner_id = 1` | `{ owner: 1 }` |
+| M:N, owning side | `id in (select workspace_id from user_workspaces where user_id = 1)` | `{ _id: { $in: [1, 2] } }`, the ids are part of the owner |
+| M:N, inverse side | same as the owning side | `{ workspaces: 1 }` |
+
+Conditions on relations, negated conditions and relations with `where` use a sub-query in SQL for 1:M too.
+
+- A loaded collection is used as is, the condition compares only the items it holds. See [below](#collections-loaded-with-a-condition) for what that means for collections loaded with a custom `where`.
+- A collection with unflushed changes is resolved from the database, so the changes are not reflected, and neither is any `where` it was loaded with.
+- The `where` option of the relation is always respected. [Filters](./filters.md) apply to the queried entity as usual, but not to the sub-query, the same as with other conditions on relations.
+- The owner needs a primary key, a `ValidationError` is thrown otherwise. References created via `em.getReference()` have no collections, so load the owner first.
+- MongoDB has no sub-queries, so `{ workspace: user.workspaces }` works only when the ids are known: with a loaded collection, or the owning side of M:N. Other collections need to be loaded first, a `ValidationError` tells you when.
+- Collections of entities with a composite primary key need to be loaded first in MS SQL Server and Oracle, unless the 1:M shortcut above applies.
+
+#### Collections loaded with a condition
+
+When only some of the items were loaded, e.g. via `init({ where })`, `matching({ store: true })`, `populateWhere`, a populate `limit` or [filters](./filters.md), the condition respects that and works with those items only. Be careful with `$nin` and `$ne`, as they also match the items that are in the relation but were not loaded:
+
+```ts
+// the user is in workspaces 1 and 2, but only the first one is loaded
+await user.workspaces.init({ where: { name: 'first' } });
+
+await em.find(Workspace, { id: user.workspaces }); // only workspace 1
+await em.find(Workspace, { id: { $nin: user.workspaces } }); // includes workspace 2
+```
+
+To work with the whole relation regardless of what is loaded, use `collection.asQuery()`. It is a value for query conditions, accepted in the same places as the collection, and it behaves as if the collection was not loaded:
+
+```ts
+await em.find(Workspace, { id: { $nin: user.workspaces.asQuery() } }); // neither workspace 1 nor 2
+await em.find(Task, { workspace: user.workspaces.asQuery() });
+```
+
+There is no additional query and nothing is loaded, the sub-query (or a condition on the owner) becomes part of the query it is used in. The collection stays as is, including its items and unflushed changes, and other collections in the same condition are not affected. The `where` option from the definition of the relation still applies, the one used to load the collection does not.
+
+MongoDB has no sub-queries, so some conditions throw a `ValidationError` there:
+
+- The owning side of M:N needs the ids stored in the owner. They are usually known even when only some of the items are loaded, reload the owner via `em.refresh(user)` if not, e.g. when it was loaded without the property.
+- Conditions on relations, like `{ workspace: user.workspaces.asQuery() }`, work only for the owning side of M:N. For other relations, load the whole collection via `init()` and use it without `asQuery()`. The same applies to `$nin` with a 1:M relation that is polymorphic or has a `where`, and to composite primary keys in MS SQL Server and Oracle.
+
+You can also use a condition on the other side of the relation, e.g. `{ users: user }`. Unlike `asQuery()`, it does not know about the collection, so the `where` option of `User.workspaces` is ignored.
+
 ## Regular Expressions
 
 The `$re` operator takes a string as input value, and by default uses the case-sensitive operator. If you would like to use a `RegExp` object, i.e. to be able to set flags, then search directly on the field name without using the operator:

@@ -14,6 +14,7 @@ import {
   type Populate,
   type Primary,
   type CollectionBrand,
+  type CollectionShape,
 } from '../typings.js';
 import { Utils } from '../utils/Utils.js';
 import { MetadataError, ValidationError } from '../errors.js';
@@ -51,6 +52,7 @@ export class Collection<T extends object, O extends object = object> {
   #initialized = true;
   #dirty = false;
   #partial = false; // mark partially loaded collections, propagation is disabled for those
+  #references?: T[] | null; // references stored in the owner when the snapshot is narrowed, e.g. by reloading with `where`, `null` means they are not known
   #snapshot: T[] | undefined = []; // used to create a diff of the collection at commit time, undefined marks overridden values so we need to wipe when flushing
   #readonly?: boolean;
   #count?: number;
@@ -70,6 +72,7 @@ export class Collection<T extends object, O extends object = object> {
     }
 
     this.#initialized = !!items || initialized;
+    this.#references = this.#initialized ? undefined : null;
   }
 
   /**
@@ -527,14 +530,44 @@ export class Collection<T extends object, O extends object = object> {
     }
   }
 
+  /**
+   * Returns a value for query conditions that matches all items of the relation, regardless of what is loaded.
+   * Nothing is loaded and the collection stays as is, the condition becomes part of the query it is used in.
+   *
+   * ```ts
+   * await em.find(Workspace, { id: { $nin: user.workspaces.asQuery() } });
+   * ```
+   */
+  asQuery(): CollectionShape<T> {
+    // conditions resolve unloaded collections from their owner
+    const coll = new Collection<T, O>(this.owner, undefined, false);
+    coll.property = this.property;
+
+    return coll;
+  }
+
+  /**
+   * @internal Condition matching the items via their relation to the owner, including the `where` of the relation.
+   */
+  createOwnerCondition(): Dictionary {
+    const cond = this.createLoadCountCondition({} as FilterQuery<T>) as Dictionary;
+    return this.property.where ? { $and: [cond, this.property.where] } : cond;
+  }
+
   private createLoadCountCondition(cond: FilterQuery<T>) {
     const wrapped = helper(this.owner);
     const ownerProp = this.mappedByProp;
     const val = ownerProp?.targetKey
       ? wrapped.getTargetKeyValue(ownerProp.targetKey)
-      : wrapped.__meta.compositePK
-        ? { $in: wrapped.__primaryKeys }
-        : wrapped.getPrimaryKey();
+      : ownerProp?.polymorphic
+        ? // the FK alone would match owners of other types too
+          [
+            QueryHelper.findDiscriminatorValue(ownerProp.discriminatorMap!, wrapped.__meta.class),
+            ...wrapped.__primaryKeys,
+          ]
+        : wrapped.__meta.compositePK
+          ? { $in: wrapped.__primaryKeys }
+          : wrapped.getPrimaryKey();
     const dict = cond as Dictionary;
 
     if (this.property.kind === ReferenceKind.ONE_TO_MANY) {
@@ -701,6 +734,7 @@ export class Collection<T extends object, O extends object = object> {
       delete this[i];
     }
 
+    const references = hydration ? undefined : this.getReferencesAfterReload(items);
     this.#initialized = true;
     this.#partial = !!partial;
     this.#items.clear();
@@ -710,10 +744,23 @@ export class Collection<T extends object, O extends object = object> {
     this.addItems(unwrapped, hydration);
     this.cancelOrphanRemoval(unwrapped);
     this.takeSnapshot(forcePropagate);
+    this.#references = references;
 
     if (readonly) {
       this.#readonly = true;
     }
+  }
+
+  private getReferencesAfterReload(items: T[]): T[] | null | undefined {
+    // other collections are resolved via sub-queries or the owner's key
+    if (this.#references !== undefined || !this.property.owner || helper(this.owner).__platform.usesPivotTable()) {
+      return this.#references;
+    }
+
+    const loaded = new Set(items);
+    const narrowed = this.#snapshot?.length !== loaded.size || this.#snapshot.some(item => !loaded.has(item));
+
+    return narrowed ? this.#snapshot : undefined;
   }
 
   /**
@@ -949,6 +996,11 @@ export class Collection<T extends object, O extends object = object> {
    */
   takeSnapshot(forcePropagate?: boolean): void {
     this.#snapshot = [...this.#items];
+
+    if (this.#dirty && this.#references) {
+      this.#references = null;
+    }
+
     this.#dirty = false;
 
     if (this.property.owner || forcePropagate) {
@@ -963,6 +1015,13 @@ export class Collection<T extends object, O extends object = object> {
    */
   getSnapshot(): T[] | undefined {
     return this.#snapshot;
+  }
+
+  /**
+   * @internal The references stored in the owner, or `undefined` when they are not known.
+   */
+  getReferences(): T[] | undefined {
+    return this.#references === undefined ? this.#snapshot : (this.#references ?? undefined);
   }
 
   /**

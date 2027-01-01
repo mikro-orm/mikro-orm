@@ -115,7 +115,7 @@ export type MaybePromise<T> = T | Promise<T>;
  * - Matching only: `T extends CollectionShape`
  * - With inference: `T extends CollectionShape<infer U>`
  */
-type CollectionShape<T = any> = { [k: number]: T; readonly [CollectionBrand]: true };
+export type CollectionShape<T = any> = { [k: number]: T; readonly [CollectionBrand]: true };
 
 /**
  * Structural type for matching LoadedCollection (extends CollectionShape with `$` property).
@@ -458,14 +458,14 @@ export interface Subquery {
   readonly __subquery: true;
 }
 
-/** Map of query operators (`$eq`, `$gt`, `$in`, etc.) available for filtering a value of type `T`. */
-export type OperatorMap<T> = {
+/** Map of query operators (`$eq`, `$gt`, `$in`, etc.) available for filtering a value of type `T`, `Coll` is a collection its primary key can be compared with. */
+export type OperatorMap<T, Coll = never> = {
   $and?: ExpandQuery<T>[];
   $or?: ExpandQuery<T>[];
-  $eq?: ExpandScalar<T> | readonly ExpandScalar<T>[] | Subquery;
-  $ne?: ExpandScalar<T> | readonly ExpandScalar<T>[] | Subquery;
-  $in?: readonly ExpandScalar<T>[] | readonly Primary<T>[] | Raw | Subquery;
-  $nin?: readonly ExpandScalar<T>[] | readonly Primary<T>[] | Raw | Subquery;
+  $eq?: ExpandScalar<T> | readonly ExpandScalar<T>[] | Subquery | CollectionShape<T> | Coll;
+  $ne?: ExpandScalar<T> | readonly ExpandScalar<T>[] | Subquery | CollectionShape<T> | Coll;
+  $in?: readonly ExpandScalar<T>[] | readonly Primary<T>[] | Raw | Subquery | CollectionShape<T> | Coll;
+  $nin?: readonly ExpandScalar<T>[] | readonly Primary<T>[] | Raw | Subquery | CollectionShape<T> | Coll;
   $all?: readonly ExpandQuery<T>[];
   $not?: ExpandQuery<T>;
   $none?: ExpandQuery<T>;
@@ -493,7 +493,20 @@ export type OperatorMap<T> = {
 export type FilterItemValue<T> = T | ExpandScalar<T> | Primary<T> | Raw;
 
 /** A complete filter value: an operator map, a single value, an array of values, or null. */
-export type FilterValue<T> = OperatorMap<FilterItemValue<T>> | FilterItemValue<T> | FilterItemValue<T>[] | null;
+export type FilterValue<T, Coll = never> =
+  | OperatorMap<FilterItemValue<T>, Coll>
+  | FilterItemValue<T>
+  | FilterItemValue<T>[]
+  | CollectionShape<T>
+  | Coll
+  | null;
+
+// The primary key accepts a collection of the filtered entity. Keep it cheap, it is evaluated for every key of every `FilterQuery`.
+type PrimaryKeyCollection<T, K> = K extends (
+  typeof PrimaryKeyProp extends keyof T ? NonNullable<T[typeof PrimaryKeyProp]> : 'id' | '_id' | 'uuid'
+)
+  ? CollectionShape<T>
+  : never;
 
 // Both helpers are deferred until the property type is known. Keep the outer `FilterValue` union inlined in the maps below,
 // so the operators stay visible for contextual typing and TS errors don't print an internal alias.
@@ -532,7 +545,7 @@ type ArrayFilter<T> = T extends readonly (infer E)[]
 
 /** Object form of a filter query, mapping entity keys to their filter conditions. */
 export type FilterObject<T> = {
-  -readonly [K in EntityKey<T>]?: FilterValue<FilterProp<T[K]>> | NestedFilter<T[K]>;
+  -readonly [K in EntityKey<T>]?: FilterValue<FilterProp<T[K]>, PrimaryKeyCollection<T, K>> | NestedFilter<T[K]>;
 };
 
 /** Recursively expands a type into its `FilterQuery` form for nested object filtering. */
@@ -565,7 +578,7 @@ export type IndexFilterQuery<T, Using extends string> = [Using] extends [never]
     ? FilterQuery<T>
     : | (OperatorMap<T> & {
           -readonly [K in Extract<EntityKey<T>, IndexColumns<T, Using>>]?:
-            | FilterValue<FilterProp<T[K]>>
+            | FilterValue<FilterProp<T[K]>, PrimaryKeyCollection<T, K>>
             | NestedFilter<T[K]>;
         })
       | NonNullable<ExpandScalar<Primary<T>>>

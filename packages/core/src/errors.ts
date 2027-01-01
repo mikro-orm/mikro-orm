@@ -7,6 +7,7 @@ import type {
   EntityProperty,
   IPrimaryKey,
 } from './typings.js';
+import type { Collection } from './entity/Collection.js';
 import { inspect } from './logging/inspect.js';
 import { Utils } from './utils/Utils.js';
 
@@ -68,6 +69,30 @@ export class ValidationError<T extends AnyEntity = AnyEntity> extends Error {
     return new ValidationError(
       `Entity ${entity.constructor.name} is not managed. An entity is managed if its fetched from the database or registered as new through EntityManager.persist()`,
     );
+  }
+
+  static invalidCollectionCondition(collection: Collection<any>, key: string, operator = '$in'): ValidationError {
+    return new ValidationError(
+      `Collection ${this.collectionName(collection)} of ${collection.property.type} entities cannot be used as a value of ${key} with the ${operator} operator. Only a primary key or a relation to the same entity can be compared with a collection, via '$in', '$nin', '$eq' or '$ne'.`,
+    );
+  }
+
+  static collectionWithoutOwnerPK(collection: Collection<any>): ValidationError {
+    return new ValidationError(
+      `Collection ${this.collectionName(collection)} cannot be used in a condition, its owner has no primary key value`,
+      collection.owner,
+    );
+  }
+
+  static collectionNotLoaded(collection: Collection<any>, solution = 'load it first'): ValidationError {
+    return new ValidationError(
+      `Collection ${this.collectionName(collection)} cannot be used in this condition without knowing its items, ${solution}`,
+      collection.owner,
+    );
+  }
+
+  private static collectionName(collection: Collection<any>): string {
+    return `${collection.owner.constructor.name}.${collection.property.name}`;
   }
 
   static notEntity(owner: AnyEntity, prop: EntityProperty, data: any): ValidationError {
