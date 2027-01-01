@@ -57,7 +57,7 @@ test('key rotation', async () => {
   const before = await orm.em.execute('select * from user order by id');
 
   // new key is used for writes, the old one stays available for reads
-  orm.config.set('encryption', { keys: { 1: key1, 2: key2 } });
+  orm.config.set('encryption', { keys: { 1: key1, 2: key2 }, currentKey: 2 });
   orm.config.resetServiceCache();
   orm.em.create(User, { email: 'user6@example.com' });
   await orm.em.flush();
@@ -111,6 +111,12 @@ test('`currentKey` picks the key used for writes', async () => {
   await orm.em.flush();
   const [row] = await orm.em.execute('select email from user');
   expect(row.email).toMatch(/^enc:v1:old:/);
+});
+
+test('`currentKey` is required with more keys', async () => {
+  await expect(init({ keys: { 1: key1, 2: key2 } })).rejects.toThrow(
+    'The `encryption.currentKey` option is required when more than one key is configured',
+  );
 });
 
 test('encrypting existing plaintext data', async () => {

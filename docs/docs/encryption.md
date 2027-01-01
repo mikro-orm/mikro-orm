@@ -165,7 +165,7 @@ console.log(loaded.ssn); // '123-45-6789'
 console.log(loaded.salary); // 1000
 ```
 
-Scalar properties of any type can be encrypted, including numbers, dates, JSON, arrays, enums, buffers and properties with a [custom type](./custom-types.md), as well as properties of inline [embeddables](./embeddables.md). The column is always created as `text` (`nvarchar(max)` on MS SQL Server, `clob` on Oracle), regardless of the property type, as it holds the ciphertext:
+Scalar properties of any type can be encrypted, including numbers, dates, JSON, arrays, enums, buffers and properties with a [custom type](./custom-types.md), as well as properties of inline [embeddables](./embeddables.md). The column is always created as `text` (`longtext` on MySQL and MariaDB, `nvarchar(max)` on MS SQL Server, `clob` on Oracle), regardless of the property type, as it holds the ciphertext:
 
 ```
 enc:v1:1:xIVKTPpW0sZdg2qDxb2Cs6c36nf7VRTfzfk7SdU96iyT4M94Doko
@@ -174,6 +174,8 @@ enc:v1:1:xIVKTPpW0sZdg2qDxb2Cs6c36nf7VRTfzfk7SdU96iyT4M94Doko
 An unchanged value keeps its ciphertext, so loading an entity and flushing it does not produce any update query. A changed value is encrypted again with a new random IV.
 
 The following cannot be encrypted: primary keys, relations, versioning and concurrency check properties, generated columns, properties with a database default or a check constraint, and properties of embeddables stored as JSON (`object: true` or `array: true`), whose values are out of reach for conditions, indexes and re-encryption.
+
+A column shared by several definitions has to be encrypted in all of them or in none. This applies to a property declared with the same name in the entities of one [single table inheritance](./inheritance-mapping.md) hierarchy, or in the variants of a polymorphic embeddable.
 
 :::caution
 
@@ -282,12 +284,12 @@ await MikroORM.init({
 });
 ```
 
-1. Add the `encrypted` option to the property, enable `allowPlaintext`, and create and run a migration. It changes the column type to `text` and adds the blind index column.
+1. Add the `encrypted` option to the property, enable `allowPlaintext`, and create and run a migration. It changes the column type to the one used for encrypted values and adds the blind index column.
 2. Deploy the application. From now on, all new and updated values are encrypted.
 3. Encrypt the remaining rows via `npx mikro-orm encryption:reencrypt` (or `orm.encryption.reencrypt()`).
 4. Remove `allowPlaintext`, and create and run a migration that makes the blind index column required.
 
-The application keeps working throughout. Until the third step is finished, a condition on a property with a blind index also matches the rows that are not encrypted yet, by comparing the column with the value itself:
+Reading, writing and querying keep working throughout. Until the third step is finished, a condition on a property with a blind index also matches the rows that are not encrypted yet, by comparing the column with the value itself:
 
 ```sql
 select ... from `user` as `u0`
@@ -301,9 +303,18 @@ An entity loaded with a value that is not encrypted yet gets it encrypted the ne
 
 If the column holds values encrypted by your own [custom type](./custom-types.md), decrypt them in a migration first, or rewrite them with a script that uses `orm.encryption.encrypt()` and `orm.encryption.blindIndex()`.
 
+:::caution Limits of encrypting existing data
+
+- **Uniqueness is not enforced between the two forms.** The unique index moves to the blind index column, which is empty for the rows that are not encrypted yet. Until they are, inserting a value such a row already holds succeeds, and `em.upsert()` matching on that value inserts a second row instead of updating the existing one. Finish the third step before relying on the constraint, or avoid such writes meanwhile.
+- **Binary columns** (`bytea`, `varbinary`, `blob`) cannot be converted in place, the change of the column type does not keep their content readable. Add a new encrypted property instead, copy the values over with a script, and drop the old column.
+- **Oracle** cannot change a `varchar2` column to a `clob` (`ORA-22858`), so the generated migration fails there. Add a new column, copy the data and rename it by hand. Lookups of the rows that are not encrypted yet are not available on Oracle either, as described above.
+- **MS SQL Server** needs the indexes of a column to be dropped before it is made required, so the last step fails for a property with an index on its blind index in versions where the schema generator does not do that yet.
+
+:::
+
 ## Rotating the keys
 
-To replace a key, add the new one to `keys`. The last key is used for encrypting, the others only for decrypting the existing values. JavaScript lists numeric keys of an object first, in ascending order, regardless of how you wrote them, so `{ legacy: ..., 2: ... }` ends with `legacy`. Set the `currentKey` option to pick the encryption key explicitly, which is the safer choice whenever there is more than one:
+To replace a key, add the new one to `keys` and say which one encrypts via the `currentKey` option, the others are used only for decrypting the existing values. The option is required whenever there is more than one key, as the order of the keys in the object says nothing: JavaScript lists numeric keys first, in ascending order, regardless of how you wrote them.
 
 ```ts
 await MikroORM.init({
@@ -317,7 +328,11 @@ await MikroORM.init({
 });
 ```
 
-The application keeps working during the rotation. Values written with any of the keys can be read, and conditions on a blind index match the values hashed with any of them. Then re-encrypt the existing data with the new key:
+Reading, writing and querying keep working during the rotation. Values written with any of the keys can be read, and conditions on a blind index match the values hashed with any of them.
+
+When the application runs in more instances, roll the key out in two steps: first add the new key to `keys` everywhere while `currentKey` still points to the old one, and switch `currentKey` only once every instance knows the new key. Otherwise the instances that were not updated yet cannot read what the updated ones write.
+
+Then re-encrypt the existing data with the new key:
 
 ```sh
 npx mikro-orm encryption:reencrypt
@@ -330,13 +345,13 @@ const result = await orm.encryption.reencrypt();
 // { User: 1250, Account: 0 }
 ```
 
-The rows are processed in batches (500 by default, see the `batchSize` option), each in its own transaction that locks the rows it rewrites, so a concurrent update of the same row waits instead of being overwritten. Without transactions (e.g. on a standalone MongoDB server), a row is rewritten only if it still holds the value that was read. It is safe to run the command again if it gets interrupted. Once it reports no updated rows, the old key is no longer used and you can remove it.
+The rows are processed in batches (500 by default, see the `batchSize` option), each in its own transaction that locks the rows it rewrites, so a concurrent update of the same row waits instead of being overwritten. Without transactions (on a standalone MongoDB server, or with `implicitTransactions` disabled), a row is rewritten only if it still holds the value that was read. Oracle cannot compare a `clob` column, so there the batches always run in a transaction. It is safe to run the command again if it gets interrupted. Once it reports no updated rows, the old key is no longer used and you can remove it.
 
-Re-encryption covers the tables of the discovered entities in their configured schema. With a wildcard schema, run it for each tenant schema yourself.
+Re-encryption covers the tables of the discovered entities in their configured schema, and it cannot be pointed to another one. With one schema per tenant (including entities with a wildcard schema), run it once per tenant, from an ORM instance that has the `schema` option set to that tenant.
 
 :::info
 
-During the rotation, a unique constraint on a blind index cannot see that two rows hold the same value when their blind indexes were computed with different keys. Finish the rotation before relying on the constraint again.
+During the rotation, a unique constraint on a blind index cannot see that two rows hold the same value when their blind indexes were computed with different keys. Inserting a value that an older row holds succeeds, and `em.upsert()` matching on that value inserts a second row instead of updating the existing one. Finish the rotation before relying on the constraint again.
 
 :::
 
@@ -365,6 +380,8 @@ mail: p.string().encrypted({
 
 Both keys are optional and default to the current name. Keep the option for as long as the data exist, or rewrite the data: there is no automated way to move the values to a new binding yet. The same applies to changing the prefix of an embedded property, as it changes the column names.
 
+The option is part of the embeddable when set on its property, so every place the embeddable is used in gets the same binding. Set it there only when the embeddable is used once.
+
 :::
 
 ## Raw queries
@@ -388,5 +405,8 @@ await em.execute('update user set ssn = ? where id = ?', [
 - **Logging** of queries shows the ciphertext and the blind indexes. The plain value appears only in the lookups of data that are [not encrypted yet](#encrypting-existing-data). Error messages that print the condition you passed, like the one of `em.findOneOrFail()`, contain what you passed.
 - **Length of the ciphertext** is about 1.4 times the length of the value plus 50 characters, so it reveals the approximate length of the value.
 - **MongoDB** raw updates (`em.nativeUpdate()` and `em.upsert()`) encrypt the values given directly, via a dotted path, or in `$set` and `$setOnInsert`. Other update operators (`$inc`, `$rename`, ...) throw when used with an encrypted property.
+- **Upserts** keep the blind index in sync: it follows its property in `onConflictMergeFields` and `onConflictExcludeFields` (and in `qb.merge()`), and an encrypted property in `onConflictFields` (or `qb.onConflict()`) is matched via its blind index, so it needs one.
+- **Removing the `encrypted` option** does not decrypt anything, the column would keep the ciphertext and return it as the value. Decrypt the data first, with a script that reads the rows and writes them back via `orm.encryption.decrypt()`, then remove the option and drop the blind index column.
+- **Oracle** cannot store a string longer than 4000 bytes through the driver, in any column, which leaves about 2800 characters for an encrypted value.
 - **Losing a key** means losing the data encrypted with it. Back the keys up separately from the database.
 - **Other applications** reading the same database need the key to decrypt the values. The format is `enc:v1:<key id>:<payload>`, where the payload is the base64url encoded 12-byte IV, the ciphertext and the 16-byte authentication tag. The AES key is derived from the configured key via HKDF-SHA256 with the info `mikro-orm:encryption` (and `mikro-orm:blind-index` for the HMAC key). The additional authenticated data are the JSON array of the table and the column name, e.g. `["user","email"]`, and the blind index is the HMAC-SHA256 of that array followed by the plain value. The plain value is prefixed with one character describing its type (`s` for strings, `j` for JSON, `d` for dates, `b` for base64 encoded binary data and `n` for bigints).

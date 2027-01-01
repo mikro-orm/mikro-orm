@@ -70,6 +70,14 @@ describe.each(Utils.keys(options))('encrypted properties [%s]', type => {
     orm.em.clear();
   }
 
+  // the oracle driver cannot write a string over 4000 bytes, into any column
+  test.skipIf(type === 'oracledb')('large values', async () => {
+    const secret = 'x'.repeat(100_000);
+    const team = orm.em.create(Team, { name: 'Stark', secret });
+    await orm.em.flush();
+    await expect(orm.em.fork().findOneOrFail(Team, team.id)).resolves.toMatchObject({ secret });
+  });
+
   test('schema is in sync', async () => {
     await expect(orm.schema.getUpdateSchemaSQL()).resolves.toBe('');
   });
@@ -200,55 +208,63 @@ describe.each(Utils.keys(options))('encrypted properties [%s]', type => {
   });
 
   // a single in-memory connection cannot run the concurrent write
-  test.skipIf(type === 'sqlite')('re-encrypting does not overwrite a concurrent write', async () => {
-    await seed();
-    const key2 = Buffer.alloc(32, 2).toString('base64');
-    orm.config.set('encryption', { keys: { 1: Buffer.alloc(32, 1).toString('base64'), 2: key2 } });
-    orm.config.resetServiceCache();
-    const driver = orm.em.getDriver();
-    const nativeUpdate = driver.nativeUpdate.bind(driver);
-    let pending: Promise<unknown> | undefined;
+  const implicitTransactions = [true, false].filter(() => type !== 'sqlite');
 
-    // another request changes a row after the batch was read, and before it is written
-    const spy = vi.spyOn(driver, 'nativeUpdate').mockImplementation(async (...args) => {
-      if (!pending) {
-        const quote = (id: string) => orm.em.getPlatform().quoteIdentifier(id);
-        const table = quote(orm.getMetadata(Member).tableName);
-        const salary = orm.encryption.encrypt(Member, 'salary', 999);
-        // on another connection, so it has to wait for the batch when its rows are locked
-        pending = orm.em
-          .getConnection()
-          .execute(`update ${table} set ${quote('salary')} = ? where ${quote('name')} = ?`, [salary, 'Arya']);
-        await Promise.race([pending, new Promise(resolve => setTimeout(resolve, 500))]);
+  test.each(implicitTransactions)(
+    're-encrypting does not overwrite a concurrent write (transactions: %s)',
+    async tx => {
+      await seed();
+      orm.config.set('implicitTransactions', tx);
+      const key2 = Buffer.alloc(32, 2).toString('base64');
+      orm.config.set('encryption', { keys: { 1: Buffer.alloc(32, 1).toString('base64'), 2: key2 }, currentKey: 2 });
+      orm.config.resetServiceCache();
+      const driver = orm.em.getDriver();
+      const nativeUpdate = driver.nativeUpdate.bind(driver);
+      let pending: Promise<unknown> | undefined;
+
+      // another request changes a row after the batch was read, and before it is written
+      const spy = vi.spyOn(driver, 'nativeUpdate').mockImplementation(async (...args) => {
+        if (!pending) {
+          const quote = (id: string) => orm.em.getPlatform().quoteIdentifier(id);
+          const table = quote(orm.getMetadata(Member).tableName);
+          const salary = orm.encryption.encrypt(Member, 'salary', 999);
+          // on another connection, so it has to wait for the batch when its rows are locked
+          pending = orm.em
+            .getConnection()
+            .execute(`update ${table} set ${quote('salary')} = ? where ${quote('name')} = ?`, [salary, 'Arya']);
+          await Promise.race([pending, new Promise(resolve => setTimeout(resolve, 500))]);
+        }
+
+        return nativeUpdate(...args);
+      });
+
+      try {
+        await orm.encryption.reencrypt({ entities: [Member] });
+        await pending;
+        spy.mockRestore();
+        await expect(orm.em.fork().findOneOrFail(Member, { name: 'Arya' })).resolves.toMatchObject({ salary: 999 });
+        await orm.encryption.reencrypt();
+        orm.config.set('encryption', { keys: { 2: key2 } });
+        orm.config.resetServiceCache();
+        const members = await orm.em.fork().find(Member, {}, { orderBy: { name: 'asc' } });
+        expect(members.map(member => [member.name, member.salary])).toEqual([
+          ['Arya', 999],
+          ['Jon', 1234.5],
+        ]);
+      } finally {
+        spy.mockRestore();
+        orm.config.set('implicitTransactions', true);
+        orm.config.set('encryption', { keys: { 1: Buffer.alloc(32, 1).toString('base64') } });
+        orm.config.resetServiceCache();
       }
-
-      return nativeUpdate(...args);
-    });
-
-    try {
-      await orm.encryption.reencrypt({ entities: [Member] });
-      await pending;
-      spy.mockRestore();
-      await expect(orm.em.fork().findOneOrFail(Member, { name: 'Arya' })).resolves.toMatchObject({ salary: 999 });
-      await orm.encryption.reencrypt();
-      orm.config.set('encryption', { keys: { 2: key2 } });
-      orm.config.resetServiceCache();
-      const members = await orm.em.fork().find(Member, {}, { orderBy: { name: 'asc' } });
-      expect(members.map(member => [member.name, member.salary])).toEqual([
-        ['Arya', 999],
-        ['Jon', 1234.5],
-      ]);
-    } finally {
-      spy.mockRestore();
-      orm.config.set('encryption', { keys: { 1: Buffer.alloc(32, 1).toString('base64') } });
-      orm.config.resetServiceCache();
-    }
-  });
+    },
+  );
 
   test('key rotation', async () => {
     await seed();
     orm.config.set('encryption', {
       keys: { 1: Buffer.alloc(32, 1).toString('base64'), 2: Buffer.alloc(32, 2).toString('base64') },
+      currentKey: 2,
     });
     orm.config.resetServiceCache();
 

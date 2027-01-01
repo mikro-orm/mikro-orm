@@ -2103,6 +2103,11 @@ export class MetadataDiscovery {
       const newProp = { ...prop };
       const rootProp = meta.root.properties[prop.name];
 
+      // siblings sharing a column are re-encrypted together, via the root entity
+      if (rootProp && Utils.isSameKind(rootProp, prop) && !!rootProp.encrypted !== !!prop.encrypted) {
+        throw MetadataError.encryptedPropertyMismatch(meta, prop, meta.root);
+      }
+
       // Same-named embedded props merged from polymorphic embeddable variants keep the merged
       // union-typed declaration, so nested paths of every variant stay resolvable (GH #7983).
       if (rootProp?.stiMerged && prop.kind === ReferenceKind.EMBEDDED) {

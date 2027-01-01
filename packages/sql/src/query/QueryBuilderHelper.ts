@@ -572,7 +572,12 @@ export class QueryBuilderHelper {
     return `%${value}%`;
   }
 
-  appendOnConflictClause<T>(type: QueryType, onConflict: OnConflictClause<T>[], qb: NativeQueryBuilder): void {
+  appendOnConflictClause<T>(
+    type: QueryType,
+    onConflict: OnConflictClause<T>[],
+    qb: NativeQueryBuilder,
+    convertCustomTypes = false,
+  ): void {
     const meta = this.#metadata.find(this.#entityName);
 
     onConflict.forEach(item => {
@@ -584,7 +589,7 @@ export class QueryBuilderHelper {
 
         if (Utils.isObject(item.merge)) {
           // same mapping as the insert data, so composite FK and polymorphic values are split across their columns
-          mergeParam = this.processData(item.merge, false);
+          mergeParam = this.processData(item.merge, convertCustomTypes);
         }
 
         if (Array.isArray(item.merge)) {
@@ -592,10 +597,16 @@ export class QueryBuilderHelper {
             const [a, f] = typeof key === 'string' ? this.splitField(key as EntityKey) : [];
             const prop = f ? this.getProperty(f, a) : undefined;
             // a property name merges all columns of a composite FK, a column name merges just that column
-            return prop?.targetMeta && prop.fieldNames.length > 1 && !prop.fieldNames.includes(f!)
-              ? (prop.ownColumns ?? prop.fieldNames)
-              : [this.mapper(key, type)];
+            const blindIndex = prop?.blindIndex && this.getProperty(prop.blindIndex, a);
+            const fields =
+              prop?.targetMeta && prop.fieldNames.length > 1 && !prop.fieldNames.includes(f!)
+                ? (prop.ownColumns ?? prop.fieldNames)
+                : [this.mapper(key, type)];
+
+            // the blind index follows its encrypted property
+            return blindIndex ? [...fields, ...blindIndex.fieldNames] : fields;
           });
+          mergeParam = Utils.unique(mergeParam as string[]);
         }
 
         sub.merge = mergeParam ?? [];

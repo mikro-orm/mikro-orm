@@ -19,7 +19,7 @@ export interface EncryptionOptions {
   keys?: EncryptionKeys | (() => EncryptionKeys | Promise<EncryptionKeys>);
   /**
    * Identifier of the key used for encrypting new values.
-   * @default the last key in `keys`
+   * Required when more than one key is configured.
    */
   currentKey?: string | number;
   /**
@@ -210,7 +210,12 @@ export class Encryptor {
       });
     }
 
-    this.#currentKey = String(this.#options.currentKey ?? ids.at(-1));
+    // the order of the keys says nothing, integer-like identifiers are even sorted by the runtime
+    if (ids.length > 1 && this.#options.currentKey == null) {
+      throw new EncryptionError('The `encryption.currentKey` option is required when more than one key is configured');
+    }
+
+    this.#currentKey = String(this.#options.currentKey ?? ids[0]);
 
     if (!this.#keys.has(this.#currentKey)) {
       throw new EncryptionError(`Encryption key '${this.#currentKey}' set via \`encryption.currentKey\` not found`);

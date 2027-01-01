@@ -146,7 +146,7 @@ test('raw writes and upsert', async () => {
 
 test('key rotation', async () => {
   await seed();
-  orm.config.set('encryption', { keys: { 1: key1, 2: key2 } });
+  orm.config.set('encryption', { keys: { 1: key1, 2: key2 }, currentKey: 2 });
   orm.config.resetServiceCache();
 
   try {
@@ -224,7 +224,7 @@ test('raw updates with operators and dotted paths never store the plain value', 
 
 test('re-encrypting does not overwrite a concurrent write', async () => {
   await seed();
-  orm.config.set('encryption', { keys: { 1: key1, 2: key2 } });
+  orm.config.set('encryption', { keys: { 1: key1, 2: key2 }, currentKey: 2 });
   orm.config.resetServiceCache();
   const driver = orm.em.getDriver();
   const nativeUpdate = driver.nativeUpdate.bind(driver);
@@ -252,4 +252,54 @@ test('re-encrypting does not overwrite a concurrent write', async () => {
     orm.config.set('encryption', { keys: { 1: key1 } });
     orm.config.resetServiceCache();
   }
+});
+
+test('a missing blind index is not filled in from a value that changed meanwhile', async () => {
+  await seed();
+  const blindIndex = orm.getMetadata(Member).props.find(prop => prop.blindIndexOf === 'email')!.fieldNames[0];
+  await orm.em.getCollection(Member).updateOne({ name: 'Jon' }, { $unset: { [blindIndex]: '' } });
+  const driver = orm.em.getDriver();
+  const nativeUpdate = driver.nativeUpdate.bind(driver);
+  let done = false;
+
+  // another request changes the document after the batch was read, and before it is written
+  const spy = vi.spyOn(driver, 'nativeUpdate').mockImplementation(async (...args) => {
+    if (!done) {
+      done = true;
+      await orm.em.fork().nativeUpdate(Member, { name: 'Jon' }, { email: 'new@snow.com' });
+    }
+
+    return nativeUpdate(...args);
+  });
+
+  try {
+    await expect(orm.encryption.reencrypt()).resolves.toEqual({ EncMember: 0 });
+  } finally {
+    spy.mockRestore();
+  }
+
+  await expect(orm.em.fork().count(Member, { email: 'new@snow.com' })).resolves.toBe(1);
+  await expect(orm.em.fork().count(Member, { email: 'jon@snow.com' })).resolves.toBe(0);
+});
+
+test('upserting with merged and excluded fields', async () => {
+  await seed();
+  const data = { name: 'Jon', email: 'new@snow.com', salary: 1 };
+  const emails = async () => {
+    const found = await orm.em.fork().find(Member, { email: ['jon@snow.com', 'new@snow.com'] });
+    return found.map(member => [member.email, member.salary]);
+  };
+
+  await orm.em.fork().upsert(Member, data, { onConflictFields: ['name'], onConflictExcludeFields: ['email'] });
+  await expect(emails()).resolves.toEqual([['jon@snow.com', 1]]);
+
+  await orm.em.fork().upsertMany(Member, [{ ...data, salary: 2 }], {
+    onConflictFields: ['name'],
+    onConflictMergeFields: ['email'],
+  });
+  await expect(emails()).resolves.toEqual([['new@snow.com', 1]]);
+
+  await orm.em.fork().upsert(Member, { ...data, salary: 3 }, { onConflictFields: ['email'] });
+  await expect(emails()).resolves.toEqual([['new@snow.com', 3]]);
+  await expect(orm.em.fork().count(Member)).resolves.toBe(2);
 });

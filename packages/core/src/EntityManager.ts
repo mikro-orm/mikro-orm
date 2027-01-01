@@ -3,6 +3,7 @@ import { mapEncryptedData } from './encryption/cache-utils.js';
 import {
   getOnConflictReturningFields,
   getOnCreateGeneratedFields,
+  mapBlindIndexFields,
   getRawConflictFieldsHint,
   getWhereCondition,
   resetUntouchedCollections,
@@ -1624,6 +1625,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     }
 
     const meta = this.metadata.get<Entity>(entityName);
+    options = mapBlindIndexFields(meta, options);
     const convertCustomTypes = !Utils.isEntity(data);
     const source = data as Dictionary;
     let generatedFields: EntityKey<Entity>[] = [];
@@ -1901,6 +1903,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     const sources = data as Dictionary[];
     data = [...data];
     const meta = this.metadata.get<Entity>(entityName);
+    options = mapBlindIndexFields(meta, options);
     const convertCustomTypes = !Utils.isEntity(data[0]);
     const generatedFields = new Set<EntityKey<Entity>>();
     const allData: EntityData<Entity>[] = [];

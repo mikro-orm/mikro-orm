@@ -717,6 +717,12 @@ export class MetadataError<T extends AnyEntity = AnyEntity> extends ValidationEr
     );
   }
 
+  static encryptedPropertyMismatch(meta: EntityMetadata, prop: EntityProperty, other: EntityMetadata): MetadataError {
+    return new MetadataError(
+      `${meta.className}.${prop.name} shares its column with ${other.className}.${prop.name}, so both have to be encrypted, or neither of them.`,
+    );
+  }
+
   static duplicateBlindIndexProperty(meta: EntityMetadata, prop: EntityProperty, name: string): MetadataError {
     return new MetadataError(
       `${meta.className}.${prop.name} needs the '${name}' property for its blind index, but the entity already defines it.`,

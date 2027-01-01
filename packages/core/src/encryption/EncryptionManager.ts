@@ -148,7 +148,9 @@ export class EncryptionManager {
     const platform = this.#em.getPlatform();
     const currentKey = this.#em.config.getEncryptor().currentKey;
     const batchSize = options.batchSize ?? 500;
-    const transactional = platform.supportsTransactions() && this.#em.config.get('implicitTransactions');
+    // a row that cannot be guarded by a condition is always locked in a transaction
+    const guarded = platform.getPlaintextOperand('') !== undefined;
+    const transactional = platform.supportsTransactions() && (this.#em.config.get('implicitTransactions') || !guarded);
     const pks = meta.primaryKeys;
     const fields = Utils.unique([
       ...pks,
@@ -198,7 +200,8 @@ export class EncryptionManager {
 
             // without a lock, the row is updated only when it still holds what was read
             for (const prop of ctx ? [] : props) {
-              const operand = prop.name in data ? platform.getPlaintextOperand(row[prop.name]) : undefined;
+              const changed = prop.name in data || (!!prop.blindIndex && prop.blindIndex in data);
+              const operand = changed ? platform.getPlaintextOperand(row[prop.name]) : undefined;
 
               if (operand !== undefined) {
                 cond[prop.name] = operand;

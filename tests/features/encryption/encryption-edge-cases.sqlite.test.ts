@@ -217,6 +217,10 @@ test('result cache with relations, embeddables and `findOne`', async () => {
     ['Empty', null],
   ]);
 
+  await orm.em.fork().find(Team, { name: 'Empty' }, { cache: ['empty', 5000] });
+  const empty = await orm.em.fork().find(Team, { name: 'Empty' }, { cache: ['empty', 5000] });
+  expect(empty).toMatchObject([{ name: 'Empty', motto: null }]);
+
   const teams = await orm.em.fork().find(Team, {}, { populate: ['members'], cache: ['teams', 5000] });
   const again = await orm.em.fork().find(Team, {}, { populate: ['members'], cache: ['teams', 5000] });
   expect(again[0].members[0].email).toBe(teams[0].members[0].email);

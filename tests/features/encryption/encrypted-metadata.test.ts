@@ -122,3 +122,63 @@ test('properties of object and array embeddables cannot be encrypted', async () 
   const orm = await init(() => p.embedded(Address));
   await orm.close();
 });
+
+test.each([
+  [true, false],
+  [false, true],
+])(
+  'a column shared by entities or embeddables is encrypted for all of them or none (%s, %s)',
+  async (first, second) => {
+    const secret = (encrypted: boolean) => (encrypted ? p.string().encrypted({ blindIndex: true }) : p.string());
+    const Pet = defineEntity({
+      name: 'Pet',
+      embeddable: true,
+      abstract: true,
+      discriminatorColumn: 'kind',
+      properties: { kind: p.string() },
+    });
+    const Cat = defineEntity({
+      name: 'Cat',
+      embeddable: true,
+      extends: Pet,
+      discriminatorValue: 'cat',
+      properties: { chip: secret(first) },
+    });
+    const Dog = defineEntity({
+      name: 'Dog',
+      embeddable: true,
+      extends: Pet,
+      discriminatorValue: 'dog',
+      properties: { chip: secret(second) },
+    });
+    const Owner = defineEntity({
+      name: 'Owner',
+      properties: { id: p.integer().primary(), pet: () => p.embedded([Cat, Dog]) },
+    });
+    await expect(MikroORM.init({ entities: [Pet, Cat, Dog, Owner], dbName: ':memory:' })).rejects.toThrow(
+      /(Cat|Dog)\.chip shares its column with Cat \| Dog\.chip, so both have to be encrypted, or neither of them\./,
+    );
+
+    const Person = defineEntity({
+      name: 'Person',
+      discriminatorColumn: 'type',
+      discriminatorValue: 'person',
+      properties: { id: p.integer().primary(), type: p.string() },
+    });
+    const Employee = defineEntity({
+      name: 'Employee',
+      extends: Person,
+      discriminatorValue: 'employee',
+      properties: { note: secret(first) },
+    });
+    const Manager = defineEntity({
+      name: 'Manager',
+      extends: Person,
+      discriminatorValue: 'manager',
+      properties: { note: secret(second) },
+    });
+    await expect(MikroORM.init({ entities: [Person, Employee, Manager], dbName: ':memory:' })).rejects.toThrow(
+      /(Employee|Manager)\.note shares its column with Person\.note, so both have to be encrypted, or neither of them\./,
+    );
+  },
+);

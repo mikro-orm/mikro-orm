@@ -722,7 +722,7 @@ Properties marked as `encrypted` are encrypted with the keys provided via the `e
 MikroORM.init({
   encryption: {
     keys: { 1: process.env.ENCRYPTION_KEY }, // indexed by a key identifier, can be also an (async) function
-    currentKey: 1, // key used for encrypting, defaults to the last one
+    currentKey: 1, // key used for encrypting, required with more than one key
     allowPlaintext: false, // allow reading values that are not encrypted yet
   },
 });
