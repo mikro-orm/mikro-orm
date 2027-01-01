@@ -1,19 +1,16 @@
-import { type IndexOptions, type UniqueOptions, type EntityMetadata, type EntityCtor } from '@mikro-orm/core';
-import { ensureOwnMetadataArray } from '../utils.js';
+import { type IndexOptions, type UniqueOptions, type EntityCtor } from '@mikro-orm/core';
+import { addMetadataItem } from '../utils.js';
 
 function createDecorator<T extends object>(options: IndexOptions<T> | UniqueOptions<T>, unique: boolean) {
   return function (
     value: unknown,
     context: ClassDecoratorContext<T & EntityCtor> | ClassFieldDecoratorContext<T>,
   ): any {
-    const meta = context.metadata as Partial<EntityMetadata<T>>;
-
     if (context.kind === 'field') {
       options.properties ??= context.name as any;
     }
 
-    const key = unique ? 'uniques' : 'indexes';
-    ensureOwnMetadataArray(meta, key).push(options as any);
+    addMetadataItem(value, context, unique ? 'uniques' : 'indexes', options as any);
   };
 }
 

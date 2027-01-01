@@ -215,3 +215,26 @@ export function getMetadataFromDecorator<T = any>(
 
   return MetadataStorage.getMetadata(target.name, target[MetadataStorage.PATH_SYMBOL]!, target as EntityCtor);
 }
+
+/**
+ * Adds an item to the metadata array under the given key. The `@Entity()` and `@Embeddable()` decorators copy the
+ * collected metadata when they run, so class decorators placed above them have to update the entity metadata too.
+ */
+export function addMetadataItem<K extends 'checks' | 'indexes' | 'uniques' | 'triggers'>(
+  target: unknown,
+  context: ClassDecoratorContext<any> | ClassFieldDecoratorContext<any>,
+  key: K,
+  item: EntityMetadata[K][number],
+): void {
+  const items = ensureOwnMetadataArray(context.metadata as Partial<EntityMetadata>, key) as unknown[];
+  items.push(item);
+
+  if (context.kind === 'class' && Object.hasOwn(target as EntityCtor, MetadataStorage.PATH_SYMBOL)) {
+    const meta = getMetadataFromDecorator(target as EntityCtor) as Record<K, unknown[]>;
+
+    // the array is shared if it already existed when the metadata were copied
+    if (meta[key] !== items) {
+      meta[key] = meta[key].length > 0 ? [...meta[key], item] : items;
+    }
+  }
+}
