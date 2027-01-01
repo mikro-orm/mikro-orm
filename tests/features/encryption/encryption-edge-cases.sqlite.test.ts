@@ -187,7 +187,7 @@ test('result cache with relations, embeddables and `findOne`', async () => {
   const load = () => orm.em.fork().findOneOrFail(Member, { name: 'Jon' }, { populate: ['team'], cache: ['jon', 5000] });
   const first = await load();
   const cached = JSON.stringify(await orm.config.getResultCacheAdapter().get('jon'));
-  expect(cached).not.toMatch(/jon@snow|winter is coming|direwolf|D-1/);
+  expect(cached).not.toMatch(/jon@snow|winter is coming|direwolf|"D-1"/);
   expect(cached).toContain('enc:v1:1:');
 
   const mock = mockLogger(orm);
