@@ -308,7 +308,6 @@ If the column holds values encrypted by your own [custom type](./custom-types.md
 - **Uniqueness is not enforced between the two forms.** The unique index moves to the blind index column, which is empty for the rows that are not encrypted yet. Until they are, inserting a value such a row already holds succeeds, and `em.upsert()` matching on that value inserts a second row instead of updating the existing one. Finish the third step before relying on the constraint, or avoid such writes meanwhile.
 - **Binary columns** (`bytea`, `varbinary`, `blob`) cannot be converted in place, the change of the column type does not keep their content readable. Add a new encrypted property instead, copy the values over with a script, and drop the old column.
 - **Oracle** cannot change a `varchar2` column to a `clob` (`ORA-22858`), so the generated migration fails there. Add a new column, copy the data and rename it by hand. Lookups of the rows that are not encrypted yet are not available on Oracle either, as described above.
-- **MS SQL Server** needs the indexes of a column to be dropped before it is made required, so the last step fails for a property with an index on its blind index in versions where the schema generator does not do that yet.
 
 :::
 

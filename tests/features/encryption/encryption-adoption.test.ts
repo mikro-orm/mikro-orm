@@ -29,6 +29,7 @@ const options = {
   mysql: { port: 3308 },
   mariadb: { port: 3309 },
   postgresql: {},
+  mssql: { password: 'Root.Root' },
 };
 const keys = { 1: Buffer.alloc(32, 1).toString('base64') };
 
