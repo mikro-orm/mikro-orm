@@ -114,6 +114,21 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
   /**
    * @inheritDoc
    */
+  async setBreakpoint(name: string, breakpoint = true, options?: { schema?: string }): Promise<void> {
+    await this.init();
+    this.storage.setRunSchema?.(options?.schema ?? this.options.schema);
+
+    try {
+      const fileName = /^\d{14}$/.test(name) ? this.getTimestampPrefix(name) : name;
+      await this.storage.setBreakpoint({ name: fileName, breakpoint });
+    } finally {
+      this.storage.unsetRunSchema?.();
+    }
+  }
+
+  /**
+   * @inheritDoc
+   */
   async getPending(options?: { schema?: string }): Promise<MigrationInfo[]> {
     await this.init();
     const schema = options?.schema ?? this.options.schema;
@@ -150,7 +165,9 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     const { fs } = await import('@mikro-orm/core/fs-utils');
 
     const all = await this.discoverMigrations();
-    const executedSet = new Set(await this.storage.executed());
+    const executed = await this.storage.getExecutedMigrations();
+    const executedNames = executed.map(row => this.storage.getMigrationName(row.name));
+    const executedSet = new Set(executedNames);
 
     let toRollup: RunnableMigration[];
 
@@ -171,6 +188,12 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     if (toRollup.length < 2) {
       throw new Error('At least 2 executed migrations are required for rollup');
     }
+
+    this.assertNoBreakpoint(
+      executed,
+      toRollup.map(migration => migration.name),
+      'roll up',
+    );
 
     const withoutPath = toRollup.filter(m => !m.path);
 
@@ -562,14 +585,12 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
     options: NormalizedMigrateOptions = {},
   ): Promise<MigrationInfo[]> {
     const all = await this.discoverMigrations();
-    const executed = await this.storage.executed();
-    const executedSet = new Set(executed);
     let toRun: RunnableMigration[];
 
     if (method === 'up') {
-      toRun = this.filterUp(all, executedSet, options);
+      toRun = this.filterUp(all, new Set(await this.storage.executed()), options);
     } else {
-      toRun = this.filterDown(all, executed, options);
+      toRun = this.filterDown(all, await this.storage.getExecutedMigrations(), options);
     }
 
     const result: MigrationInfo[] = [];
@@ -626,54 +647,53 @@ export abstract class AbstractMigrator<D extends IDatabaseDriver> implements IMi
 
   private filterDown(
     all: RunnableMigration[],
-    executed: string[],
+    executed: MigrationRow[],
     options: NormalizedMigrateOptions,
   ): RunnableMigration[] {
     const migrationMap = new Map(all.map(m => [m.name, m]));
-    const executedReversed = [...executed].reverse();
-    const known = executed.map(name => ({ name }));
+    const executedReversed = executed.map(row => this.storage.getMigrationName(row.name)).reverse();
+    const known = executedReversed.map(name => ({ name }));
+    let names: string[];
 
     if (options.migrations) {
       const set = new Set(this.resolveNames(options.migrations, known));
-      const missing = [...set].filter(name => !migrationMap.has(name));
-
-      if (missing.length > 0) {
-        throw new Error(`Migrations not found: ${missing.join(', ')}`);
-      }
-
-      return executedReversed.filter(name => set.has(name)).map(name => migrationMap.get(name)!);
-    }
-
-    if (options.to === 0) {
-      return executedReversed.map(name => migrationMap.get(name)!).filter(Boolean);
-    }
-
-    if (options.to) {
+      names = executedReversed.filter(name => set.has(name));
+    } else if (options.to === 0) {
+      names = executedReversed;
+    } else if (options.to) {
       const [to] = this.resolveNames([options.to], known);
-      const result: RunnableMigration[] = [];
+      names = executedReversed.slice(0, executedReversed.indexOf(to));
+    } else {
+      names = executedReversed.slice(0, 1);
+    }
 
-      for (const name of executedReversed) {
-        if (name === to) {
-          break;
-        }
+    this.assertNoBreakpoint(executed, names, 'revert');
+    const missing = options.migrations ? names.filter(name => !migrationMap.has(name)) : [];
 
-        const m = migrationMap.get(name);
+    if (missing.length > 0) {
+      throw new Error(`Migrations not found: ${missing.join(', ')}`);
+    }
 
-        if (m) {
-          result.push(m);
-        }
+    return names.map(name => migrationMap.get(name)!).filter(Boolean);
+  }
+
+  private assertNoBreakpoint(executed: MigrationRow[], names: string[], operation: string): void {
+    const index = executed.findLastIndex(row => row.breakpoint);
+
+    if (index < 0) {
+      return;
+    }
+
+    const requested = new Set(names);
+
+    for (let i = 0; i <= index; i++) {
+      if (requested.has(this.storage.getMigrationName(executed[i].name))) {
+        const name = this.storage.getMigrationName(executed[index].name);
+        throw new Error(
+          `Cannot ${operation} migrations at or before breakpoint '${name}'. Remove the breakpoint first.`,
+        );
       }
-
-      return result;
     }
-
-    // Default: revert last 1
-    if (executedReversed.length > 0) {
-      const m = migrationMap.get(executedReversed[0]);
-      return m ? [m] : [];
-    }
-
-    return [];
   }
 
   /** Resolves requested names to the known ones, a (partial) timestamp matches by prefix. */
