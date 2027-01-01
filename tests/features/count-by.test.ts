@@ -1,6 +1,8 @@
 import { Collection, MikroORM, raw, Ref, ref } from '@mikro-orm/sqlite';
 import { EntityManager as CoreEntityManager } from '@mikro-orm/core';
 import {
+  Embeddable,
+  Embedded,
   Entity,
   Filter,
   ManyToOne,
@@ -118,13 +120,64 @@ class Publisher {
   }
 }
 
+@Embeddable()
+class Geo {
+  @Property()
+  zone!: string;
+}
+
+@Embeddable()
+class Address {
+  @Property()
+  city!: string;
+
+  @Embedded(() => Geo)
+  geo!: Geo;
+
+  @Embedded(() => Geo, { object: true })
+  meta!: Geo;
+
+  @Property({ persist: false })
+  label?: string;
+}
+
+@Entity()
+class Shop {
+  @PrimaryKey()
+  id!: number;
+
+  @Property()
+  type!: string;
+
+  @Embedded(() => Address)
+  address!: Address;
+}
+
+@Embeddable()
+class Credit {
+  @Property()
+  role!: string;
+
+  @ManyToOne(() => TenantAuthor)
+  author!: TenantAuthor;
+}
+
+@Entity()
+class Article {
+  @PrimaryKey()
+  id!: number;
+
+  @Embedded(() => Credit)
+  credit!: Credit;
+}
+
 let orm: MikroORM;
 
 beforeAll(async () => {
   orm = await MikroORM.init({
     metadataProvider: ReflectMetadataProvider,
     dbName: ':memory:',
-    entities: [Author, Book, Publisher, TenantAuthor, TenantBook],
+    entities: [Author, Book, Publisher, TenantAuthor, TenantBook, Shop, Article],
   });
   await orm.schema.create();
 
@@ -166,6 +219,16 @@ beforeAll(async () => {
   em.create(TenantBook, { id: 3, title: 'tb3', author: tenantAuthors[1] });
   em.create(TenantBook, { id: 4, title: 'tb4', author: tenantAuthors[2] });
 
+  const meta = { zone: 'X' };
+  em.create(Shop, { id: 1, type: 'a', address: { city: 'Prague', geo: { zone: 'A' }, meta } });
+  em.create(Shop, { id: 2, type: 'a', address: { city: 'Prague', geo: { zone: 'A' }, meta } });
+  em.create(Shop, { id: 3, type: 'a', address: { city: 'Prague', geo: { zone: 'B' }, meta } });
+  em.create(Shop, { id: 4, type: 'b', address: { city: 'Brno', geo: { zone: 'A' }, meta } });
+
+  em.create(Article, { id: 1, credit: { role: 'editor', author: tenantAuthors[0] } });
+  em.create(Article, { id: 2, credit: { role: 'editor', author: tenantAuthors[0] } });
+  em.create(Article, { id: 3, credit: { role: 'editor', author: tenantAuthors[1] } });
+
   await em.flush();
 });
 
@@ -191,6 +254,25 @@ test('em.countBy (composite FK relation groupBy)', async () => {
   const em = orm.em.fork();
   const counts = await em.countBy(TenantBook, 'author');
   expect(counts).toEqual({ '1~~~1': 2, '1~~~2': 1, '2~~~3': 1 });
+});
+
+test('em.countBy (inline embeddable groupBy)', async () => {
+  const em = orm.em.fork();
+  expect(await em.countBy(Shop, 'address')).toEqual({
+    'Prague~~~A~~~{"zone":"X"}': 2,
+    'Prague~~~B~~~{"zone":"X"}': 1,
+    'Brno~~~A~~~{"zone":"X"}': 1,
+  });
+  expect(await em.countBy(Shop, ['address', 'type'])).toEqual({
+    'Prague~~~A~~~{"zone":"X"}~~~a': 2,
+    'Prague~~~B~~~{"zone":"X"}~~~a': 1,
+    'Brno~~~A~~~{"zone":"X"}~~~b': 1,
+  });
+});
+
+test('em.countBy (composite FK inside inline embeddable groupBy)', async () => {
+  const em = orm.em.fork();
+  expect(await em.countBy(Article, 'credit')).toEqual({ 'editor~~~1~~~1': 2, 'editor~~~1~~~2': 1 });
 });
 
 test('em.countBy with where filter', async () => {

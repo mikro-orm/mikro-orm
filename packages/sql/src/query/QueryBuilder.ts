@@ -3467,8 +3467,8 @@ export class QueryBuilder<
             }
 
             if (childProp.fieldNames && (childProp.kind !== ReferenceKind.EMBEDDED || childProp.object)) {
-              const name = childProp.formula ? childProp.name : childProp.fieldNames[0];
-              ret.push(getFieldName(this.#state.aliases[a] ? `${a}.${name}` : name));
+              const names = childProp.formula ? [childProp.name] : childProp.fieldNames;
+              ret.push(...names.map(name => getFieldName(this.#state.aliases[a] ? `${a}.${name}` : name)));
             } else {
               nest(childProp);
             }
