@@ -1,13 +1,11 @@
 import {
   EntityManager,
-  ReferenceKind,
   Utils,
   ValidationError,
   type CountByOptions,
   type Dictionary,
   type EntityKey,
   type EntityName,
-  type EntityProperty,
   type EntityRepository,
   type FilterQuery,
   type GetRepository,
@@ -84,20 +82,12 @@ export class MongoEntityManager<Driver extends MongoDriver = MongoDriver> extend
     const where = await em.processWhere(entityName, rawWhere ?? ({} as FilterQuery<Entity>), options as any, 'read');
     const renamedWhere = em.getDriver().renameFields(meta.class, where as Entity, true);
 
-    // inline embeddables are stored as the fields of their properties
-    const getFieldNames = (prop: EntityProperty): string[] =>
-      prop.kind === ReferenceKind.EMBEDDED && !prop.object
-        ? Object.values(prop.embeddedProps).flatMap(p => (p.persist === false ? [] : getFieldNames(p)))
-        : [prop.fieldNames[0]];
     const fieldNames = fields.flatMap(f => {
       const prop = meta.properties[f as EntityKey<Entity>];
-      return prop?.fieldNames?.length ? getFieldNames(prop) : [f];
+      return prop?.fieldNames?.length ? Utils.expandEmbedded(prop).map(p => p.fieldNames[0]) : [f];
     });
     const groupId =
-      fieldNames.length === 1
-        ? `$${fieldNames[0]}`
-        : // a compound `_id` keeps missing and null values in separate groups
-          Object.fromEntries(fieldNames.map(f => [f, { $ifNull: [`$${f}`, null] }]));
+      fieldNames.length === 1 ? `$${fieldNames[0]}` : Object.fromEntries(fieldNames.map(f => [f, `$${f}`]));
 
     const pipeline: Dictionary[] = [];
 
@@ -109,12 +99,10 @@ export class MongoEntityManager<Driver extends MongoDriver = MongoDriver> extend
 
     const rows = await em.getDriver().aggregate(meta.class, pipeline, em.getTransactionContext(), em.signal);
     const results: Dictionary<number> = {};
-    const toKey = (value: unknown) =>
-      Utils.asArray(value).some(v => Utils.isPlainObject(v)) ? JSON.stringify(value) : String(value);
 
     for (const row of rows) {
       const key =
-        fieldNames.length === 1 ? toKey(row._id) : fieldNames.map(f => toKey(row._id[f])).join(Utils.PK_SEPARATOR);
+        fieldNames.length === 1 ? String(row._id) : fieldNames.map(f => String(row._id[f])).join(Utils.PK_SEPARATOR);
       results[key] = +row.count;
     }
 

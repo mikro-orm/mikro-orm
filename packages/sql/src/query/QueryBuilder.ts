@@ -3460,22 +3460,11 @@ export class QueryBuilder<
           );
         }
 
-        const nest = (prop: EntityProperty): void => {
-          for (const childProp of Object.values(prop.embeddedProps)) {
-            if (childProp.persist === false && !childProp.formula) {
-              continue;
-            }
+        for (const child of Utils.expandEmbedded(prop)) {
+          const names = child.formula ? [child.name] : child.fieldNames;
+          ret.push(...names.map(name => getFieldName(this.#state.aliases[a] ? `${a}.${name}` : name)));
+        }
 
-            if (childProp.fieldNames && (childProp.kind !== ReferenceKind.EMBEDDED || childProp.object)) {
-              const names = childProp.formula ? [childProp.name] : childProp.fieldNames;
-              ret.push(...names.map(name => getFieldName(this.#state.aliases[a] ? `${a}.${name}` : name)));
-            } else {
-              nest(childProp);
-            }
-          }
-        };
-
-        nest(prop);
         return;
       }
 

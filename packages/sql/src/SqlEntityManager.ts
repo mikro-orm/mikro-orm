@@ -4,7 +4,6 @@ import {
   EntityManager,
   QueryFlag,
   raw,
-  ReferenceKind,
   Utils,
   ValidationError,
   type AnyEntity,
@@ -14,7 +13,6 @@ import {
   type EntityData,
   type EntityKey,
   type EntityName,
-  type EntityProperty,
   type EntityRepository,
   type FilterQuery,
   type GetRepository,
@@ -227,21 +225,14 @@ export class SqlEntityManager<Driver extends AbstractSqlDriver = AbstractSqlDriv
 
     const rows: any[] = await qb.execute('all', { mapResults: false });
     const results: Dictionary<number> = {};
-    // inline embeddables are selected via the columns of their properties
-    const getColumns = (prop: EntityProperty): string[] =>
-      prop.kind === ReferenceKind.EMBEDDED && !prop.object
-        ? Object.values(prop.embeddedProps).flatMap(p => (p.persist === false && !p.formula ? [] : getColumns(p)))
-        : prop.fieldNames;
-    const columns = fields.flatMap(f => {
-      const prop = meta.properties[f as EntityKey<Entity>];
-      return prop?.fieldNames?.length ? getColumns(prop) : [f];
-    });
-    // some drivers return JSON columns already parsed
-    const toKey = (value: unknown) =>
-      Utils.asArray(value).some(v => Utils.isPlainObject(v)) ? JSON.stringify(value) : String(value);
 
     for (const row of rows) {
-      const key = columns.map(col => toKey(row[col])).join(Utils.PK_SEPARATOR);
+      const keyParts = fields.flatMap(f => {
+        const prop = meta.properties[f as EntityKey<Entity>];
+        const cols = prop?.fieldNames?.length ? Utils.expandEmbedded(prop).flatMap(p => p.fieldNames) : [f];
+        return cols.map(col => String(row[col]));
+      });
+      const key = keyParts.join(Utils.PK_SEPARATOR);
       results[key] = +row.cnt;
     }
 

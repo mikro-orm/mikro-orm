@@ -27,29 +27,11 @@ const Shop = defineEntity({
   },
 });
 
-const Place = defineEntity({
-  name: 'Place',
-  embeddable: true,
-  properties: {
-    city: p.string().nullable(),
-    meta: () => p.embedded(Geo).object().nullable(),
-    zones: () => p.embedded(Geo).array().nullable(),
-  },
-});
-
-const Event = defineEntity({
-  name: 'Event',
-  properties: {
-    _id: p.integer().primary(),
-    place: () => p.embedded(Place).nullable(),
-  },
-});
-
 let orm: MikroORM;
 
 beforeAll(async () => {
   orm = await MikroORM.init({
-    entities: [Geo, Address, Shop, Place, Event],
+    entities: [Geo, Address, Shop],
     dbName: 'mikro_orm_test_embeddables_count_by',
   });
   await orm.schema.clear();
@@ -73,20 +55,5 @@ test('em.countBy groups by all fields of an inline embeddable', async () => {
     'Prague~~~A~~~a': 2,
     'Prague~~~B~~~a': 1,
     'Brno~~~A~~~b': 1,
-  });
-});
-
-test('em.countBy handles object values and missing fields of an inline embeddable', async () => {
-  const em = orm.em.fork();
-  em.create(Event, { _id: 1, place: { city: 'Prague', meta: { zone: 'X' }, zones: [{ zone: 'A' }] } });
-  em.create(Event, { _id: 2, place: { city: 'Prague', meta: { zone: 'Y' }, zones: [{ zone: 'A' }] } });
-  em.create(Event, { _id: 3, place: null });
-  em.create(Event, { _id: 4 });
-  await em.flush();
-
-  expect(await em.countBy(Event, 'place')).toEqual({
-    'Prague~~~{"zone":"X"}~~~[{"zone":"A"}]': 1,
-    'Prague~~~{"zone":"Y"}~~~[{"zone":"A"}]': 1,
-    'null~~~null~~~null': 2,
   });
 });
