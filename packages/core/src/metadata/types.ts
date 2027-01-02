@@ -281,6 +281,12 @@ export interface PropertyOptions<Owner> {
    */
   hidden?: boolean;
   /**
+   * Store the value encrypted, see {@link https://mikro-orm.io/docs/encryption Encryption}. The value is encrypted
+   * in the application with AES-256-GCM, so the database only ever sees the ciphertext. Requires the `encryption.keys`
+   * ORM option. Use the `blindIndex` option to allow querying the property for equality.
+   */
+  encrypted?: boolean | EncryptedOptions;
+  /**
    * Set to true to enable {@link https://mikro-orm.io/docs/transactions#optimistic-locking Optimistic Locking} via version field. (SQL only)
    */
   version?: boolean;
@@ -855,4 +861,28 @@ export interface IndexOptions<T, H extends string = string> extends BaseOptions<
    * Only one clustered index can exist per table.
    */
   clustered?: boolean;
+}
+
+/** Options for the blind index of an encrypted property. */
+export interface BlindIndexOptions {
+  /** Name of the column holding the blind index, defaults to the column name of the property suffixed with `_blind_index`. */
+  fieldName?: string;
+  /** Normalizes the value before hashing, e.g. to make the lookups case-insensitive. */
+  normalize?: (value: any) => unknown;
+}
+
+/** Options for an encrypted property. */
+export interface EncryptedOptions {
+  /**
+   * Maintain a blind index of the value in a second column, a keyed hash that allows querying the property for
+   * equality (`$eq`, `$ne`, `$in`, `$nin`) and defining unique constraints and indexes on it. Equal values share
+   * the same blind index, so anyone with read access to the database can tell which rows hold the same value.
+   */
+  blindIndex?: boolean | BlindIndexOptions;
+  /**
+   * Every value is bound to the table and column it is stored in: it cannot be decrypted, and its blind index
+   * does not match, anywhere else. After renaming the table or the column, set the names the existing values
+   * were encrypted with here, otherwise they become unreadable. Defaults to the current table and column names.
+   */
+  binding?: { tableName?: string; fieldName?: string };
 }

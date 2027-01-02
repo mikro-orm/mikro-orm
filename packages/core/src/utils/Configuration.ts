@@ -48,6 +48,7 @@ import { EntityComparator } from './EntityComparator.js';
 import type { Type } from '../types/Type.js';
 import type { MikroORM } from '../MikroORM.js';
 import { setEnv } from './env-vars.js';
+import { Encryptor, type EncryptionOptions } from '../encryption/Encryptor.js';
 
 const DEFAULTS = {
   pool: {},
@@ -162,6 +163,7 @@ const DEFAULTS = {
   },
   metadataCache: {},
   compiledQueryCache: { enabled: true, size: 1000 },
+  encryption: {},
   resultCache: {
     adapter: MemoryCacheAdapter,
     expiration: 1000, // 1s
@@ -409,6 +411,13 @@ export class Configuration<
    */
   getComparator(metadata: MetadataStorage): EntityComparator {
     return this.getCachedService(EntityComparator, metadata, this.#platform, this);
+  }
+
+  /**
+   * Gets instance of Encryptor used for the encrypted properties. (cached)
+   */
+  getEncryptor(): Encryptor {
+    return this.getCachedService(Encryptor, this.#options.encryption);
   }
 
   /**
@@ -1443,6 +1452,11 @@ export interface Options<
    * @see https://mikro-orm.io/docs/entity-generator
    */
   entityGenerator: GenerateOptions;
+  /**
+   * Keys and options for the properties marked as `encrypted`.
+   * @see https://mikro-orm.io/docs/encryption
+   */
+  encryption: EncryptionOptions;
   /**
    * Metadata cache configuration for improved startup performance.
    * @see https://mikro-orm.io/docs/metadata-cache

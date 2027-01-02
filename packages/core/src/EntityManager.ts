@@ -1,7 +1,9 @@
 import { type Configuration } from './utils/Configuration.js';
+import { mapEncryptedData } from './encryption/cache-utils.js';
 import {
   getOnConflictReturningFields,
   getOnCreateGeneratedFields,
+  mapBlindIndexFields,
   getRawConflictFieldsHint,
   getWhereCondition,
   resetUntouchedCollections,
@@ -369,7 +371,9 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     if (meta.virtual) {
       await em.storeCache(options.cache, cached!, () => ret);
     } else {
-      await em.storeCache(options.cache, cached!, () => unique.map(e => helper(e).toPOJO()));
+      await em.storeCache(options.cache, cached!, () =>
+        em.mapCachedData(meta, unique.map(e => helper(e).toPOJO()) as Dictionary[], true),
+      );
     }
 
     return unique;
@@ -1508,7 +1512,9 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
     await em.lockAndPopulate(meta, entity, where, options);
     await em.#unitOfWork.dispatchOnLoadEvent();
-    await em.storeCache(options.cache, cached!, () => helper(entity).toPOJO());
+    await em.storeCache(options.cache, cached!, () =>
+      em.mapCachedData(meta, helper(entity).toPOJO() as Dictionary, true),
+    );
 
     return entity as Loaded<Entity, Hint, Fields, Excludes>;
   }
@@ -1619,6 +1625,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     }
 
     const meta = this.metadata.get<Entity>(entityName);
+    options = mapBlindIndexFields(meta, options);
     const convertCustomTypes = !Utils.isEntity(data);
     const source = data as Dictionary;
     let generatedFields: EntityKey<Entity>[] = [];
@@ -1649,6 +1656,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
       generatedFields = getOnCreateGeneratedFields(meta, data as EntityData<Entity>);
       em.#entityFactory.assignDefaultValues(data as Entity, meta, true);
+      QueryHelper.inlineBlindIndexes(data as Dictionary, meta.properties);
 
       for (const key of Object.keys(data!)) {
         const prop = meta.properties[key as EntityKey<Entity>];
@@ -1895,6 +1903,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     const sources = data as Dictionary[];
     data = [...data];
     const meta = this.metadata.get<Entity>(entityName);
+    options = mapBlindIndexFields(meta, options);
     const convertCustomTypes = !Utils.isEntity(data[0]);
     const generatedFields = new Set<EntityKey<Entity>>();
     const allData: EntityData<Entity>[] = [];
@@ -1937,6 +1946,7 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
 
         getOnCreateGeneratedFields(meta, row).forEach(field => generatedFields.add(field));
         em.#entityFactory.assignDefaultValues(row as Entity, meta, true);
+        QueryHelper.inlineBlindIndexes(row as Dictionary, meta.properties);
 
         for (const key of Object.keys(row)) {
           const prop = meta.properties[key as EntityKey<Entity>];
@@ -3942,10 +3952,12 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
       recomputeSnapshot: true,
     };
 
+    const decrypt = <D extends Dictionary>(item: D) => em.mapCachedData(em.metadata.get(entityName), item, false);
+
     if (Array.isArray(cached) && merge) {
-      data = cached.map(item => em.#entityFactory.create<T>(entityName, item, createOptions)) as unknown as R;
+      data = cached.map(item => em.#entityFactory.create<T>(entityName, decrypt(item), createOptions)) as unknown as R;
     } else if (Utils.isObject<EntityData<T>>(cached) && merge) {
-      data = em.#entityFactory.create<T>(entityName, cached, createOptions) as unknown as R;
+      data = em.#entityFactory.create<T>(entityName, decrypt(cached), createOptions) as unknown as R;
     } else {
       data = cached;
     }
@@ -3953,6 +3965,13 @@ export class EntityManager<Driver extends IDatabaseDriver = IDatabaseDriver> {
     await em.#unitOfWork.dispatchOnLoadEvent();
 
     return { key: cacheKey, data };
+  }
+
+  /**
+   * The result cache never holds the plain values of encrypted properties.
+   */
+  private mapCachedData<T extends Dictionary | Dictionary[]>(meta: EntityMetadata, data: T, encrypt: boolean): T {
+    return this.config.get('encryption').keys ? mapEncryptedData(meta, data, this.metadata, encrypt) : data;
   }
 
   /**

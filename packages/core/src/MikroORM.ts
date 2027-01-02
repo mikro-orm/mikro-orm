@@ -19,6 +19,7 @@ import type {
   IMigrator,
   ISeedManager,
 } from './typings.js';
+import { EncryptionManager } from './encryption/EncryptionManager.js';
 
 async function tryRegisterExtension(name: string, pkg: string, extensions: Options['extensions']): Promise<void> {
   try {
@@ -113,6 +114,7 @@ export class MikroORM<
   #metadata!: MetadataStorage;
   readonly #logger: Logger;
   readonly #discovery: MetadataDiscovery;
+  #encryption?: EncryptionManager;
 
   /**
    * Initialize the ORM, load entity metadata, create EntityManager and connect to the database.
@@ -139,6 +141,11 @@ export class MikroORM<
     const orm = new this<D, EM, Entities>(options);
     const preferTs = orm.config.get('preferTs', Utils.detectTypeScriptSupport());
     orm.#metadata = await orm.#discovery.discover(preferTs);
+
+    if (orm.config.get('encryption').keys) {
+      await orm.config.getEncryptor().load();
+    }
+
     orm.createEntityManager();
 
     return orm;
@@ -271,6 +278,13 @@ export class MikroORM<
     clearRlsFilterDefsCache(this.#metadata);
     // queries compiled against the previous metadata may no longer be valid
     this.config.getCompiledQueryCache()?.clear();
+  }
+
+  /**
+   * Gets the EncryptionManager, used to manage the keys and data of the encrypted properties.
+   */
+  get encryption(): EncryptionManager {
+    return (this.#encryption ??= new EncryptionManager(this.em));
   }
 
   /**

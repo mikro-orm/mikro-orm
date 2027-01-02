@@ -52,7 +52,7 @@ import { parseJsonSafe, Utils } from '../utils/Utils.js';
 import { ReferenceKind } from '../enums.js';
 import type { MikroORM } from '../MikroORM.js';
 import type { TransformContext } from '../types/Type.js';
-import { Raw } from '../utils/RawQueryFragment.js';
+import { raw, Raw } from '../utils/RawQueryFragment.js';
 
 /** Symbol used to tag cloned embeddable data for JSON serialization handling. */
 export const JsonProperty = Symbol('JsonProperty');
@@ -77,6 +77,21 @@ export abstract class Platform {
   /** Whether this driver uses pivot tables for M:N relations (SQL drivers do, MongoDB does not). */
   usesPivotTable(): boolean {
     return false;
+  }
+
+  /** Column type of an encrypted property, it has to hold a text of any length. */
+  getEncryptedTypeDeclarationSQL(): string {
+    return this.getTextTypeDeclarationSQL({});
+  }
+
+  /**
+   * Returns the operand for comparing the column of an encrypted property with a value that is not encrypted yet,
+   * or `undefined` when such a column cannot be compared. Used with the `encryption.allowPlaintext` option.
+   * @internal
+   */
+  getPlaintextOperand(value: string): unknown {
+    // a raw fragment, so the value is not taken for a value of the property and hashed again
+    return raw('?', [value]);
   }
 
   /** Whether this driver supports database transactions. */

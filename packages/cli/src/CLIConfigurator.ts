@@ -10,7 +10,9 @@ import { GenerateCacheCommand } from './commands/GenerateCacheCommand.js';
 import { CompileCommand } from './commands/CompileCommand.js';
 import { DiscoveryExportCommand } from './commands/DiscoveryExportCommand.js';
 import { GenerateEntitiesCommand } from './commands/GenerateEntitiesCommand.js';
+import { GenerateEncryptionKeyCommand } from './commands/GenerateEncryptionKeyCommand.js';
 import { ImportCommand } from './commands/ImportCommand.js';
+import { ReencryptCommand } from './commands/ReencryptCommand.js';
 import { MigrationCommandFactory } from './commands/MigrationCommandFactory.js';
 import { SchemaCommandFactory } from './commands/SchemaCommandFactory.js';
 import { CLIHelper } from './CLIHelper.js';
@@ -83,6 +85,8 @@ export async function configure(): Promise<
     .command(new ImportCommand())
     .command(new DatabaseSeedCommand())
     .command(new CreateSeederCommand())
+    .command(new GenerateEncryptionKeyCommand())
+    .command(new ReencryptCommand())
     .command(SchemaCommandFactory.create('create'))
     .command(SchemaCommandFactory.create('drop'))
     .command(SchemaCommandFactory.create('update'))

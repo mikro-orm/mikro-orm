@@ -19,7 +19,8 @@ import type { MetadataStorage } from '../metadata/MetadataStorage.js';
 import { JsonType } from '../types/JsonType.js';
 import { helper } from '../entity/wrap.js';
 import { isRaw, isSubquery, Raw } from './RawQueryFragment.js';
-import { MetadataError, ValidationError } from '../errors.js';
+import { EncryptionError, MetadataError, ValidationError } from '../errors.js';
+import { EncryptedType } from '../encryption/EncryptedType.js';
 import type { FilterOptions } from '../drivers/IDatabaseDriver.js';
 
 // operators accepting a collection, mapped to the ones comparing a list
@@ -488,7 +489,8 @@ export class QueryHelper {
       ) as FilterQuery<T>;
     }
 
-    return Utils.getObjectQueryKeys(where).reduce((o, key) => {
+    const plaintextConditions: Dictionary[] = [];
+    const ret = Utils.getObjectQueryKeys(where).reduce((o, key) => {
       let value = where[key as keyof typeof where] as unknown as FilterQuery<T>;
       const customExpression = Raw.isKnownFragmentSymbol(key);
 
@@ -515,6 +517,44 @@ export class QueryHelper {
       const primaryKey = !prop && !!meta?.compositePK && key === Utils.getPrimaryKeyHash(meta.primaryKeys);
       const keyColumns = primaryKey ? meta.keyColumns : prop?.polymorphic ? undefined : prop?.keyColumns;
       const composite = (prop?.joinColumns?.length ?? 0) > 1;
+
+      if (prop?.customType instanceof EncryptedType && options.type === 'orderBy') {
+        throw new EncryptionError(`Cannot order by encrypted property ${meta?.className}.${prop.name}`);
+      }
+
+      // done regardless of `convertCustomTypes`, the condition never holds a database value of an encrypted property
+      if (
+        prop?.customType instanceof EncryptedType &&
+        !QueryHelper.isRawCondition(value) &&
+        !QueryHelper.isNullCondition(value)
+      ) {
+        const path = `${meta?.className}.${prop.name}`;
+        const name = key as string;
+        const split = QueryHelper.splitNullItems(name, value);
+
+        if (split) {
+          plaintextConditions.push(
+            QueryHelper.processWhere({ ...options, where: split as FilterQuery<T>, root: false }),
+          );
+          return o;
+        }
+
+        // the ciphertext is random, the value can be matched only via its blind index
+        const alias = name.substring(0, name.length - prop.name.length);
+        const target = prop.blindIndex ? alias + prop.blindIndex : name;
+        // in an embeddable, the property of its owner is the one that knows the column the value is bound to
+        const owned = QueryHelper.findOwnedProperty(prop, options.embeddedProps);
+        const cond = QueryHelper.processEncryptedCondition(owned, value, path);
+        const plaintext = QueryHelper.getPlaintextCondition(owned, value, platform, name, target);
+
+        if (plaintext) {
+          plaintextConditions.push({ $or: [{ $and: [{ [target]: cond }, { [target]: { $ne: null } }] }, plaintext] });
+        } else {
+          o[target] = cond;
+        }
+
+        return o;
+      }
 
       if (prop?.customType && convertCustomTypes && !isRaw(value)) {
         value = QueryHelper.processCustomType<T>(prop, value, platform, undefined, true);
@@ -568,6 +608,9 @@ export class QueryHelper {
           ...options,
           where: value,
           entityName: targetMeta?.class ?? entityName,
+          embeddedProps: targetMeta
+            ? QueryHelper.findOwnedProperty(prop!, options.embeddedProps).embeddedProps
+            : options.embeddedProps,
           root: false,
           negated: options.negated || ['$not', '$none', '$every'].includes(key as string),
         });
@@ -576,7 +619,13 @@ export class QueryHelper {
       }
 
       return o;
-    }, {} as Dictionary) as FilterQuery<T>;
+    }, {} as Dictionary);
+
+    if (plaintextConditions.length > 0) {
+      ret.$and = [...(ret.$and ?? []), ...plaintextConditions];
+    }
+
+    return ret as FilterQuery<T>;
   }
 
   /** Replaces collections used as values with a condition matching their items, without loading them. */
@@ -1059,6 +1108,191 @@ export class QueryHelper {
     return filter.default || filterName in options;
   }
 
+  /**
+   * Raw data carry only the value of an encrypted property, its blind index is computed from the same value.
+   * @internal
+   */
+  static inlineBlindIndexes(data: Dictionary, properties: Record<string, EntityProperty>): void {
+    for (const k of Object.keys(data)) {
+      const prop = properties[k];
+
+      if (!prop?.blindIndex || data[k] === undefined || isRaw(data[k])) {
+        continue;
+      }
+
+      // embedded properties are keyed by their name in the embeddable
+      const key = properties[prop.blindIndex]
+        ? prop.blindIndex
+        : Object.keys(properties).find(key => properties[key].name === prop.blindIndex);
+
+      if (key && data[key] === undefined) {
+        data[key] = (prop.customType as EncryptedType).blindIndexFor(undefined, data[k]);
+      }
+    }
+  }
+
+  /** A `null` in a list is matched via the column itself, the same as when it is compared on its own. */
+  private static splitNullItems(name: string, cond: unknown): Dictionary | undefined {
+    const op = Utils.isPlainObject(cond) && Object.keys(cond).length === 1 ? Object.keys(cond)[0] : '$in';
+    const list = Utils.isPlainObject(cond) ? cond[op] : cond;
+
+    if (!Array.isArray(list) || !['$in', '$nin'].includes(op) || !list.some(item => item == null)) {
+      return undefined;
+    }
+
+    const rest = list.filter(item => item != null);
+    const conds = [
+      { [name]: op === '$in' ? null : { $ne: null } },
+      ...(rest.length > 0 ? [{ [name]: { [op]: rest } }] : []),
+    ];
+
+    return { [op === '$in' ? '$or' : '$and']: conds };
+  }
+
+  /** Whether a value is set can be told from the column itself, a row that is not encrypted yet has no blind index. */
+  private static isNullCondition(cond: unknown): boolean {
+    if (!Utils.isPlainObject(cond)) {
+      return cond == null;
+    }
+
+    const keys = Object.keys(cond);
+
+    return (
+      keys.length > 0 && keys.every(key => key === '$exists' || (['$eq', '$ne'].includes(key) && cond[key] == null))
+    );
+  }
+
+  /** A condition holding only raw fragments compares the column itself, so it is not about the value of the property. */
+  private static isRawCondition(cond: unknown): boolean {
+    if (Utils.isPlainObject(cond)) {
+      const values = Object.values(cond);
+      return values.length > 0 && values.every(value => isRaw(value));
+    }
+
+    return isRaw(cond);
+  }
+
+  /**
+   * With `encryption.allowPlaintext`, rows that are not encrypted yet have no blind index, so they are matched
+   * by comparing the column with the value itself, and left out when matching by the blind index. Only plain (in)equality with string and numeric values is covered.
+   */
+  private static getPlaintextCondition<T extends object>(
+    prop: EntityProperty<T>,
+    cond: unknown,
+    platform: Platform,
+    name: string,
+    blindIndex: string,
+  ): Dictionary | undefined {
+    if (!prop.blindIndex || !platform.getConfig().get('encryption').allowPlaintext) {
+      return undefined;
+    }
+
+    let values: unknown[];
+    let negate = false;
+
+    if (Utils.isPlainObject(cond)) {
+      const keys = Object.keys(cond);
+
+      if (keys.length !== 1 || !['$eq', '$ne', '$in', '$nin'].includes(keys[0])) {
+        return undefined;
+      }
+
+      values = Utils.asArray(cond[keys[0]]);
+      negate = keys[0] === '$ne' || keys[0] === '$nin';
+    } else {
+      values = Utils.asArray(cond);
+    }
+
+    const type = prop.customType as EncryptedType;
+    const operands = values.map(value => {
+      const plaintext = type.getPlaintextValue(value);
+      return plaintext === undefined ? undefined : platform.getPlaintextOperand(plaintext);
+    });
+
+    if (operands.length === 0 || operands.includes(undefined)) {
+      return undefined;
+    }
+
+    const conds = operands.map(operand => ({ [name]: negate ? { $ne: operand } : operand }));
+
+    return { [blindIndex]: null, ...(conds.length === 1 ? conds[0] : { [negate ? '$and' : '$or']: conds }) };
+  }
+
+  /**
+   * Rewrites a condition on an encrypted property to a condition on its blind index. Only the equality operators
+   * can be supported, and without a blind index, only the `null` checks.
+   */
+  static processEncryptedCondition<T extends object>(prop: EntityProperty<T>, cond: unknown, path: string): unknown {
+    const type = prop.customType as EncryptedType;
+    const hash = (value: unknown): unknown[] => {
+      if (value == null) {
+        return [value];
+      }
+
+      if (!prop.blindIndex) {
+        throw new EncryptionError(
+          `Cannot query by encrypted property ${path} without a blind index, use \`encrypted: { blindIndex: true }\``,
+        );
+      }
+
+      if (isRaw(value) || isSubquery(value) || value instanceof RegExp) {
+        throw new EncryptionError(`Encrypted property ${path} can be compared only with a value`);
+      }
+
+      return type.getBlindIndexes(value);
+    };
+    const equals = (value: unknown, negate = false) => {
+      const hashes = hash(value);
+
+      if (hashes.length === 1) {
+        return negate ? { $ne: hashes[0] } : hashes[0];
+      }
+
+      return { [negate ? '$nin' : '$in']: hashes };
+    };
+
+    if (Array.isArray(cond)) {
+      return { $in: cond.flatMap(hash) };
+    }
+
+    if (!Utils.isPlainObject(cond)) {
+      return equals(cond);
+    }
+
+    const ret: Dictionary = {};
+    const merge = (key: '$in' | '$nin', values: unknown[]) => (ret[key] = [...(ret[key] ?? []), ...values]);
+
+    for (const k of Utils.getObjectQueryKeys(cond)) {
+      const value = (cond as Dictionary)[k as string];
+
+      if (k === '$eq' || k === '$ne') {
+        const res = equals(value, k === '$ne');
+
+        if (Utils.isPlainObject(res)) {
+          const op = Object.keys(res)[0] as '$in' | '$nin' | '$ne';
+
+          if (op === '$ne') {
+            ret.$ne = res.$ne;
+          } else {
+            merge(op, res[op]);
+          }
+        } else {
+          ret.$eq = res;
+        }
+      } else if (k === '$in' || k === '$nin') {
+        merge(k, Utils.asArray(value).flatMap(hash));
+      } else if (k === '$exists') {
+        ret.$exists = value;
+      } else {
+        throw new EncryptionError(
+          `Operator ${String(k)} is not supported on encrypted property ${path}, only equality can be checked`,
+        );
+      }
+    }
+
+    return ret;
+  }
+
   static processCustomType<T extends object>(
     prop: EntityProperty<T>,
     cond: FilterQuery<T>,
@@ -1111,6 +1345,15 @@ export class QueryHelper {
     alias: boolean | string,
   ) {
     return platform.processJsonCondition(o, value, path, alias);
+  }
+
+  /**
+   * Embeddables are shared, so their property is mapped to the one of the entity (and column) it is used in.
+   * @internal
+   */
+  static findOwnedProperty<T>(prop: EntityProperty<T>, embeddedProps?: Dictionary<EntityProperty>): EntityProperty<T> {
+    const owned = Object.values(embeddedProps ?? {}).find(p => p.embedded?.[1] === prop.name && p.kind === prop.kind);
+    return (owned ?? prop) as EntityProperty<T>;
   }
 
   static findProperty<T>(fieldName: string, options: ProcessWhereOptions<T>): EntityProperty<T> | undefined {
@@ -1180,6 +1423,8 @@ interface ProcessWhereOptions<T> {
   negated?: boolean;
   root?: boolean;
   type?: 'where' | 'orderBy';
+  /** properties of the current embeddable as defined in its owner */
+  embeddedProps?: Dictionary<EntityProperty>;
   /** The condition is a copy already, so it can be modified in place. */
   cloned?: boolean;
 }

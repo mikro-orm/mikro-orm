@@ -46,6 +46,11 @@ export class BaseMySqlPlatform extends AbstractSqlPlatform {
     return true;
   }
 
+  /** A `text` column is capped at 64 KB. */
+  override getEncryptedTypeDeclarationSQL(): string {
+    return 'longtext';
+  }
+
   /** mysql reads backslashes in string literals as escapes, so defaults need the same escaping as values (minus the needless `\"`). */
   override quoteDefaultValue(value: string): string {
     return this.quoteValue(value).replaceAll('\\"', '"');

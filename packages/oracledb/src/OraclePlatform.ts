@@ -115,6 +115,11 @@ export class OraclePlatform extends AbstractSqlPlatform {
     return new OracleNativeQueryBuilder(this);
   }
 
+  /** A `clob` column cannot be used in a comparison. */
+  override getPlaintextOperand(): unknown {
+    return undefined;
+  }
+
   override usesOutputStatement(): boolean {
     return false;
   }

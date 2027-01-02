@@ -2,7 +2,7 @@ import type { Dictionary, EntityData, EntityKey, EntityMetadata, EntityProperty,
 import type { UpsertOptions } from '../drivers/IDatabaseDriver.js';
 import { isRaw, type Raw } from '../utils/RawQueryFragment.js';
 import { Utils } from './Utils.js';
-import { ValidationError } from '../errors.js';
+import { EncryptionError, ValidationError } from '../errors.js';
 import { ReferenceKind } from '../enums.js';
 import { Collection } from '../entity/Collection.js';
 import { helper } from '../entity/wrap.js';
@@ -37,10 +37,7 @@ function expandEmbeddedProperties<T>(prop: EntityProperty<T>, key?: string): (ke
   });
 }
 
-/**
- * Expands dot paths and stars
- */
-function expandFields<T>(meta: EntityMetadata<T> | undefined, fields: (keyof T)[]): (keyof T)[] {
+function expandPaths<T>(meta: EntityMetadata<T> | undefined, fields: (keyof T)[]): (keyof T)[] {
   return fields.flatMap(f => {
     if (f === '*' && meta) {
       return meta.comparableProps.filter(p => !p.lazy && !p.embeddable).map(p => p.name) as (keyof T)[];
@@ -68,6 +65,51 @@ function expandFields<T>(meta: EntityMetadata<T> | undefined, fields: (keyof T)[
 
     return [f];
   });
+}
+
+/**
+ * Expands dot paths and stars, a blind index follows its encrypted property
+ */
+function expandFields<T>(meta: EntityMetadata<T> | undefined, fields: (keyof T)[]): (keyof T)[] {
+  const expanded = expandPaths(meta, fields).flatMap(f => {
+    const blindIndex = meta?.properties[f as EntityKey<T>]?.blindIndex as keyof T | undefined;
+    return blindIndex ? [f, blindIndex] : [f];
+  });
+
+  return Utils.unique(expanded);
+}
+
+/**
+ * A row is matched via the blind index of an encrypted property, as the ciphertext is different every time,
+ * and the blind index is merged or excluded together with the property it belongs to.
+ * @internal
+ */
+export function mapBlindIndexFields<T, O extends UpsertOptions<T, any>>(meta: EntityMetadata<T>, options: O): O {
+  const withBlindIndexes = (fields?: (keyof T)[]) =>
+    fields?.flatMap(f => {
+      const blindIndex = meta.properties[f as EntityKey<T>]?.blindIndex as keyof T | undefined;
+      return blindIndex && !fields.includes(blindIndex) ? [f, blindIndex] : [f];
+    });
+  const onConflictFields = Array.isArray(options.onConflictFields)
+    ? options.onConflictFields.map(f => {
+        const prop = meta.properties[f as EntityKey<T>];
+
+        if (prop?.encrypted && !prop.blindIndex) {
+          throw new EncryptionError(
+            `Cannot use encrypted property ${meta.className}.${prop.name} in 'onConflictFields' without a blind index`,
+          );
+        }
+
+        return (prop?.blindIndex ?? f) as keyof T;
+      })
+    : options.onConflictFields;
+
+  return {
+    ...options,
+    onConflictFields,
+    onConflictMergeFields: withBlindIndexes(options.onConflictMergeFields as (keyof T)[]),
+    onConflictExcludeFields: withBlindIndexes(options.onConflictExcludeFields as (keyof T)[]),
+  };
 }
 
 /** @internal */

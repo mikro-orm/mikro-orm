@@ -5,6 +5,7 @@ import {
   type Collection,
   type ConnectionType,
   type Dictionary,
+  EncryptionError,
   type EntityData,
   type EntityDTOFlat,
   type EntityDTOProp,
@@ -2083,8 +2084,18 @@ export class QueryBuilder<
         ? fields
         : Utils.asArray(fields as string).flatMap(f => {
             const key = f.toString() as EntityKey<Entity>;
+            const prop = meta.properties[key];
+
+            if (prop?.encrypted && !prop.blindIndex) {
+              throw new EncryptionError(
+                `Cannot use encrypted property ${meta.className}.${prop.name} in 'onConflict' without a blind index`,
+              );
+            }
+
+            // the ciphertext is different every time, the row is matched via the blind index
+            const target = prop?.blindIndex ? meta.properties[prop.blindIndex as EntityKey<Entity>] : prop;
             /* v8 ignore next */
-            return meta.properties[key]?.fieldNames ?? [key];
+            return target?.fieldNames ?? [key];
           }),
     });
     return this as unknown as InsertQueryBuilder<Entity, RootAlias, Context>;
@@ -2377,7 +2388,13 @@ export class QueryBuilder<
     Utils.runIfNotEmpty(() => qb.comment(this.#state.comments), this.#state.comments);
     Utils.runIfNotEmpty(() => qb.hintComment(this.#state.hintComments), this.#state.hintComments);
     Utils.runIfNotEmpty(
-      () => this.helper.appendOnConflictClause(QueryType.UPSERT, this.#state.onConflict!, qb),
+      () =>
+        this.helper.appendOnConflictClause(
+          QueryType.UPSERT,
+          this.#state.onConflict!,
+          qb,
+          this.#state.flags.has(QueryFlag.CONVERT_CUSTOM_TYPES),
+        ),
       this.#state.onConflict,
     );
 

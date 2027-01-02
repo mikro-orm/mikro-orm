@@ -698,6 +698,10 @@ export abstract class DatabaseDriver<C extends Connection> implements IDatabaseD
 
     data = Object.assign({}, data); // copy first
 
+    if (convertCustomTypes) {
+      QueryHelper.inlineBlindIndexes(data, properties);
+    }
+
     Object.keys(data).forEach(k => {
       const prop = properties[k];
 

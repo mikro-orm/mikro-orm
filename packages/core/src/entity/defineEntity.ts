@@ -5,6 +5,7 @@ import type {
   ReferenceOptions,
   EnumOptions,
   EmbeddedOptions,
+  EncryptedOptions,
   ManyToOneOptions,
   OneToManyOptions,
   OneToOneOptions,
@@ -149,6 +150,7 @@ export interface PropertyChain<in out Value, in out Options> {
   returning(returning?: boolean): PropertyChain<Value, Options>;
   unsigned(unsigned?: boolean): PropertyChain<Value, Options>;
   hydrate(hydrate?: boolean): PropertyChain<Value, Options>;
+  encrypted(encrypted?: boolean | EncryptedOptions): PropertyChain<Value, Options>;
   concurrencyCheck(concurrencyCheck?: boolean): PropertyChain<Value, Options>;
   generated(generated: string | GeneratedColumnCallback<any>): PropertyChain<Value, Options>;
   check(check: string | CheckCallback<any>): PropertyChain<Value, Options>;
@@ -647,6 +649,16 @@ export class UniversalPropertyOptionsBuilder<
     IncludeKeys
   > {
     return this.assignOptions({ hidden: true });
+  }
+
+  /**
+   * Store the value encrypted, see {@link https://mikro-orm.io/docs/encryption Encryption}. Use the `blindIndex` option
+   * to allow querying the property for equality.
+   */
+  encrypted(
+    encrypted: boolean | EncryptedOptions = true,
+  ): Pick<UniversalPropertyOptionsBuilder<Value, Options, IncludeKeys>, IncludeKeys> {
+    return this.assignOptions({ encrypted });
   }
 
   /**

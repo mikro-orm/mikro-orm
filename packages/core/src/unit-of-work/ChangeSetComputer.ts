@@ -187,6 +187,15 @@ export class ChangeSetComputer {
           .forEach(k => delete diff[k]);
       }
 
+      // a blind index changes only together with its encrypted property, it can be missing in a partially loaded snapshot
+      for (const k of Utils.keys(diff)) {
+        const source = wrapped.__meta.properties[k]?.blindIndexOf;
+
+        if (source && !(source in diff)) {
+          delete diff[k];
+        }
+      }
+
       return diff;
     }
 

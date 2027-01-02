@@ -73,6 +73,15 @@ export class MsSqlPlatform extends AbstractSqlPlatform {
     return new MsSqlNativeQueryBuilder(this);
   }
 
+  /** A `text` column is not Unicode and cannot be compared, converting an existing column to it would lose characters. */
+  override getEncryptedTypeDeclarationSQL(): string {
+    return 'nvarchar(max)';
+  }
+
+  override getPlaintextOperand(value: string): unknown {
+    return raw('?', [new UnicodeString(value)]);
+  }
+
   override usesOutputStatement(): boolean {
     return true;
   }
